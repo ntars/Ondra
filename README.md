@@ -540,8 +540,12 @@ Copyright © 2024-2026 星玖工作室 Ntarstudio. Licensed under MIT.
 | 路径 | 许可 |
 |---|---|
 
-| `lib/app/` `lib/design/` `lib/main.dart` `tool/` `test/` | MIT |
+
+| `lib/app/` `lib/design/` `lib/main.dart` `tool/` `test/` `docs/` `assets/locales/` | MIT |
 | `assets/brand/` `assets/personas/` `assets/icons/` 与品牌界面 | 保留所有权利 |
+
+**默认归属**：本项目全部自研文件适用根 `LICENSE`（MIT）。
+逐路径路由、平台脚手架的归属、再分发须保留的文件清单，见 [LICENSE](LICENSE)。
 
 `lib/plugins/cordis/` 是上游 Cordis 4.1.0 的发行包副本，许可为 MIT，版权归其作者，不适用本仓库分层授权。
 
