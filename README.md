@@ -618,3 +618,19 @@ Copyright © 2024-2026 星玖工作室 Ntarstudio. Licensed under Apache-2.0 / M
 | MiSans 子集 | 中文字形（不入库，可选生成） | MiSans 字体许可 |
 
 完整清单、字体限制说明与商标条款见 [NOTICE](NOTICE)。
+
+---
+
+## 相关文件
+
+- 平台支持矩阵：[`docs/platforms.md`](./docs/platforms.md)
+- 功能清单：[`docs/features.md`](./docs/features.md)
+- 设计札记：[`docs/design-notes.md`](./docs/design-notes.md)
+- 内核复刻证据：[`docs/kernel-replication-evidence.md`](./docs/kernel-replication-evidence.md)
+- 架构决策记录（D-001 起，共 10 条）：[`docs/decisions/D-001.md`](./docs/decisions/D-001.md)
+- 三平台场景审计：[`docs/audits/2026-11-22-three-platform-scenario-audit.md`](./docs/audits/2026-11-22-three-platform-scenario-audit.md)
+- 进度：[`PROGRESS.md`](./PROGRESS.md)
+- 参与贡献：[`CONTRIBUTING.md`](./CONTRIBUTING.md) · 贡献者名单：[`CONTRIBUTORS.md`](./CONTRIBUTORS.md)
+- 行为准则：[`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) · 安全策略：[`SECURITY.md`](./SECURITY.md)
+- 许可分层路由：[`LICENSING.md`](./LICENSING.md) · 第三方组件：[`NOTICE`](./NOTICE)
+- English version: [`README_EN.md`](./README_EN.md)

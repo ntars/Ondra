@@ -450,3 +450,19 @@ Third-party summary:
 | MiSans subset | Chinese glyphs (not committed, optional) | MiSans font licence |
 
 Full inventory, font restrictions and trademark terms are in [NOTICE](NOTICE).
+
+---
+
+## Related Files
+
+- Platform support matrix: [`docs/platforms.md`](./docs/platforms.md)
+- Feature list: [`docs/features.md`](./docs/features.md)
+- Design notes: [`docs/design-notes.md`](./docs/design-notes.md)
+- Kernel replication evidence: [`docs/kernel-replication-evidence.md`](./docs/kernel-replication-evidence.md)
+- Architecture decision records (from D-001, 10 in total): [`docs/decisions/D-001.md`](./docs/decisions/D-001.md)
+- Three-platform scenario audit: [`docs/audits/2026-11-22-three-platform-scenario-audit.md`](./docs/audits/2026-11-22-three-platform-scenario-audit.md)
+- Progress: [`PROGRESS.md`](./PROGRESS.md)
+- Contributing: [`CONTRIBUTING.md`](./CONTRIBUTING.md) · Contributors: [`CONTRIBUTORS.md`](./CONTRIBUTORS.md)
+- Code of conduct: [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) · Security policy: [`SECURITY.md`](./SECURITY.md)
+- Licence layering and routing: [`LICENSING.md`](./LICENSING.md) · Third-party components: [`NOTICE`](./NOTICE)
+- Chinese version: [`README.md`](./README.md)
