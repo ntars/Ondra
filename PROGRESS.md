@@ -55,3 +55,20 @@
 
 ---
 *生成时间：2026-11-28T20:50:00+08:00*
+
+---
+
+## 发布记录：v3.0.0-alpha.23（2026-11-29）
+
+- 版本升级：`pubspec.yaml` `3.0.0-alpha+23`；`lib/app/version.dart` `ondraBuild = '23'`；
+  `README.md` / `README_EN.md` 版本行、徽章、下载表同步；两份 README 各补一节更新日志。
+- 构建：`git tag -a v3.0.0-alpha.23` → 推送 tag → `.github/workflows/release.yml` 三端 job 全绿
+  （android / macos / windows 各 `success`，release job 15s）。
+- 发行版资产（`gh release view v3.0.0-alpha.23` 实测）：
+  `android-arm64.apk` 67,641,262 B · `android-universal.apk` 85,169,520 B ·
+  `macos-arm64.dmg` 136,484,419 B · `macos-arm64.zip` 81,888,865 B ·
+  `windows-x64.zip` 152,383,444 B · `SHA256SUMS.txt`。
+- 缺陷与修复：首轮 `SHA256SUMS.txt` 只有 3 行——APK 资产名带中文前缀「空谷 」，
+  `sha256sum Ondra-*` 匹配不到。已按下载后的真实字节重算并 `--clobber` 上传 5 行完整清单；
+  根因同步修进 workflow（APK 去前缀 + `sha256sum -- *` 全量、排除自身）。
+  修复后重跑校验：`shasum -a 256 -c SHA256SUMS.txt` 两条 APK 均 OK。
