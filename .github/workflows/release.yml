@@ -191,12 +191,12 @@ jobs:
         run: |
           flutter build apk --release --target-platform android-arm64
           cp build/app/outputs/flutter-apk/app-release.apk \
-            "空谷 Ondra-${GITHUB_REF_NAME#v}-android-arm64.apk"
+            "Ondra-${GITHUB_REF_NAME#v}-android-arm64.apk"
       - name: Build universal
         run: |
           flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk \
-            "空谷 Ondra-${GITHUB_REF_NAME#v}-android-universal.apk"
+            "Ondra-${GITHUB_REF_NAME#v}-android-universal.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -266,7 +266,13 @@ jobs:
         working-directory: dist
         run: |
           ls -l
-          sha256sum Ondra-* > SHA256SUMS.txt
+          # 按目录里实际存在的文件算，不要用 `Ondra-*` 前缀匹配：
+          # alpha.23 的 APK 曾带中文前缀「空谷 」，前缀匹配把它们漏在校验和之外，
+          # 用户 `shasum -c` 会以为少了一半资产。先写 .tmp 再改名，
+          # 免得上一步留下的旧 SHA256SUMS.txt 把自己算进去。
+          sha256sum -- * | grep -v -e ' SHA256SUMS.txt$' -e ' SHA256SUMS.tmp$' \
+            > SHA256SUMS.tmp
+          mv SHA256SUMS.tmp SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Publish
         working-directory: dist
