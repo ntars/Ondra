@@ -11,7 +11,7 @@
 这份价值对留守儿童、空巢老人等孤独人群尤为直接：一个随相处越来越懂自己的陪伴者，数据却始终留在家里。这正是空谷对孤独经济、陪伴经济与银发经济给出的答案。
 
 ![Status](https://img.shields.io/badge/status-alpha-fb8500?style=flat-square)
-[![Version](https://img.shields.io/badge/version-3.0.0--alpha.22-8957e5.svg?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-3.0.0--alpha.23-8957e5.svg?style=flat-square)](#)
 [![GitHub license](https://img.shields.io/github/license/ntars/Ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
@@ -31,7 +31,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 版本 | 3.0.0-alpha.22 |
+| 版本 | 3.0.0-alpha.23 |
 | 状态 | 内测阶段：三端（macOS / Windows / Android）CI 全绿并随版发布，Web 可构建 |
 | 平台 | macOS（可运行）· Windows（发布包自带运行时）· Android（内核已上机，待真机握手）· Web（可构建） |
 | 仓库 | <https://github.com/ntars/Ondra> |
@@ -265,10 +265,10 @@ GitHub Release 会把非 ASCII 的资产名转写成 `Ondra-<版本>-<架构>.ap
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| macOS（通用二进制） | `Ondra-3.0.0-alpha-macos-universal.dmg` | Intel 与 Apple Silicon 同一个包 |
-| Windows（x64） | `Ondra-<tag>-windows-x64.zip` | 解压后运行 `ondra.exe`，必须整目录解压。导入导出 / 打开目录走系统文件面板（PowerShell + WinForms，中文路径 UTF-8 解码） |
+| macOS（Apple Silicon） | `Ondra-3.0.0-alpha.23-macos-arm64.dmg` | 解压 `.zip` 得到的 `.app` 功能相同 |
+| Windows（x64） | `Ondra-3.0.0-alpha.23-windows-x64.zip` | 解压后运行 `ondra.exe`，必须整目录解压。导入导出 / 打开目录走系统文件面板（PowerShell + WinForms，中文路径 UTF-8 解码） |
    | 轮次取消 | `stop`/插话走内核命令 `/cancel-turn`（ondra-turn-control 插件）：正常生成中立即中断且连接保持；模型 API 失联等无法中断的场景自动退回内核重启（上下文由 resume 保留） |
-| Android | `Ondra-3.0.0-alpha-android-arm64.apk` | 常规手机；`-universal.apk` 含 32 位与模拟器 |
+| Android | `Ondra-3.0.0-alpha.23-android-arm64.apk` | 常规手机；`-universal.apk` 含 32 位与模拟器 |
 
 校验：`shasum -a 256 -c SHA256SUMS.txt`。三个包都没有正式签名，首次打开按发行版说明处理系统拦截。
 
@@ -511,6 +511,21 @@ Ondra/
 ## 十六、更新日志
 
 遵循 Keep a Changelog 与语义化版本。
+
+### [3.0.0-alpha.23] - 2026-11-29
+
+- 新增：R3 远程内核传输（`remote_transport`），iOS 与「手机遥控电脑」可用；浏览器端如实报不支持。
+- 新增：本地模型预热链路（`ModelWarmupController` + `tool/warmup.mjs`），规避首个会话的冷启动等待。
+- 新增：平台能力探测（`OndraPlatformCapabilities`），内嵌浏览器等宿主能力不再散落 `Platform.is*`。
+- 新增：装配期安全实现审计（`tool/runtime_security.mjs`），`[dsh-purge]` 覆盖的沙箱/审批/权限文件自动恢复。
+- 新增：调试探针（`debug_chat_probe`）与多端构建证据（`docs/kernel-replication-evidence.md`）。
+- 新增：`docs/features.md` 功能/许可/降级登记，`docs/decisions/D-001`～`D-010` 决策记录，`PROGRESS.md` 阶段状态。
+- 修复：`Toast` 浮层 `Timer` 未随部件释放而取消（dispose 泄漏）。
+- 修复：`en.json` 残留「系统钥匙串」孤儿键，与实际「本机凭据文件」文案不一致。
+- 测试：桌面用例改用 `TargetPlatformVariant`，不再改写 `debugDefaultTargetPlatformOverride`（Flutter 3.50 foundation 不变量）。
+- 测试：`flutter test` 589 项通过（4 项跳过）、`flutter analyze` 无问题；Node 套件 25 项通过。
+
+---
 
 ### [3.0.0-alpha.22] - 2026-11-18
 
