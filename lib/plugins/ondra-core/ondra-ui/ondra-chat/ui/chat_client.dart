@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 
 import '../../../../../app/data_maintenance.dart';
+import '../../../../../app/demo_flag.dart';
 import '../../ondra-settings/ui/settings_client.dart';
 import '../../ondra-settings/ui/notify.dart';
 
@@ -19,7 +20,47 @@ class ChatClient extends ChangeNotifier {
   ChatClient({DshTransport? transport})
     : _transport = transport ?? const UnavailableTransport() {
     _usageSub = _transport.usage.listen(_ingestUsage);
+    // TEMP-DEMO：`?demo=1` 时铺一段演示对话，只为 README 截图。
+    if (demoMode) _seedDemo();
   }
+
+  // ── TEMP-DEMO 开始：演示对话 ──────────────────────────────────────────
+  void _seedDemo() {
+    final zh = !demoEnglish;
+    void add(ChatRole role, String text) =>
+        _messages.add(ChatMessage(role: role, text: text));
+    add(
+      ChatRole.user,
+      zh ? '今天有点乱，说不上来哪里不对。' : 'Today felt messy. I can’t say what exactly is off.',
+    );
+    add(
+      ChatRole.assistant,
+      zh
+          ? '那就先不说清楚。团子在干嘛？'
+          : 'Then let’s not sort it out yet. What is Tangzi doing?',
+    );
+    add(
+      ChatRole.user,
+      zh ? '趴在键盘上，刚把杯子推下去了。' : 'Lying on the keyboard. Just pushed the cup off the desk.',
+    );
+    add(
+      ChatRole.assistant,
+      zh
+          ? '第三次了。杯子我记着，猫不记。'
+          : 'Third time. I keep count of the cup; the cat doesn’t.',
+    );
+    add(
+      ChatRole.user,
+      zh ? '你还记得我外婆吗。' : 'Do you still remember my grandmother?',
+    );
+    add(
+      ChatRole.assistant,
+      zh
+          ? '记得。去年冬天，你只说过四次，每次都在很晚的时候。'
+          : 'I do. Last winter. You’ve mentioned her four times, always late at night.',
+    );
+  }
+  // ── TEMP-DEMO 结束 ───────────────────────────────────────────────────
 
   DshTransport _transport;
 

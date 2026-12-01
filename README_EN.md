@@ -37,7 +37,55 @@ That value is immediate for left-behind children, empty-nest elders and others w
 | Repository | <https://github.com/ntars/Ondra> |
 | License | Apache-2.0 / MIT (layered by directory) |
 
-**No back end, no demo data.** The list shows exactly as many plugins as exist; memory, sessions, backups and logs show empty states when there is no source, never a set of plausible-looking sample rows.
+**No back end, no invented data.** The list shows exactly as many plugins as exist; memory, sessions, backups and logs show empty states when there is no source, never a set of plausible-looking sample rows. The screenshots below use a fixed demo fixture that is off by default and documented as such.
+
+---
+
+## Screens
+
+Every image below is a real render of the web build in **light mode** at a 1440×900 viewport: headless Chrome straight out of the page, no compositing, no retouching. The conversation, memories, sessions and backups in them are a **fixed demo fixture used only for screenshots** (`?demo=1`, off by default) — nobody's real data. The same code inside the desktop app shows real readings from `~/.ondra`.
+
+Three columns are the shape of the interface: navigation (200) · current page (480+) · the conversation with them (280, collapsible). Collapse the right column and the middle one widens; collapse the left one and a rounded button in the top-left corner brings it back.
+
+![Status: memory and session counts, vitals, three monitoring sources](docs/images/en/ui-status.png)
+
+**Status** — the landing page. The middle column is their "now": memory points, sessions, backups, enabled plugins, plus vitals (memory settled rate, emotion intensity, context budget, backup freshness) and three monitoring sources (conversation, plugin events, host events). With no data source the four counters show `0` and one line of explanation rather than invented numbers. "Kernel assembly: clean" counts degraded items in this boot — whether the kernel is up is a different question from which model provider you picked.
+
+![Memory graph: memory points rendered as neurons](docs/images/en/ui-memory.png)
+
+**Memory graph** — memory is not a search box but a graph: nodes are facts, edges are the clues that led to them. The side panel gives the selected node's source counts, links, salience and last recall. The page reads a projection view only; when the store cannot be opened it says exactly that instead of drawing fake nodes.
+
+![History: saved conversations](docs/images/en/ui-history.png)
+
+**History** — session archives at a glance, one entry per conversation with message count and update time, replayable down to the original lines. An empty list stays empty and the copy tells you where the first session will come from.
+
+![Plugins: the bundled plugin list, grouped by origin](docs/images/en/ui-plugins.png)
+
+**Plugins** — the capability boundary lives here: 18 entries grouped by origin (`cordis/` host, `ondra-core/` UI layer, local models, web pages, chat column, persona, memory …), each with version, one-line responsibility and a "bundled" marker. What can be switched off and what cannot is stated on the page, not buried in a config file.
+
+![Backup: local snapshots, timeline and deduplicated usage](docs/images/en/ui-backup.png)
+
+**Backup** — local snapshots, never uploaded: a timeline grouped by day, a storage bar that separates on-disk from what dedupe saved and the raw total, auto backup with 12 / 24 / 48 retention (oldest go first), and an explicit list of what a backup holds and withholds (no plugin code, no kernel assembly layer, no keys). SQLite is copied consistently; a restore needs the maintenance flow that pauses the kernel.
+
+![Transfer: four exits for memory, persona and preferences](docs/images/en/ui-transfer.png)
+
+**Transfer** — memory, persona pack, preferences and full data, all as plaintext files you place yourself; the same memory never grows two copies, and a backup JSON is written before any import.
+
+![Guide: how to use it in three minutes](docs/images/en/ui-guide.png)
+
+**Guide** — five sections shipped in the product: what the three columns are, how to start a conversation, how memory forms, what plugins decide, and who holds the data.
+
+![Logs: conversation log, the extraction chain line by line](docs/images/en/ui-log-dialog.png)
+
+**Conversation log** — each turn's reasoning, tool calls and extraction results land line by line: how many lines came in, what extraction returned, which fact settled, how many parts and tokens the context assembly used. When a turn goes wrong, start here instead of guessing.
+
+![Logs: plugin log, calls and timeouts](docs/images/en/ui-log-plugin.png)
+
+**Plugin log** — every request, return and timeout, tagged with the plugin name. Which link is slow and which is degraded is visible without reading code.
+
+![Logs: system log, boot and self-check](docs/images/en/ui-log-system.png)
+
+**System log** — host and runtime state: which plugins the kernel assembled at boot, whether the store opened, whether the model gateway is ready, whether this boot degraded anything. On a clean start the page is quiet — which is exactly what it should look like.
 
 ---
 

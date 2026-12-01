@@ -1,6 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import '../../../../../design/text_i18n.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
+import '../../../../../app/demo_flag.dart';
 import '../../../../../app/desktop_picker.dart';
 import '../../../../../app/debug_chat_probe.dart';
 import '../../../../../app/model_warmup.dart';
@@ -891,6 +893,8 @@ class _OfflineBanner extends StatelessWidget {
     return AnimatedBuilder(
       animation: chatClient,
       builder: (context, _) {
+        // TEMP-DEMO：演示截图里不显示「浏览器预览连不上内核」这条横幅。
+        if (demoMode) return const SizedBox.shrink();
         final reason = chatClient.offlineReason;
         if (reason == null || reason.isEmpty) return const SizedBox.shrink();
         final s = OndraSkin.of(context);

@@ -149,11 +149,24 @@ void main() {
           sources.add(m.group(1)!);
         }
       }
+      // 还有一类文案不在代码里，而在随包数据里：插件的名字、层级与职责
+      // 写在 `assets/plugins/manifest.json`，界面照清单渲染。它们同样要译，
+      // 所以扫完 lib/ 再把 assets 里的 JSON 文本并进来（只做包含判断，
+      // 不做 JSON 解析——键是原文，不关心它落在哪个字段）。
+      final assets = Directory('assets')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.json'))
+          .map((f) => f.readAsStringSync())
+          .join('\n');
       expect(sources, isNotEmpty, reason: '没扫到任何中文文案，扫描逻辑坏了');
 
       final orphans = [
         for (final k in table.keys)
-          if (!k.startsWith('_') && !sources.contains(k)) k,
+          if (!k.startsWith('_') &&
+              !sources.contains(k) &&
+              !assets.contains(k))
+            k,
       ];
       expect(
         orphans,

@@ -94,7 +94,7 @@ function runKernel(home, extraArgs = []) {
       jsonrpc: '2.0',
       id: 1,
       method: 'initialize',
-      params: { cwd: repo, provider: 'local-qwen', model: 'qwen3-coder-next' },
+      params: { cwd: repo, provider: 'local-qwen', model: 'qwen3.6-35b-a3b' },
     })}\n`);
     setTimeout(() => finish({ code: null, stdout, stderr, frame: null, timeout: true }), 20_000).unref();
   });

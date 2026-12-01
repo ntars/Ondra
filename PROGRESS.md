@@ -1,10 +1,28 @@
-# Ondra 内核开发手册 - 第8轮进度报告
+# Ondra 内核开发手册 - 第9轮进度报告
 
-## 当前状态：全部通过
+## 当前状态：全部通过（2026-12-01 复验）
 
-- **验证命令**：`flutter test --no-pub` 589 passed / 4 skipped / 0 failed
-- **Node 套件**：plugin_boot_integration_test.mjs (4/4) + workspace_sandbox_test.mjs (3/3) 全绿
-- **门禁**：`flutter analyze --no-pub` No issues found
+- **验证命令**：`flutter test --no-pub` 589 passed / 4 skipped / 0 failed（exit 0）
+- **定向套件**：rpc_frames + chat_client + stdio_transport → 70 passed（exit 0）
+- **Node 套件**：plugin_boot 4 / workspace_sandbox 3 / plugin_profile_integration 14 /
+  sync_plugin_profile 1 / assemble_runtime_security 3 / zip_windows_release 1 /
+  persona_text_tool 2 —— 全部 pass 0 fail
+- **门禁**：`flutter analyze --no-pub` No issues found!（3.6s）
+- **P0**：`node tool/probe.mjs` → `{"serverInfo":{"name":"deepseek-harness-sdk-runtime","version":"0.0.1"}}`
+- **P5**：`provider=local-qwen model=qwen3.6-35b-a3b` 真跑一轮 → `ASSISTANT: 收到`、
+  `USAGE {"inputTokens":5959,"outputTokens":141,"totalTokens":6100}`、`TURN_END {"kind":"completed"}`（exit 0）
+- **P6**：外部快照干跑 → 闭包包数 189、dsh 45.4MB、profile 4.4MB、安全审计通过（exit 0）
+
+### 本轮改动（4 文件，配置/默认值对齐 + 夹具同步，无逻辑改动）
+
+| 文件 | 改动 | 依据 |
+|---|---|---|
+| `plugin-profile/cordis.patch.yml` | `local-qwen` 模型 id `qwen3-coder-next` → `qwen3.6-35b-a3b` | 手册 §8.0/§8.2；实测 `/v1/models` 只有 `qwen3.6-35b-a3b` |
+| `tool/warmup.mjs` | 默认 `KONGGU_LLM_MODEL` → `qwen3.6-35b-a3b` | 手册 §8.7 |
+| `README.md` | §15.5 对等表本地模型一行同步 | 同上 |
+| `test/plugin_boot_integration_test.mjs` | initialize 夹具模型名同步（`:97`） | 内核按 pi-ai 路由校验模型名，旧夹具会让 initialize 报 `-32603` |
+
+证据与逐条输出：`docs/kernel-replication-evidence.md`「第 9 轮」；决策：`docs/decisions/D-011.md`。
 
 ## F01-F19 文件清单状态
 
@@ -42,6 +60,16 @@
 1. Android 真机握手（无设备/模拟器连接）
 2. iOS 完整 Xcode 缺失（仅 CommandLineTools）
 3. OHOS 端口生成
+4. 手册 §3.1/§6.7 记的官方内核路径 `Contents/Resources/app/dsh/...` 在本机
+   desktop 0.2.2-rc.5 已不存在（内核进 `app.asar`）；probe 实际走随包
+   `runtime/macos-arm64/dsh`。手册该路径待按版本更新（不改代码）。
+5. `tool/assemble_runtime.mjs --dry-run` 需要仓库外内核源：干净机器先
+   `npm i -g @deepseek-ai/dsh` 或设 `ONDRA_DSH_PKG`。本轮以
+   `cp -R runtime/closure/dsh /tmp/ondra-dsh-src` 作外部快照取证。
+6. `runtime/macos-arm64` 实测 162 MB，手册 §9.6 目标 140–155 MB（上限 170 MB）。
+   按附录 E 第 3 条不再删包，仅登记偏差。
+7. `test/plugin_boot_integration_test.mjs:97` 夹具已同步为 `qwen3.6-35b-a3b`；
+   该用例值依赖种子里的模型名（内核按 pi-ai 路由校验模型），换 1234 端口的模型时两处要一起改。
 
 ## 决策记录索引
 

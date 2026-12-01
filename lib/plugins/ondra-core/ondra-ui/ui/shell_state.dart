@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 /// 壳层状态：当前页、两栏开合、沉浸式对话、登录态、设置开关。
 ///

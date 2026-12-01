@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'text_i18n.dart';
 
 import 'motion.dart';
 import 'pressable.dart';

@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 /// 三类日志的**类型定义**（不含任何条目）。
 ///

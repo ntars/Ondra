@@ -100,8 +100,12 @@
         - ondra-path-layout
     - id: ondra-life-rhythm
       name: '@ondra/cordis-plugin-ondra-life-rhythm'
+      inject:
+        - ondra-path-layout
     - id: ondra-live
       name: '@ondra/cordis-plugin-ondra-live'
+      inject:
+        - ondra-path-layout
     - id: ondra-llm-gateway
       name: '@ondra/cordis-plugin-ondra-llm-gateway'
       # 网关默认 sources 为空（刻意空：它不知道怎么路由到别人的模型）。
@@ -117,6 +121,8 @@
             timeoutMs: 120000
     - id: ondra-log-zh
       name: '@ondra/cordis-plugin-ondra-log-zh'
+      inject:
+        - ondra-path-layout
     - id: ondra-memory-audit
       name: '@ondra/cordis-plugin-ondra-memory-audit'
       inject:
@@ -217,10 +223,16 @@
       name: '@ondra/cordis-plugin-ondra-privacy'
     - id: ondra-proactive-gate
       name: '@ondra/cordis-plugin-ondra-proactive-gate'
+      inject:
+        - ondra-path-layout
     - id: ondra-proactive-quota
       name: '@ondra/cordis-plugin-ondra-proactive-quota'
+      inject:
+        - ondra-path-layout
     - id: ondra-proactive-reason
       name: '@ondra/cordis-plugin-ondra-proactive-reason'
+      inject:
+        - ondra-path-layout
     - id: ondra-process-host
       name: '@ondra/cordis-plugin-ondra-process-host'
     - id: ondra-prompt-inject
@@ -238,6 +250,7 @@
       name: '@ondra/cordis-plugin-ondra-snapshot'
       inject:
         - ondra-store-sqlite
+        - ondra-path-layout
     - id: ondra-startup-check
       name: '@ondra/cordis-plugin-ondra-startup-check'
     - id: ondra-store-json
@@ -256,6 +269,8 @@
       name: '@ondra/cordis-plugin-ondra-credentials'
     - id: ondra-tts
       name: '@ondra/cordis-plugin-ondra-tts'
+      inject:
+        - ondra-path-layout
       # 出厂默认与界面「朗读回复」一致：关闭。用户层在 settings.json 里
       # 显式 enable=true 时仍会盖过这一层（四层合并 factory < user）。
       config:
@@ -326,12 +341,13 @@
         # 它的卸载与重载撞在一起。
         graceMs: 600
         targets:
-          # 顺序有意义：
-          # 1. 日志插件排第一。它同样软取 path-layout，缺席就转「仅内存」，
-          #    表现是所有插件日志一条都不落盘——包括本插件自己接下来要写的
-          #    那几行。不先修它，后面修好了也看不见。
-          - ondra-log-zh
-          # 2. 模型网关次之，后面依赖它的插件重启时才能拿到。
+          # 顺序有意义。
+          #
+          # 2026-12-01（T-P0-01）：日志 / 快照 / 语感三个已改成声明
+          # `inject: [ondra-path-layout]`，由 cordis 保证顺序；再从
+          # targets 里重启它们，反而在 restart 的作用域里取不到服务
+          # （实测：重启后的 lexicon 实例立刻报「路径服务未装载」）。
+          # 所以这三个移出名单，只留仍靠软依赖抢跑的插件。
           - ondra-llm-gateway
           - ondra-memory-extract
           - ondra-memory-dream
@@ -340,15 +356,11 @@
           - ondra-memory-dedupe
           - ondra-memory-graph
           - ondra-memory-humanlike
-          - ondra-memory-intake
           - ondra-memory-pool
           - ondra-memory-prospective
           - ondra-memory-recall
           - ondra-memory-recognition
           - ondra-multimodal-memory
-          - ondra-snapshot
-          # 语感形状也软取 path-layout：缺席时只在内存里攒，重启即丢。
-          - ondra-lexicon
 
 # 本地网关 magpie（/Applications/magpie.app，127.0.0.1:3425）。
 # 它是 OpenAI 兼容网关（/v1/chat/completions、/v1/messages 都有），
@@ -374,6 +386,6 @@
                 name: 星玖优选
                 contextWindow: 1000000
 # BEGIN ONDRA APP-MANAGED MODEL v1
-- {"id":"llm-magpie","name":"@deepseek-ai/dsh-llm-pi-ai","config":{"providers":{"magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"星玖优选","contextWindow":1000000,"maxTokens":8192}]},"ondra-ui-magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"group/ntars","contextWindow":1048576,"maxTokens":8192,"input":["text"],"reasoningEfforts":{"medium":"medium"}}],"reasoning":"medium"},"local-qwen":{"displayName":"本地 Qwen3-Coder-Next","api":"openai-completions","baseURL":"http://127.0.0.1:1234/v1","apiKeyEnv":"QWEN_LOCAL_API_KEY","defaultContextWindow":262144,"defaultMaxTokens":32768,"models":[{"id":"qwen3-coder-next","name":"Qwen3-Coder-Next","contextWindow":262144,"maxTokens":32768}]}}}}
+- {"id":"llm-magpie","name":"@deepseek-ai/dsh-llm-pi-ai","config":{"providers":{"magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"星玖优选","contextWindow":1000000,"maxTokens":8192}]},"ondra-ui-magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"group/ntars","contextWindow":1048576,"maxTokens":8192,"input":["text"],"reasoningEfforts":{"medium":"medium"}}],"reasoning":"medium"},"local-qwen":{"displayName":"本地 Qwen3.6-35B-A3B","api":"openai-completions","baseURL":"http://127.0.0.1:1234/v1","apiKeyEnv":"QWEN_LOCAL_API_KEY","defaultContextWindow":262144,"defaultMaxTokens":32768,"models":[{"id":"qwen3.6-35b-a3b","name":"Qwen3.6-35B-A3B","contextWindow":262144,"maxTokens":32768}]}}}}
 - {"id":"ondra-llm-gateway","name":"@ondra/cordis-plugin-ondra-llm-gateway","config":{"sources":[{"id":"ondra-ui-current","kind":"local","provider":"ondra-ui-magpie","model":"group/ntars","credentialRef":"MAGPIE_API_KEY","priority":10,"timeoutMs":120000}]}}
 # END ONDRA APP-MANAGED MODEL v1

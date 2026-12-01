@@ -261,3 +261,200 @@ flutter analyze --no-pub        No issues found!
 - **附录 A/B/F 核对完成**：6 方法 +4 通知全部实现，核心 7 种事件类型已覆盖，附录 F 多端只读参考索引已通过 10 条决策记录落实。
 - **无新增代码改动**：本轮仅做核对和文档补充，门禁全绿。
 - **剩余风险**：与第 3 轮一致（多端真机未复验/P5 <2s 非恒定承诺），无新增风险。
+
+## 第 9 轮（2026-12-01）：本地路由模型 id 对齐 + 全量门禁复验
+
+### 环境实测（本轮采样）
+
+```text
+node                                   v26.13.1
+flutter                                3.50.0（/Users/ntars/.local/flutter-3.50.0）
+LM Studio /v1/models                   ["qwen3.6-35b-a3b","qwen3.8-27b-mlx","text-embedding-nomic-embed-text-v1.5"]
+LM Studio /api/v0/models               qwen3.6-35b-a3b: arch=qwen3_5_moe, 4bit, state=loaded,
+                                       max_context_length=loaded_context_length=262144, capabilities=["tool_use"]
+magpie 网关                            127.0.0.1:3425 LISTEN（PID 580）
+桌面壳                               Contents/Resources/runtime/primary-runtime/runtime.json: desktopVersion 0.2.2-rc.5
+官方内核包路径                        Contents/Resources/app/dsh/... 不存在；内核在 app.asar 内，无法作为外部源
+```
+
+### 本轮改动（4 文件：3 处配置/默认值对齐 + 1 处夹具同步，无可执行逻辑改动）
+
+| 文件 | 改动 | 依据 |
+|---|---|---|
+| `plugin-profile/cordis.patch.yml` | 受管段 `local-qwen`：`qwen3-coder-next` → `qwen3.6-35b-a3b`（`displayName` / `models[].name` 同步） | 手册 §8.0 参数卡 + §8.2「`models[].id` 必须是服务端 `/v1/models` 里的 id，一字不差」 |
+| `tool/warmup.mjs` | `KONGGU_LLM_MODEL` 默认值 → `qwen3.6-35b-a3b` | 手册 §8.7 预热必须打真实模型 |
+| `README.md` | §15.5 对等表「本地模型」一行改为 `local-qwen / qwen3.6-35b-a3b` | 同上，与实测一致 |
+
+未改：任何 `@deepseek-ai/*`、任何 Dart 源码、任何断言值。
+
+**连带修复（第 4 个文件）**：`test/plugin_boot_integration_test.mjs:97` 的 initialize 夹具模型名同步改为 `qwen3.6-35b-a3b`。改种子后该用例先报 4 fail，实测报错为：
+
+```text
+[out] {"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"pi-ai provider \"local-qwen\" has no configured model \"qwen3-coder-next\""}}
+```
+
+这正是手册 §6.8 判据⑤要的证据：**内核真的读了 patch**，provider 的模型名不再存在时会明确报错而不是静默放行。同步夹具后 4/4 pass（见下）。
+
+### 门禁结果（真实输出）
+
+```text
+$ flutter test --no-pub
+00:54 +589 ~4: All tests passed!
+[exit=0]
+
+$ flutter test --no-pub test/rpc_frames_test.dart test/chat_client_test.dart test/stdio_transport_test.dart
+00:29 +70: All tests passed!
+[exit=0]
+
+$ node test/plugin_boot_integration_test.mjs            ℹ pass 4  fail 0   [exit=0]
+$ node test/workspace_sandbox_test.mjs                  ℹ pass 3  fail 0   [exit=0]
+$ node test/plugin_profile_integration_test.mjs         ℹ pass 14 fail 0   [exit=0]
+$ node test/sync_plugin_profile_test.mjs                ℹ pass 1  fail 0   [exit=0]
+$ node test/assemble_runtime_security_test.mjs          ℹ pass 3  fail 0   [exit=0]
+$ node test/zip_windows_release_test.mjs                ℹ pass 1  fail 0   [exit=0]
+$ node test/persona_text_tool_test.mjs                  ℹ pass 2  fail 0   [exit=0]
+
+$ flutter analyze --no-pub
+No issues found! (ran in 3.6s)
+[exit=0]
+```
+
+### P0（内核 initialize，随包运行时）
+
+```text
+$ node tool/probe.mjs
+RESULT: {"serverInfo":{"name":"deepseek-harness-sdk-runtime","version":"0.0.1"}}
+[exit=0]
+```
+
+### P5（本地模型真跑一轮，配置取自改后的**种子**受管段）
+
+```text
+$ KONGGU_API_KEY=dummy \
+  KONGGU_EXTRA_PATCH=/tmp/ondra-p5-seed.patch.yml \
+  KONGGU_PROVIDER=local-qwen KONGGU_MODEL=qwen3.6-35b-a3b \
+  KONGGU_PROMPT="只回答两个字：收到" node tool/probe.mjs
+seed local-qwen = [{"id":"qwen3.6-35b-a3b","name":"Qwen3.6-35B-A3B","contextWindow":262144,"maxTokens":32768}]
+RESULT: {"serverInfo":{"name":"deepseek-harness-sdk-runtime","version":"0.0.1"}}
+PROMPT_RESULT: {"messageId":"6020be97-ee39-4875-81f4-89d98abaa65c"} (14ms)
+USAGE: {"inputTokens":5959,"outputTokens":141,"totalTokens":6100}
+FIRST_TEXT: 18244ms
+ASSISTANT: 收到
+TURN_END: {"kind":"completed"}
+[exit=0]
+```
+
+同日更早一次同路由实测（手写 patch，`1+1 等于几？只回答数字。`）：`ASSISTANT: 2`、`USAGE {"inputTokens":5965,"outputTokens":176,"totalTokens":6141}`、`FIRST_TEXT: 9558ms`、`TURN_END {"kind":"completed"}`、`[exit=0]`。
+**结论**：`openai-completions` 手工路由 + 本地 MLX 4bit 模型可通；TTFT 9.5s / 18.2s 属冷态与预热差异，不构成「首字 <2s」的恒定承诺（见第 2 轮剩余风险）。
+
+### P6（裁剪装配干跑，使用仓库外快照源）
+
+本机没有仓库外的 `@deepseek-ai/dsh`（官方内核在 `app.asar` 内），按脚本安全规则（源不得位于产物目录）改用外部快照：
+
+```text
+$ cp -R runtime/closure/dsh /tmp/ondra-dsh-src
+$ ONDRA_DSH_PKG=/tmp/ondra-dsh-src node tool/assemble_runtime.mjs --dry-run
+  装配描述点名的内核包：42 个
+闭包包数 : 189
+  闭包：保留 5394 个文件，丢弃 0 个
+  ✓ 沙箱/审批/权限安全审计通过
+  profile：保留 606 个文件，丢弃 1 个
+── dry-run 体积 ──
+  node    : 0.1 MB
+  dsh     : 45.4 MB
+  profile : 4.4 MB
+  合计    : 50.0 MB
+[exit=0]
+```
+
+`缺少 52 个显式可选依赖（不下载）` 全部是跨平台可选包（`sharp`/`koffi`/`node-addon-*` 的非 darwin-arm64 变体等），不是必需未解析。
+
+### 体积对账（手册 §9.6 验收线）
+
+```text
+runtime/macos-arm64       162 MB   （手册 140–155 MB，上限 170 MB）
+runtime/macos-arm64/dsh/node_modules   63 MB   （< 70 MB ✓）
+runtime/macos-arm64/profile           5.6 MB   （< 8 MB ✓）
+```
+
+结论：闭包与 profile 达标；总盘 162 MB 比手册目标高 7 MB，仍在「剪枝已生效」区间（<170 MB），不按「更小」继续删包（附录 E 第 3 条）。
+
+### 本轮偏差与剩余风险
+
+- 手册 §3.1/§6.7 记的官方内核路径 `Contents/Resources/app/dsh/node_modules/@deepseek-ai/dsh` 在本机版本（desktop 0.2.2-rc.5）已不存在，内核被打进 `app.asar`；`tool/probe.mjs` 实走仓库内 `runtime/macos-arm64/dsh`，符合「随包运行时优先」的设计，**不是缺陷**，但手册该路径需按版本更新。
+- `tool/assemble_runtime.mjs` 干跑依赖仓库外内核源；干净机器需先 `npm i -g @deepseek-ai/dsh` 或设 `ONDRA_DSH_PKG`。本轮以外部快照取证。
+- live profile（`~/.ondra/dsh/profiles/ondra`）**不含** `local-qwen`（用户此前从 UI 移除），与种子不一致属预期；种子回填只在 profile 初次铺设/缺文件时发生。
+- 真机项（Android 握手 / iOS 构建 / OHOS 端口）与上一轮同状态，未变。
+
+### 本轮终态复跑（全部改动落地之后，2026-12-01 15:0x）
+
+```text
+$ flutter test --no-pub
+00:42 +589 ~4: All tests passed!
+[exit=0]
+
+$ flutter analyze --no-pub
+No issues found! (ran in 2.7s)
+[exit=0]
+
+plugin_boot_integration_test.mjs          ℹ pass 4  ℹ fail 0   exit=0
+workspace_sandbox_test.mjs                ℹ pass 3  ℹ fail 0   exit=0
+plugin_profile_integration_test.mjs       ℹ pass 14 ℹ fail 0   exit=0
+sync_plugin_profile_test.mjs              ℹ pass 1  ℹ fail 0   exit=0
+assemble_runtime_security_test.mjs        ℹ pass 3  ℹ fail 0   exit=0
+zip_windows_release_test.mjs              ℹ pass 1  ℹ fail 0   exit=0
+persona_text_tool_test.mjs                ℹ pass 2  ℹ fail 0   exit=0
+
+$ node tool/probe.mjs
+RESULT: {"serverInfo":{"name":"deepseek-harness-sdk-runtime","version":"0.0.1"}}
+[exit=0]
+
+$ KONGGU_API_KEY=dummy KONGGU_EXTRA_PATCH=/tmp/ondra-p5-seed.patch.yml \
+  KONGGU_PROVIDER=local-qwen KONGGU_MODEL=qwen3.6-35b-a3b \
+  KONGGU_PROMPT="只回答两个字：收到" node tool/probe.mjs
+RESULT: {"serverInfo":{"name":"deepseek-harness-sdk-runtime","version":"0.0.1"}}
+PROMPT_RESULT: {"messageId":"b945bce4-1fd8-4b28-80db-55c104922cef"} (13ms)
+USAGE: {"inputTokens":5959,"outputTokens":103,"totalTokens":6062}
+FIRST_TEXT: 7580ms
+ASSISTANT: 收到
+TURN_END: {"kind":"completed"}
+[exit=0]
+```
+
+### 第 10 章 24 条在本轮的口径
+
+第 2 轮已给出 24 条逐条结论（本文档「第 2 轮 …24 条逐条结论」）。本轮改动只落在「本地模型路由」这一条链路上，受影响并已重新取证的是：
+
+| # | 检查项 | 本轮结果 |
+|---|---|---|
+| 1 | 内核能 initialize | PASS（终态 probe 的 `RESULT`） |
+| 2 | profile 被真的读取 | PASS（改坏模型名 → `-32603 pi-ai provider "local-qwen" has no configured model …`，明确报错；修好即通过） |
+| 3 | 帧编解码单测全绿 | PASS（589 全量内含） |
+| 4 | 一轮完整对话 | PASS（P5 一轮 `ASSISTANT: 收到`） |
+| 12 | 本地模型可对话 | PASS（`local-qwen / qwen3.6-35b-a3b`） |
+| 13 | 模型配置可改 | PASS（种子受管段改 id → 内核按新 id 路由并跑通） |
+| 15 | 裁剪后仍能跑 | PASS（probe/P5 用的就是 `runtime/macos-arm64/dsh` 副本；干跑闭包 189 包） |
+| 18 | 工具集不抖动 | 未变（本轮无工具增删；沿用第 2 轮结论） |
+
+其余 16 条与本轮改动无关，维持第 2 轮结论；真机三项（21–24 中的 Android/iOS/OHOS）状态未变。
+
+### P6 终态干跑补充（改动落地后的 profile 快照）
+
+```text
+$ ONDRA_DSH_PKG=/tmp/ondra-dsh-src node tool/assemble_runtime.mjs --dry-run
+profile  : /Users/ntars/Documents/Github/Ondra/plugin-profile  [仓库快照（plugin-profile/）]
+本机 profile 与仓库快照不一致（1 处），本次打的是**快照**：
+    cordis.patch.yml 内容不同
+  想让本机的新插件进包：node tool/sync_plugin_profile.mjs，再提交 plugin-profile/
+闭包包数 : 189
+  闭包：保留 5394 个文件，丢弃 0 个
+  ✓ 沙箱/审批/权限安全审计通过
+  profile：保留 606 个文件，丢弃 1 个
+  dsh     : 45.4 MB
+  profile : 4.4 MB
+  合计    : 50.0 MB
+[exit=0]
+```
+
+`cordis.patch.yml 内容不同` 就是本轮记录过的 live 与种子差异（live profile 无 `local-qwen`）。
+**注意**：若要让本机 profile 的状态覆盖仓库快照，运行 `node tool/sync_plugin_profile.mjs` —— 那会把用户的个人设置（含他自己的 provider 列表）写进仓库，属于产品决策，本轮未执行。

@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart' show kPrimaryButton;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import 'motion.dart';
 import 'skin.dart';

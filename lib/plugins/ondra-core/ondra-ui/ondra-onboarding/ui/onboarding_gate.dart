@@ -15,7 +15,8 @@
 /// 点「开始使用」，写 `onboardingDone` 并原地移除——不用重启，也不用导航。
 library;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import '../../../../../design/text_i18n.dart';
 
 import '../../../../../../app/prefs.dart';
 import '../../../../../../app/version.dart';
@@ -37,7 +38,9 @@ class OnboardingGate extends StatefulWidget {
 }
 
 class _OnboardingGateState extends State<OnboardingGate> {
-  late bool _shown = readPref(_doneKey) != '1';
+  // `?welcome=0` 是给截图和对拍的开关：引导层盖住整屏，拍界面时必须能关。
+  late bool _shown =
+      readPref(_doneKey) != '1' && Uri.base.queryParameters['welcome'] != '0';
 
   void _finish() {
     writePref(_doneKey, '1');

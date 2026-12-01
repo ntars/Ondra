@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../app/platform_capabilities.dart';
 import 'avatar_stub.dart' if (dart.library.io) 'avatar_io.dart' as platform;

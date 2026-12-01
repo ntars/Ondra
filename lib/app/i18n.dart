@@ -103,6 +103,55 @@ class OndraI18n extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 带数字的句子：词条表查不到时按模式拼。
+  ///
+  /// 「1 条」「3 句」「每 60 分钟」这类句子在代码里是插值拼出来的
+  /// （`'${n} 项'`），键里不可能有一条条写死的条目。语序上中文和英文
+  /// 恰好都是「数字 + 量词」，所以这里按模式替换就够用，不需要复数规则表。
+  String? _numeric(String zh) {
+    for (final rule in _numericRules) {
+      final m = rule.$1.firstMatch(zh);
+      if (m != null) return rule.$2(m);
+    }
+    return null;
+  }
+
+  static final List<(RegExp, String Function(RegExpMatch))> _numericRules = [
+    (RegExp(r'^(\d+) 项 · (\d+) 项配置启用$'), (m) => '${m[1]} items · ${m[2]} configured'),
+    (RegExp(r'^最近 (\d+) 小时前$'), (m) => 'last ${m[1]} h ago'),
+    (RegExp(r'^(\d+) 月 (\d+) 日 · (\d+) 句 · (.+)$'), (m) => '${m[1]}/${m[2]} · ${m[3]} lines · ${m[4]}'),
+    (RegExp(r'^(\d+) 月 (\d+) 日$'), (m) => '${m[1]}/${m[2]}'),
+    (RegExp(r'^(\d+) 个时刻 · 最近 (.+)$'), (m) => '${m[1]} moments · last ${m[2]}'),
+    (RegExp(r'^(\d+) 份快照$'), (m) => '${m[1]} snapshots'),
+    (RegExp(r'^(\d+) 个文件 · (.+)$'), (m) => '${m[1]} files · ${m[2]}'),
+    (RegExp(r'^每 (\d+) 分钟$'), (m) => 'Every ${m[1]} min'),
+    (RegExp(r'^(\d+) 项$'), (m) => '${m[1]} items'),
+    (RegExp(r'^(\d+) 句$'), (m) => '${m[1]} lines'),
+    (RegExp(r'^(\d+) 个记忆点$'), (m) => '${m[1]} memory points'),
+    (RegExp(r'^(\d+) 个文件$'), (m) => '${m[1]} files'),
+    (RegExp(r'^(\d+) 条$'), (m) => '${m[1]}'),
+    (RegExp(r'^(\d+) 月 (\d+) 日 (.+)$'), (m) => '${m[1]}/${m[2]} ${m[3]}'),
+    (RegExp(r'^(\d+) 年 (\d+) 月 (\d+) 日 (.+)$'), (m) => '${m[1]}/${m[2]}/${m[3]} ${m[4]}'),
+    (RegExp(r'^(\d+) 份$'), (m) => '${m[1]} copies'),    (RegExp(r'^强度 (\d+)%$'), (m) => 'Strength ${m[1]}%'),    (RegExp(r'^(\d+)条$'), (m) => '${m[1]} lines'),
+    (RegExp(r'^(\d+) 小时前$'), (m) => '${m[1]} h ago'),
+    (RegExp(r'^(\d+) 分钟前$'), (m) => '${m[1]} min ago'),
+    (RegExp(r'^(\d+) 天前$'), (m) => '${m[1]} days ago'),
+    (RegExp(r'^(.+) · 最近 (.+)$'), (m) => '${m[1]} · last ${m[2]}'),
+
+    (RegExp(r'^最近回想 (\d+) 小时前$'), (m) => 'Last recall ${m[1]} h ago'),
+    (RegExp(r'^最近回想 刚刚$'), (m) => 'Last recall just now'),
+
+    (RegExp(r'^今天 (\d+:\d+)$'), (m) => 'Today ${m[1]}'),
+    (RegExp(r'^去重省下 (.+)$'), (m) => 'Saved by dedupe ${m[1]}'),
+    (RegExp(r'^原始 (.+) 去重后 (.+)；本机待备份 (\d+) 个文件 · (.+)$'),
+        (m) => 'raw ${m[1]}, deduped ${m[2]}; waiting to back up ${m[3]} files · ${m[4]}'),
+    (RegExp(r'^原始 (.+) 去重后 (.+)$'), (m) => 'raw ${m[1]}, deduped ${m[2]}'),
+    (RegExp(r'^每 (\d+) 分钟；应用不在运行时不会备份$'),
+        (m) => 'Every ${m[1]} min; nothing is backed up while the app is not running'),
+    (RegExp(r'^今天 (.+)$'), (m) => 'Today ${m[1]}'),
+    (RegExp(r'^昨天 (.+)$'), (m) => 'Yesterday ${m[1]}'),
+  ];
+
   /// 词条数。测试用它确认语言包真的被读进来了。
   int get entryCount => _table.length;
 
@@ -111,7 +160,7 @@ class OndraI18n extends ChangeNotifier {
   /// [vars] 用来填 `{name}` 占位符；为 null 时原样返回。
   String tr(String zh, [Map<String, Object?>? vars]) {
     final hit = isSource ? null : _table[zh];
-    final text = hit ?? zh;
+    final text = hit ?? (isSource ? zh : _numeric(zh)) ?? zh;
     if (vars == null || vars.isEmpty) return text;
     var out = text;
     for (final e in vars.entries) {

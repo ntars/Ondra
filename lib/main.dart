@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'design/text_i18n.dart';
 
 import 'app/crash_log.dart';
 import 'app/background_startup.dart';

@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 /// 记忆点的类别。四档**黑度**，不是四种颜色：单色界面里靠明度分层次，
 /// 再淡就要和连线抢注意力，再深四档就分不开了。
