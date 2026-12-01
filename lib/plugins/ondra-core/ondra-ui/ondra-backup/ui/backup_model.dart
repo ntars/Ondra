@@ -5,6 +5,8 @@
 /// 界面只认这些类型，两边同名同形。
 library;
 
+import '../../../../../app/i18n.dart';
+
 /// 快照是**怎么来的**。
 ///
 /// 四种来源分开记，不是装饰：恢复前自动存的那一份必须能和用户手动建的
@@ -445,10 +447,13 @@ String backupWhen(DateTime at, {DateTime? now}) {
   final diff = today.difference(day).inDays;
   final hm = '${_two(at.hour)}:${_two(at.minute)}';
 
-  if (diff == 0) return '今天 $hm';
-  if (diff == 1) return '昨天 $hm';
-  if (at.year == ref.year) return '${at.month}月${at.day}日 $hm';
-  return '${at.year}年${at.month}月${at.day}日 $hm';
+  // 时刻是拼出来的，静态词条表盖不住，所以在这里过一次翻译：
+  // 中文原样返回，英文按 `i18n.dart` 里的数字模式拼。
+  final i18n = OndraI18n.instance;
+  if (diff == 0) return i18n.tr('今天 $hm');
+  if (diff == 1) return i18n.tr('昨天 $hm');
+  if (at.year == ref.year) return i18n.tr('${at.month} 月 ${at.day} 日 $hm');
+  return i18n.tr('${at.year} 年 ${at.month} 月 ${at.day} 日 $hm');
 }
 
 /// 只要日期，不带时分。时间轴分组的组头用它。
@@ -457,10 +462,11 @@ String backupDay(DateTime at, {DateTime? now}) {
   final day = DateTime(at.year, at.month, at.day);
   final today = DateTime(ref.year, ref.month, ref.day);
   final diff = today.difference(day).inDays;
-  if (diff == 0) return '今天';
-  if (diff == 1) return '昨天';
-  if (at.year == ref.year) return '${at.month}月${at.day}日';
-  return '${at.year}年${at.month}月${at.day}日';
+  final i18n = OndraI18n.instance;
+  if (diff == 0) return i18n.tr('今天');
+  if (diff == 1) return i18n.tr('昨天');
+  if (at.year == ref.year) return i18n.tr('${at.month} 月 ${at.day} 日');
+  return i18n.tr('${at.year} 年 ${at.month} 月 ${at.day} 日');
 }
 
 String _two(int v) => v < 10 ? '0$v' : '$v';

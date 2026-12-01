@@ -1,6 +1,6 @@
 import 'dart:typed_data' show ByteData;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 
 /// 字体的「装得上就装，装不上就降级」这一层。

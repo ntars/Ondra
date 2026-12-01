@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../plugins/ondra-core/ondra-ui/ui/registry.dart';
 import '../plugins/ondra-core/ondra-ui/ui/shell_state.dart';
@@ -111,7 +111,9 @@ class _OndraAppState extends State<OndraApp> {
     // 语言包：读偏好里记着的语言，异步装载（走 rootBundle）。
     // 装不上就保持中文，界面不会因此空白——见 `i18n.dart` 的说明。
     // `readPref` 读不到时给空串，`load('')` 会当成「不认识的语言」回落中文。
-    OndraI18n.instance.load(readPref('language'));
+    // 调试直达：`?lang=en` 临时切到英文，便于逐页核对译文（不写偏好）。
+    final debugLang = kIsWeb ? (Uri.base.queryParameters['lang'] ?? '') : '';
+    OndraI18n.instance.load(debugLang.isNotEmpty ? debugLang : readPref('language'));
   }
 
   /// 调试入口：从命令行直达白名单页面，便于 WebView 实机核对。

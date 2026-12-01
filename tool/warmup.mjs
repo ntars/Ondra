@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const BASE = process.env.KONGGU_LLM_BASE ?? 'http://127.0.0.1:1234/v1';
-const MODEL = process.env.KONGGU_LLM_MODEL ?? 'qwen3-coder-next';
+const MODEL = process.env.KONGGU_LLM_MODEL ?? 'qwen3.6-35b-a3b';
 
 async function post(path, body) {
   const started = Date.now();

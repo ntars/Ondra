@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import '../../../../../design/text_i18n.dart';
 
 import 'memory_layout.dart';
 import 'memory_model.dart';

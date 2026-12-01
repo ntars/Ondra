@@ -1,3 +1,4 @@
+import '../../../../../app/demo_flag.dart';
 import 'transfer_model.dart';
 
 /// 浏览器预览里的引擎：不碰文件系统，也不碰数据库。
@@ -16,7 +17,25 @@ class TransferEngine {
   String get dataRoot => '';
   String get dbPath => '';
 
-  Future<TransferSnapshot> load() async => TransferSnapshot.empty;
+  Future<TransferSnapshot> load() async {
+    // TEMP-DEMO：`?demo=1` 时给一份演示读数，只为截图。
+    if (demoMode) {
+      return TransferSnapshot(
+        facts: 12,
+        raws: 386,
+        links: 18,
+        sessions: 5,
+        personaPacks: 2,
+        archivedFacts: 41,
+        dbBytes: 1482752,
+        logBytes: 962560,
+        snapshotCount: 4,
+        snapshotBytes: 5243904,
+        lastFactAt: demoNow.subtract(const Duration(minutes: 6)),
+      );
+    }
+    return TransferSnapshot.empty;
+  }
 
   Future<TransferResult> exportMemory(
     String dir,

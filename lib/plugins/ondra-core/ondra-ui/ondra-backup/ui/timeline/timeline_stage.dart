@@ -3,7 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import '../../../../../../design/text_i18n.dart';
 
 import '../../../../../../design/dialog.dart';
 import '../../../../../../design/glyph.dart';

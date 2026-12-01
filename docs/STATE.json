@@ -1,0 +1,15 @@
+{
+  "phase": "P0",
+  "card": "T-P0-00",
+  "status": "DONE",
+  "gate": "red",
+  "evidence": "docs/audits/2026-12-01-p0.md",
+  "nextCard": "T-P0-01",
+  "openItems": [
+    "T-P0-01: 8 个插件缺 inject [ondra-path-layout]（log-zh / life-rhythm / live / proactive-gate / proactive-quota / proactive-reason / snapshot / tts），实测 141 次『路径服务未装载』",
+    "T-P0-01 计数基线：inject: 28 行，手册期望 37；按『9 个目标插件 - 已带 path-layout 的 1 个（lexicon）= 8』预测改后为 36，与手册差 1，以 WARN=0 为真判据",
+    "T-P0-02: 日志有 1 次 provider-missing，llm-magpie 排在 ondra-llm-gateway 之前",
+    "P0 出口未过：memory_fact = 0 行 / 0 视图 / 21 表"
+  ],
+  "updatedAt": "2026-12-01T15:45:00+08:00"
+}

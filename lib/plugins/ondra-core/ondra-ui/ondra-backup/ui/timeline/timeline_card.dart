@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import '../../../../../../design/text_i18n.dart';
 
 import '../../../../../../design/tokens.dart';
 import '../backup_model.dart';
