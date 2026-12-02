@@ -51,6 +51,28 @@ git diff plugin-profile/cordis.patch.yml     # 装配结构变了没有
 避免 `min-chars` 被静默忽略后退回默认值。过滤判空时仍按原契约拒绝发送，不会
 绕过安全过滤。合回插件源码前不要无条件重跑同步。
 
+例外（本仓自带源码的两个包）：`@ondra/cordis-plugin-ondra-emotion` 与
+`@ondra/cordis-plugin-ondra-relationship` 的源码就在仓库
+`lib/plugins/ondra-core/ondra-ui/ondra-{emotion,relationship}/src`。这里的 `lib/`
+是 `tsc` 的产物，改行为要先改 `src`、再编译、再同步回来。本机没有 `tsc`
+（`npm ls typescript` 为空），暂时用 npx 缓存里的那份：
+
+```sh
+node ~/.npm/_npx/9ca470fa61f45e06/node_modules/typescript/bin/tsc \
+  -p lib/plugins/ondra-core/ondra-ui/ondra-relationship/tsconfig.json
+```
+
+它一定会报 `TS2307: Cannot find module '@deepseek-ai/cordis'`（本仓插件不 import
+cordis，源码里也没装它的类型），但 emit 照常完成，产物齐全。
+
+警告（同步会删安全边界）：`~/.ondra/dsh/profiles/ondra/cordis.patch.yml` 是本机
+运行态，12-01 之后没再跟仓库对齐。直接跑 `sync_plugin_profile.mjs` 会把本文件
+里「安全边界」整段（`@deepseek-ai/dsh-fs-sandbox`、`sandbox-policy`、
+`persistent-bash`、`bash-sandbox`、`shell-env`、`tool-bash`、`tool-fs`）、
+`local-qwen` provider 与 T-P0-01 那段重启时序注释一起删掉，并覆盖本 README 上面
+两条例外。同步之后必须 `git diff plugin-profile/cordis.patch.yml` 逐段核对，
+把该留的段落手工补回来，别直接提交。
+
 ## 为什么不能省
 
 去掉它，四件事同时坏掉：新机器第一次打开就抛

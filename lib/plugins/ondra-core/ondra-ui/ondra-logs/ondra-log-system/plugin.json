@@ -5,9 +5,8 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-ui",
+  "kind": "implementation",
   "summary": "启动、崩溃、异常与版本变更。",
   "provides": [],
-  "depends": [
-    "ondra-logs"
-  ]
+  "depends": []
 }

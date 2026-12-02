@@ -94,7 +94,11 @@ function runKernel(home, extraArgs = []) {
       jsonrpc: '2.0',
       id: 1,
       method: 'initialize',
-      params: { cwd: repo, provider: 'local-qwen', model: 'qwen3.6-35b-a3b' },
+      // provider 只是 initialize 的入参，这四条用例量的是启动诊断，不是路由。
+      // 但名字必须是装配里真有的：原先写 `local-qwen`，那个 provider 已经撤掉
+      // （现在走本机 magpie 网关），initialize 会直接回
+      // 「no adapter registered for provider」——四条用例一起假红。
+      params: { cwd: repo, provider: 'magpie', model: 'group/ntars' },
     })}\n`);
     setTimeout(() => finish({ code: null, stdout, stderr, frame: null, timeout: true }), 20_000).unref();
   });

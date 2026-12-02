@@ -99,7 +99,7 @@ class _StatusPageState extends State<StatusPage> {
           ),
           const SizedBox(height: 12),
           OndraPanel(
-            title: '情绪',
+            title: '此刻情绪',
             // 「平静 · 22:01」一行说完：是什么情绪、什么时候的。
             // 正文里再重复一遍标签与时间，就等于一句话写两遍。
             meta: snap?.emotion == null
@@ -389,10 +389,13 @@ class _NoEmotion extends StatelessWidget {
   }
 }
 
-/// 情绪的两条轴：愉悦度（双极）与唤醒度（单极）。
+/// 情绪的六个轴，与内核 `emotion_state.axes` 一一对应。
 ///
 /// 不画曲线：`emotion_state` 只有当前值，一份历史都没有。硬画一条线出来
 /// 就是编数据，而这一页的整条原则是不编。
+///
+/// 也不做「好坏」排序：六条轴的地位是平等的，把「愉悦」放大、把「紧张」
+/// 缩成小字，等于替用户判断哪一种情绪更值得看。
 class _EmotionBody extends StatelessWidget {
   const _EmotionBody({required this.reading});
 
@@ -400,28 +403,72 @@ class _EmotionBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // -1..1 映射到 0..1：0.5 就是「不悲不喜」，双极轴的中点。
-    final v = ((reading.valence + 1) / 2).clamp(0.0, 1.0);
+    // 五条 0–1 的轴 + 一条 0–100 的轴；比例在这里算，组件只认 0–1。
+    final axes = <(String, double, String, String, String, bool)>[
+      (
+        '愉悦',
+        reading.pleasure.clamp(0.0, 1.0),
+        '不悦',
+        '愉悦',
+        reading.pleasure.toStringAsFixed(2),
+        true,
+      ),
+      (
+        '唤醒',
+        reading.arousal.clamp(0.0, 1.0),
+        '平静',
+        '激动',
+        reading.arousal.toStringAsFixed(2),
+        false,
+      ),
+      (
+        '支配',
+        reading.dominance.clamp(0.0, 1.0),
+        '无力',
+        '游刃',
+        reading.dominance.toStringAsFixed(2),
+        true,
+      ),
+      (
+        '心情',
+        reading.mood.clamp(0.0, 1.0),
+        '低落',
+        '舒展',
+        reading.mood.toStringAsFixed(2),
+        true,
+      ),
+      (
+        '精力',
+        reading.energy.clamp(0.0, 100.0) / 100,
+        '耗尽',
+        '充沛',
+        reading.energy.round().toString(),
+        false,
+      ),
+      (
+        '紧张',
+        reading.tension.clamp(0.0, 1.0),
+        '松弛',
+        '紧绷',
+        reading.tension.toStringAsFixed(2),
+        false,
+      ),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Axis(
-          label: '愉悦',
-          ratio: v,
-          left: '低落',
-          right: '愉快',
-          value: reading.valence.toStringAsFixed(2),
-          showCenter: true,
-        ),
-        const SizedBox(height: 10),
-        _Axis(
-          label: '唤醒',
-          ratio: reading.arousal.clamp(0.0, 1.0),
-          left: '平静',
-          right: '激动',
-          value: reading.arousal.toStringAsFixed(2),
-        ),
+        for (var i = 0; i < axes.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _Axis(
+            label: axes[i].$1,
+            ratio: axes[i].$2,
+            left: axes[i].$3,
+            right: axes[i].$4,
+            value: axes[i].$5,
+            showCenter: axes[i].$6,
+          ),
+        ],
         const SizedBox(height: 14),
       ],
     );

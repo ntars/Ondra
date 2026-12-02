@@ -122,6 +122,28 @@ final Map<String, List<OndraSettingTarget>> ondraSettingTargets = {
     const OndraSettingTarget(section: 'memory-decay', key: 'auto-scan'),
   ],
 
+  // ── 情绪 ────────────────────────────────────────────────────────────────
+  // 落点是合并版 `ondra-emotion` 的配置段 `emotion`（四项都在它的 FIELD_SPECS 里）。
+  // 旧拆分件（emotion-core / express / breath）各管一摊，且都没有
+  // 「表达门槛」与「离席判定」这两个字段——把它们映射到拆分件上，
+  // 拨了不会有任何行为变化，所以这里只认合并版。
+  'emotion.enable': [
+    const OndraSettingTarget(section: 'emotion', key: 'enable'),
+  ],
+  'emotion.expressLevel': [
+    const OndraSettingTarget(section: 'emotion', key: 'express-level'),
+  ],
+  'emotion.breath': [
+    const OndraSettingTarget(section: 'emotion', key: 'breath'),
+  ],
+  'emotion.awayAfterMs': [
+    const OndraSettingTarget(
+      section: 'emotion',
+      key: 'away-after-ms',
+      map: _awayMs,
+    ),
+  ],
+
   // ── 语音 ────────────────────────────────────────────────────────────────
   // ── 语音 ────────────────────────────────────────────────────────────────
   // 真实装配在内核里的是旧拆分件（ondra-tts / ondra-asr，见 profile 种子的
@@ -306,6 +328,15 @@ Object? _asrLanguage(Object? v) => switch (v) {
   'en' => 'en',
   _ => null,
 };
+
+/// 离席判定 → 毫秒。内核的 `awayAfterMs` 是 15000–600000 的数，
+/// 界面给的是三档字符串；超出范围的值会被 `completeConfig` 夹回去，
+/// 用户看到的档位与内核实际用的值就对不上了。
+Object? _awayMs(Object? v) {
+  final n = int.tryParse('$v');
+  if (n == null) return null;
+  return n.clamp(15000, 600000);
+}
 
 /// 回复长度 → max-tokens。三档对应 512 / 2048 / 8192。
 Object? _replyTokens(Object? v) => switch (v) {

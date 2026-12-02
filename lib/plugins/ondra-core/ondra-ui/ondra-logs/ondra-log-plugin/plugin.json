@@ -5,9 +5,8 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-ui",
+  "kind": "implementation",
   "summary": "插件被调用、授权与失败的记录。",
   "provides": [],
-  "depends": [
-    "ondra-logs"
-  ]
+  "depends": []
 }

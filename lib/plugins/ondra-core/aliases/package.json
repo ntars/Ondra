@@ -1,0 +1,16 @@
+{
+  "name": "@ondra/cordis-plugin-ondra-aliases",
+  "version": "0.1.0",
+  "private": true,
+  "description": "键名对齐垫片：把合并版的新键别名成运行态的旧键，让 26 个读旧键的包不改一行代码。",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0"
+  },
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

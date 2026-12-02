@@ -5,6 +5,7 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-core",
+  "kind": "implementation",
   "summary": "历史对话",
   "provides": [
     "会话列表与检索"

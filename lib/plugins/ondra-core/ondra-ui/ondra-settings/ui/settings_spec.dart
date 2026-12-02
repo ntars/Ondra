@@ -173,6 +173,46 @@ const List<OndraSettingSpec> ondraSettingSpecs = [
     ],
   ),
 
+  // ── 情绪 ────────────────────────────────────────────────────────────────
+  // 这四项的落点是 `ondra-emotion`（合并版插件）的配置段，段 id `emotion`。
+  // 它只管「表现」，不管「记录」：关掉总开关后情绪照样结算落盘，
+  // 只是不再有任何表现。文案必须说清这一点，否则用户以为关了就不记了。
+  OndraSettingSpec(
+    key: 'emotion.enable',
+    label: '表现情绪',
+    description: '关掉后情绪照常记录，只是不再表现出来',
+    defaultValue: true,
+  ),
+  OndraSettingSpec(
+    key: 'emotion.expressLevel',
+    label: '表达门槛',
+    description: '「明显时才表现」只在情绪很强时才有反应',
+    kind: OndraSettingKind.choice,
+    defaultValue: 'subtle',
+    options: [
+      OndraSettingOption('subtle', '有起伏就表现'),
+      OndraSettingOption('open', '明显时才表现'),
+    ],
+  ),
+  OndraSettingSpec(
+    key: 'emotion.breath',
+    label: '呼吸感动作',
+    description: '伸懒腰、换姿势这类小动作，一天最多两次',
+    defaultValue: true,
+  ),
+  OndraSettingSpec(
+    key: 'emotion.awayAfterMs',
+    label: '多久算离开',
+    description: '超过这段时间没有动静，就不再显示「正在输入」',
+    kind: OndraSettingKind.choice,
+    defaultValue: '90000',
+    options: [
+      OndraSettingOption('30000', '30 秒'),
+      OndraSettingOption('90000', '1 分半'),
+      OndraSettingOption('300000', '5 分钟'),
+    ],
+  ),
+
   // ── 日志 ────────────────────────────────────────────────────────────────
   OndraSettingSpec(
     key: 'logs.usageDetail',

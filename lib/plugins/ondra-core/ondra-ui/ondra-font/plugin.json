@@ -5,6 +5,7 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-core",
+  "kind": "declaration",
   "summary": "字体",
   "provides": [
     "MiSans（不可见、不可改）"

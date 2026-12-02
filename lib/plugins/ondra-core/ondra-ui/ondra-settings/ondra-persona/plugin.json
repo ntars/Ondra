@@ -5,6 +5,7 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-settings",
+  "kind": "implementation",
   "summary": "人设设定",
   "provides": [
     "人设包加载 / 热切换 / 导入导出"

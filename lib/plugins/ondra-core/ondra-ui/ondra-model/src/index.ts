@@ -9,6 +9,14 @@ import type { Context } from '@deepseek-ai/cordis'
 import { completeConfig, type ConfigShape } from './settings.js'
 import { ModelService, type Provider } from './service.js'
 
+/**
+ * 服务键（手册判据 14）：**单点定义在这里**，`super()` 只引用常量。
+ *
+ * 之前是直接在构造里写字面量服务键——同一个键散落在
+ * 插件声明、`inject` 列表、下游 `get()` 三处，改一次要改三处，漏一处就是静默降级。
+ */
+const SERVICE_KEY = 'modelBase';
+
 export const name = 'ondra-model'
 
 class ModelPluginService extends Service {
@@ -16,7 +24,7 @@ class ModelPluginService extends Service {
   private readonly config: ConfigShape
 
   constructor(ctx: Context, config: ConfigShape) {
-    super(ctx, 'modelBase')
+    super(ctx, SERVICE_KEY)
     this.config = config
   }
 

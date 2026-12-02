@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/memory_views.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_actions.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
@@ -58,8 +60,29 @@ void main() {
     expect(snap.links, 1);
     expect(snap.rawsLastDay, 2, reason: '三条原文里两条在 24 小时内');
     expect(snap.sinkRate, '67%', reason: '2 / 3');
-    expect(snap.metrics.length, 3);
+    expect(snap.metrics.length, 4);
     expect(snap.metrics.first.value, '2 条');
+    // 两条事实措辞不同：没有重样。
+    expect(snap.metrics[2].label, '重复度');
+    expect(snap.metrics[2].value, '2 条 / 2 件');
+    expect(snap.metrics[2].hint, contains('没有重样'));
+  });
+
+  test('重复度分开数「几条事实」和「几件不同的事」', () async {
+    await _seedDb('${tmp.path}/.ondra/user/ondra.db', now: now);
+    // 同一条事实换一次措辞就多一行；`count(*)` 涨到 3，而实际知道的还是 2 件。
+    final at = now.millisecondsSinceEpoch;
+    await _runSql('${tmp.path}/.ondra/user/ondra.db', '''
+insert into memory_fact (id, kind, category, channel, text, created_at)
+  values ('m-3','fact','person','gist','用户名叫小林。',$at);
+''');
+
+    final snap = await loadStatus(now: () => now, home: tmp.path);
+    final dup = snap.metrics.firstWhere((m) => m.label == '重复度');
+    expect(dup.value, '3 条 / 2 件');
+    expect(dup.hint, contains('1 条在重复'));
+    // 轨道画的是「重复占多少」：3 条里 1 条重复 ≈ 三分之一。
+    expect(dup.ratio, closeTo(1 / 3, 0.01));
   });
 
   test('会话与插件条目按目录真数', () async {
@@ -130,21 +153,73 @@ plugins:
     var snap = await loadStatus(now: () => now, home: tmp.path);
     expect(snap.emotion, isNull);
 
+    // 种子照内核真实的 `AXIS_SPEC` 六轴写，不是早先那套 valence/arousal 两轴。
     await _runSql('${tmp.path}/.ondra/user/ondra.db', '''
 create table emotion_state (
   id text primary key not null, axes text not null, labels text not null,
   hormones text not null, dynamic text not null default '[]',
   temperament text not null, settled_at integer not null, updated_at integer not null
 ) strict;
+create view v_emotion_current as
+select json_extract(axes,'\$.pleasure') as pleasure, json_extract(axes,'\$.arousal') as arousal,
+       json_extract(axes,'\$.dominance') as dominance, json_extract(axes,'\$.mood') as mood,
+       json_extract(axes,'\$.energy') as energy, json_extract(axes,'\$.tension') as tension,
+       labels, updated_at
+  from emotion_state order by updated_at desc limit 1;
 insert into emotion_state (id, axes, labels, hormones, temperament, settled_at, updated_at)
-values ('main', '{"valence":-0.4,"arousal":0.7}', '["有点低落"]', '{}', 'calm', ${now.millisecondsSinceEpoch}, ${now.millisecondsSinceEpoch});
+values ('main', '{"pleasure":0.35,"arousal":0.7,"dominance":0.42,"mood":0.48,"energy":73,"tension":0.26}', '["有点低落"]', '{}', 'calm', ${now.millisecondsSinceEpoch}, ${now.millisecondsSinceEpoch});
 ''');
 
     snap = await loadStatus(now: () => now, home: tmp.path);
     expect(snap.emotion, isNotNull);
-    expect(snap.emotion!.valence, closeTo(-0.4, 0.001));
+    // 六条轴逐条对：少验一条，页面上错的那条就没人管。
+    expect(snap.emotion!.pleasure, closeTo(0.35, 0.001));
     expect(snap.emotion!.arousal, closeTo(0.7, 0.001));
+    expect(snap.emotion!.dominance, closeTo(0.42, 0.001));
+    expect(snap.emotion!.mood, closeTo(0.48, 0.001));
+    expect(snap.emotion!.energy, closeTo(73, 0.001));
+    expect(snap.emotion!.tension, closeTo(0.26, 0.001));
+    // labels 是数组时（旧版序列化）原样当名字用。
     expect(snap.emotion!.label, '有点低落');
+  });
+
+  test('标签列是「名字→强度」映射时，取最重的那种并译成中文', () async {
+    final now = DateTime(2026, 12, 2, 13, 11);
+    await _seedDb('${tmp.path}/.ondra/user/ondra.db', now: now);
+    await _runSql('${tmp.path}/.ondra/user/ondra.db', '''
+create table emotion_state (
+  id text primary key not null, axes text not null, labels text not null,
+  hormones text not null, dynamic text not null default '[]',
+  temperament text not null, settled_at integer not null, updated_at integer not null
+) strict;
+create view v_emotion_current as
+select json_extract(axes,'\$.pleasure') as pleasure, json_extract(axes,'\$.arousal') as arousal,
+       json_extract(axes,'\$.dominance') as dominance, json_extract(axes,'\$.mood') as mood,
+       json_extract(axes,'\$.energy') as energy, json_extract(axes,'\$.tension') as tension,
+       labels, updated_at
+  from emotion_state order by updated_at desc limit 1;
+''');
+
+    Future<String> labelOf(String labels) async {
+      await _runSql('${tmp.path}/.ondra/user/ondra.db', '''
+delete from emotion_state;
+insert into emotion_state (id, axes, labels, hormones, temperament, settled_at, updated_at)
+values ('main', '{"pleasure":0.5,"arousal":0.45,"dominance":0.5,"mood":0.5,"energy":60,"tension":0}', '$labels', '{}', 'calm', ${now.millisecondsSinceEpoch}, ${now.millisecondsSinceEpoch});
+''');
+      final snap = await loadStatus(now: () => now, home: tmp.path);
+      return snap.emotion!.label;
+    }
+
+    // 库里真实存的就是这种映射：{"joy":0,"hurt":0.048,"anxiety":0.036,…}。
+    // 早先取「第一个非空值」，会取到数字 0，副标题显示成「0 · 13:11」。
+    expect(
+      await labelOf('{"joy":0,"hurt":0.32,"anxiety":0.05,"bored":0}'),
+      '委屈',
+    );
+    // 强度全 0：那一刻没有情绪，不是「有情绪叫 0」。
+    expect(await labelOf('{"joy":0,"anger":0,"sadness":0}'), '');
+    // 不认识的键不编中文名，原样给键名——编一个名字比不显示更糟。
+    expect(await labelOf('{"nostalgia":0.4}'), 'nostalgia');
   });
 }
 
@@ -185,17 +260,29 @@ Future<void> _seedDb(String dbPath, {required DateTime now}) async {
   await _runSql(dbPath, '''
 create table memory_fact (
   id text primary key not null, kind text not null, category text not null,
-  channel text not null, text text not null, salience real not null default 50,
-  created_at integer not null, archived integer not null default 0
+  channel text not null, text text not null, summary text, subject text,
+  salience real not null default 50, arousal real not null default 0.5,
+  stability_hours real not null default 24, stability_mult real not null default 1,
+  times_said integer not null default 0, hits integer not null default 0,
+  revisions integer not null default 0, created_at integer not null,
+  last_seen_at integer not null default 0, last_hit_at integer,
+  archived integer not null default 0, sealed integer not null default 0,
+  source_raw_id text, old_text text, evidence text,
+  ${memoryFactNewColumns}
+  tags text
 ) strict;
 create table memory_raw (
   id text primary key not null, turn_id text not null, role text not null,
-  text text not null, created_at integer not null
+  text text not null, created_at integer not null, meta text
 ) strict;
 create table memory_link (
   id text primary key not null, from_id text not null, to_id text not null,
-  relation text not null, weight real not null, approved integer not null default 1
+  relation text not null, weight real not null, hits integer not null default 0,
+  last_fired_at integer not null default 0, decayed_at integer not null default 0,
+  created_at integer not null default 0, approved integer not null default 1,
+  surreal integer not null default 0
 ) strict;
+${memoryViewDdl}
 insert into memory_fact (id, kind, category, channel, text, created_at)
   values ('m-1','fact','person','gist','用户名叫小林。',$at);
 insert into memory_fact (id, kind, category, channel, text, created_at)

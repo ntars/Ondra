@@ -5,6 +5,7 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-core",
+  "kind": "implementation",
   "summary": "备份还原",
   "provides": [
     "快照与容量",

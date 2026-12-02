@@ -5,6 +5,7 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-settings",
+  "kind": "implementation",
   "summary": "模型基座",
   "provides": [
     "提供商 / 模型 / 接口"

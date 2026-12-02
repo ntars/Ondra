@@ -95,8 +95,12 @@ StatusSnapshot _demoStatus() => StatusSnapshot(
   ],
   emotion: EmotionReading(
     label: demoText('平静', 'calm'),
-    valence: 0.42,
+    pleasure: 0.58,
     arousal: 0.35,
+    dominance: 0.52,
+    mood: 0.54,
+    energy: 61,
+    tension: 0.12,
     at: demoNow.subtract(const Duration(minutes: 6)),
   ),
   kernelOnline: true,

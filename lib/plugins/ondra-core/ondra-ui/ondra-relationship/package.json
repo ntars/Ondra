@@ -1,5 +1,5 @@
 {
-  "name": "ondra-relationship",
+  "name": "@ondra/cordis-plugin-ondra-relationship",
   "version": "0.1.0",
   "private": true,
   "description": "关系与主动：阶段、信任、主动额度，合成一个插件。",

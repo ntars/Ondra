@@ -7,6 +7,14 @@
 import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 
+/**
+ * 服务键（手册判据 14）：**单点定义在这里**，`super()` 只引用常量。
+ *
+ * 之前是直接在构造里写字面量服务键——同一个键散落在
+ * 插件声明、`inject` 列表、下游 `get()` 三处，改一次要改三处，漏一处就是静默降级。
+ */
+const SERVICE_KEY = 'browser';
+
 export const name = 'ondra-browser'
 
 export interface AllowedSite {
@@ -18,7 +26,7 @@ class BrowserService extends Service {
   private sites: AllowedSite[] = []
 
   constructor(ctx: Context) {
-    super(ctx, 'browser')
+    super(ctx, SERVICE_KEY)
   }
 
   list(): AllowedSite[] {

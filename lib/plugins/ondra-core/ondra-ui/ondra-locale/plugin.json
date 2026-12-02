@@ -5,6 +5,7 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-core",
+  "kind": "declaration",
   "summary": "语言包",
   "provides": [
     "界面语言"

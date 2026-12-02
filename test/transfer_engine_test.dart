@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/memory_views.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_actions.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_engine_io.dart';
@@ -919,7 +921,9 @@ create table memory_fact (
   times_said integer not null default 0, hits integer not null default 0,
   revisions integer not null default 0, created_at integer not null,
   last_seen_at integer not null, last_hit_at integer, archived integer not null default 0,
-  sealed integer not null default 0, source_raw_id text, old_text text, evidence text
+  sealed integer not null default 0, source_raw_id text, old_text text, evidence text,
+  ${memoryFactNewColumns}
+  tags text
 ) strict;
 create table memory_raw (
   id text primary key not null, turn_id text not null, role text not null,
@@ -931,7 +935,7 @@ create table memory_link (
   last_fired_at integer not null, decayed_at integer not null,
   created_at integer not null, approved integer not null, surreal integer not null
 ) strict;
-''';
+''' + '\n' + memoryViewDdl;
 
   final b = StringBuffer(schema);
   if (withRows) {
@@ -949,9 +953,11 @@ create table memory_link (
         "('m-c97348d90b1f','fact','person','gist','小林在做空谷这个桌面应用。',70.0,$at,$at);",
       )
       ..writeln(
+        // 判据 5 之后 `status` 是唯一真源，`archived` 只是它的派生：
+        // 夹具里只写 `archived=1` 会让「沉底几条」数成 0——派生的坑在夹具里也会咬人。
         "insert into memory_fact (id, kind, category, channel, text, salience, "
-        "created_at, last_seen_at, archived) values "
-        "('m-archived00001','fact','event','gist','上次说要去爬山。',40.0,$at,$at,1);",
+        "created_at, last_seen_at, archived, status) values "
+        "('m-archived00001','fact','event','gist','上次说要去爬山。',40.0,$at,$at,1,'dormant');",
       )
       ..writeln(
         "insert into memory_raw (id, turn_id, role, text, created_at) values "

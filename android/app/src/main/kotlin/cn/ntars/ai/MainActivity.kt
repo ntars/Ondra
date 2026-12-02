@@ -10,16 +10,20 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 
 /**
  * 原生能力通道全集。每个通道对应 Dart 侧一个 *_io.dart 的抽象：
@@ -152,6 +156,145 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // ── 语音通道（系统 TTS，与 macOS 的 ondra/speech 同协议）──────────
+        setupSpeech(flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    // ── 语音：系统 TTS（零成本、离线、不要 key）────────────────────────
+    //
+    // 与 macOS 的 SpeechBridge.swift 同协议、同事件名：
+    //   speak / stop / voices / isSpeaking  ← 四个命令
+    //   onSpeech {event: start|range|finish|cancel}  → 事件流
+    //
+    // **口型时钟**：安卓的 `onRangeStart` 与 macOS 的
+    // `willSpeakRangeOfSpeechString` 语义相同——「马上要念这一段了」。
+    // 所以 Dart 侧的 MouthPulse 两端通用，不需要按平台分叉。
+    //
+    // ⚠ `onRangeStart` 是 API 26 加的。minSdk 24 的两档设备上它不会被回调，
+    //   结果是「有声音、没口型」——可接受的不完整，不是错。
+
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var ttsChannel: MethodChannel? = null
+    private var speechText = ""
+    private var utteranceSeq = 0
+
+    private fun setupSpeech(messenger: BinaryMessenger) {
+        val channel = MethodChannel(messenger, "ondra/speech")
+        ttsChannel = channel
+        val engine = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+        }
+        tts = engine
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                emitSpeech(mapOf("event" to "start", "text" to speechText))
+            }
+
+            // 口型时钟：start/end 是这条 utterance 里的字符区间。
+            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                val word = try {
+                    speechText.substring(start.coerceAtLeast(0), end.coerceAtMost(speechText.length))
+                } catch (e: Exception) {
+                    ""
+                }
+                emitSpeech(
+                    mapOf(
+                        "event" to "range",
+                        "text" to word,
+                        "location" to start,
+                        "length" to (end - start),
+                    )
+                )
+            }
+
+            override fun onDone(utteranceId: String?) {
+                emitSpeech(mapOf("event" to "finish", "text" to speechText))
+            }
+
+            // @Deprecated 的重载必须实现（抽象），走同一条路径。
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                emitSpeech(mapOf("event" to "cancel", "text" to speechText))
+            }
+
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                emitSpeech(mapOf("event" to "cancel", "text" to speechText))
+            }
+        })
+
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "speak" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val text = (args?.get("text") as? String)?.trim().orEmpty()
+                    if (text.isEmpty()) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    if (!ttsReady) {
+                        // 引擎还在初始化（冷启动第一句常撞上）。如实返回 false，
+                        // 让 Dart 侧决定是否重试——静默排队会让「说了没声音」更难查。
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    val voiceId = args?.get("voice") as? String
+                    val rate = (args?.get("rate") as? Double)?.toFloat() ?: 0.5f
+                    speechText = text
+                    // 中文文本落到英文语音上会念出字母——按文本自己挑语言。
+                    engine.language = pickLocale(text)
+                    if (!voiceId.isNullOrEmpty()) {
+                        engine.voices?.firstOrNull { it.name == voiceId }?.let { engine.voice = it }
+                    }
+                    // 系统 rate 是 0.1–1.0 的抽象值；安卓这里是「相对正常语速的倍率」，
+                    // 用同一区间映射，Dart 侧不用分平台传参。
+                    engine.setSpeechRate(rate.coerceIn(0.1f, 1.0f))
+                    utteranceSeq += 1
+                    val ok = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ondra-$utteranceSeq") ==
+                        TextToSpeech.SUCCESS
+                    result.success(ok)
+                }
+                "stop" -> {
+                    val was = engine.isSpeaking
+                    engine.stop()
+                    result.success(was)
+                }
+                "voices" -> {
+                    val list = engine.voices?.map {
+                        mapOf(
+                            "id" to it.name,
+                            "name" to it.name,
+                            "language" to it.locale.toLanguageTag(),
+                        )
+                    } ?: emptyList<Map<String, String>>()
+                    result.success(list)
+                }
+                "isSpeaking" -> result.success(engine.isSpeaking)
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    /// 有汉字 → 中文，有假名 → 日文，否则英文。与 macOS 侧同规则。
+    private fun pickLocale(text: String): Locale {
+        for (ch in text) {
+            val code = ch.code
+            if (code in 0x4E00..0x9FFF || code in 0x3400..0x4DBF) return Locale.CHINA
+            if (code in 0x3040..0x30FF) return Locale.JAPAN
+        }
+        return Locale.US
+    }
+
+    private fun emitSpeech(event: Map<String, Any>) {
+        runOnUiThread { ttsChannel?.invokeMethod("onSpeech", event) }
+    }
+
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+        super.onDestroy()
     }
 
     // ── 头像：选图 → 裁方 → 缩 512 → PNG ────────────────────────────────

@@ -95,10 +95,22 @@ test('tts snapshot registers Windows SAPI as a built-in system engine', async ()
     const encoded = exec.encodedPowerShell('中文');
     assert.equal(Buffer.from(encoded, 'base64').toString('utf16le'), '中文');
 
-    assert.match(patch, new RegExp(
-        "- id: ondra-tts\\n\\s+name: '@ondra/cordis-plugin-ondra-tts'\\n"
-        + '(?:\\s+#[^\\n]*\\n)*\\s+config:\\n\\s+enable: false',
-    ));
+    // 先按条目切开，再在 `ondra-tts` 这一块里找 config。
+    //
+    // 原来是一条跨行正则，要求 `name` 与 `config` 之间只有注释——装配层后来给
+    // tts 加了 `inject: [ondra-path-layout]`（它要落音频文件），正则就红在
+    // 「结构变了」上，而它对真实意图（出厂默认关闭）的判断其实没变。
+    // 切块之后，匹配范围被钉在这个条目自己身上：别的插件的 `enable: false`
+    // 不会顶包，这比放宽分隔符更严。
+    const entryOf = id => {
+        const blocks = patch.split(/\n(?=    - id: )/);
+        const found = blocks.find(block => block.startsWith(`    - id: ${id}\n`));
+        assert.ok(found, `装配层里没有 ${id} 这个条目`);
+        return found;
+    };
+    const ttsEntry = entryOf('ondra-tts');
+    assert.match(ttsEntry, /^\s+name: '@ondra\/cordis-plugin-ondra-tts'$/m);
+    assert.match(ttsEntry, /^\s+config:\n\s+enable: false$/m);
 
     // 出厂层必须能被用户层覆盖，否则「设置 → 朗读回复」打开后永远不生效。
     let section;

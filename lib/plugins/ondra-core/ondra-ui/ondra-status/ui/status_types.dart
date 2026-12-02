@@ -51,22 +51,48 @@ class MetricReading {
 ///
 /// 这不是「没接上数据源」——情绪是靠对话真的被触动才会产生的，
 /// 没有对话就没有情绪，这两件事在界面上必须分开说。
+///
+/// 六个轴与内核 `emotion-core/lib/types.js` 的 `AXIS_SPEC` 一一对应，
+/// 量纲照抄，不在这里另立一套：
+/// - `pleasure` / `arousal` / `dominance` / `mood` / `tension`：0–1；
+/// - `energy`：0–100（它不是体力，是「还提不提得起劲」）。
+///
+/// 早先这页只有「愉悦/唤醒」两条轴，且把 `pleasure` 当成 −1–1 的双极值再
+/// 映射一次——0.5 于是显示成 0.75。内核的 P 轴本来就把 0.5 当中性，多映射
+/// 一层就是谎报。
 class EmotionReading {
   const EmotionReading({
     required this.label,
-    required this.valence,
+    required this.pleasure,
     required this.arousal,
+    required this.dominance,
+    required this.mood,
+    required this.energy,
+    required this.tension,
     required this.at,
   });
 
   /// 内核给的中文标签，可能为空。
   final String label;
 
-  /// 愉悦度，-1 到 1。
-  final double valence;
+  /// 愉悦度，0–1，0.5 中性。
+  final double pleasure;
 
-  /// 唤醒度，0 到 1。
+  /// 唤醒度，0–1。
   final double arousal;
+
+  /// 支配感，0–1。
+  final double dominance;
+
+  /// 心情底色，0–1（半衰期 6 小时，比 PAD 慢得多）。
+  final double mood;
+
+  /// 情绪能量，0–100。
+  final double energy;
+
+  /// 张力，0–1（冲突锁的燃料）。
+  final double tension;
+
   final DateTime at;
 }
 

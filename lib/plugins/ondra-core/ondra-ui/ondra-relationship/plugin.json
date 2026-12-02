@@ -1,0 +1,17 @@
+{
+  "id": "ondra-relationship",
+  "name": "关系与主动",
+  "version": "0.1.0",
+  "layer": "core",
+  "closable": false,
+  "owner": "ondra-core",
+  "kind": "implementation",
+  "summary": "阶段 / 信任 / 主动额度",
+  "provides": [
+    "关系与主动服务（内核侧，键 relationship）"
+  ],
+  "depends": [
+    "ondra-ui",
+    "ondra-store"
+  ]
+}

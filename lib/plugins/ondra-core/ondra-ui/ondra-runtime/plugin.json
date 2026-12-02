@@ -1,0 +1,16 @@
+{
+  "id": "ondra-runtime",
+  "name": "运行时守护",
+  "version": "0.1.0",
+  "layer": "core",
+  "closable": false,
+  "owner": "ondra-core",
+  "kind": "implementation",
+  "summary": "启动 / 健康 / 退避重启",
+  "provides": [
+    "运行时守护服务（内核侧，键 runtime）"
+  ],
+  "depends": [
+    "ondra-ui"
+  ]
+}

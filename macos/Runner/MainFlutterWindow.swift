@@ -28,6 +28,11 @@ class MainFlutterWindow: NSWindow {
   private var dimmer: NSView?
   private var appearanceChannel: FlutterMethodChannel?
   private var avatarChannel: FlutterMethodChannel?
+  /// 桌宠窗的强引用：`NSWindow` 是 `isReleasedWhenClosed` 语义，不留引用会被 ARC 立刻回收。
+  private var petWindow: PetWindow?
+  private var petChannel: FlutterMethodChannel?
+  /// 零成本 TTS 桥（系统 AVSpeechSynthesizer）。持有强引用：代理是 weak 的。
+  private var speechBridge: SpeechBridge?
   private var lastLightDelta = NSPoint.zero
 
   override func awakeFromNib() {
@@ -82,6 +87,45 @@ class MainFlutterWindow: NSWindow {
       }
     }
     self.avatarChannel = avatar
+
+    // 桌宠窗：**独立的一个 NSWindow**，不是主窗里的一层。
+    //
+    // 独立窗是必须的：主窗有最小尺寸、会进 ⌘` 轮换、会抢 key，
+    // 而桌宠要「在图标层之下、不吃点击、不抢焦点」。塞进主窗任何一个方向都做不到。
+    //
+    // 这一侧只做「窗的层级与位置」，画面内容由 Dart 给（先支持一张静态图）。
+    let pet = FlutterMethodChannel(
+      name: "ondra/pet",
+      binaryMessenger: controller.engine.binaryMessenger
+    )
+    pet.setMethodCallHandler { [weak self] call, reply in
+      guard let self else { reply(nil); return }
+      switch call.method {
+      case "show":
+        reply(self.showPetWindow())
+      case "hide":
+        self.petWindow?.orderOut(nil)
+        reply(nil)
+      case "setImage":
+        reply(self.setPetImage(path: call.arguments as? String))
+      case "describe":
+        // 自检用：把「实际层号」和「图标层层号」一起报给 Dart，
+        // 让「桌宠在图标之下」成为可核对的数字，而不是一句口头结论。
+        let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
+        reply([
+          "level": Int(self.petWindow?.level.rawValue ?? PetWindow.levelBelowDesktopIcons.rawValue),
+          "desktopIconLevel": icons,
+          "expectedLevel": icons - 1,
+          "visible": self.petWindow?.isVisible ?? false,
+        ])
+      default:
+        reply(FlutterMethodNotImplemented)
+      }
+    }
+    self.petChannel = pet
+
+    // 声音：系统 TTS（零成本、离线、不要 key）。口型靠它的「即将念某个词」回调驱动。
+    self.speechBridge = SpeechBridge(messenger: controller.engine.binaryMessenger)
 
     // 内嵌浏览器：用系统 WebKit 的平台视图，不引第三方插件（也就没有 CocoaPods）。
     let registrar = controller.registrar(forPlugin: "ondra-browser")
@@ -177,6 +221,36 @@ class MainFlutterWindow: NSWindow {
     } else if let visual = glass as? NSVisualEffectView {
       visual.material = dark ? .hudWindow : .underWindowBackground
     }
+  }
+
+  // MARK: - 桌宠窗
+
+  /// 建（或复用）桌宠窗并摆到主窗所在屏幕的右下角。
+  /// @returns `{"level": …, "desktopIconLevel": …}`，让 Dart 侧可以断言层级。
+  private func showPetWindow() -> [String: Any] {
+    let pet = petWindow ?? PetWindow()
+    petWindow = pet
+    pet.configure()  // 换 Space / 唤醒后 AppKit 可能重置属性，每次显示都重设一遍
+    pet.placeAtBottomRight(of: screen ?? NSScreen.main)
+    pet.orderFront(nil)
+    let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
+    return [
+      "level": Int(pet.level.rawValue),
+      "desktopIconLevel": icons,
+      "expectedLevel": icons - 1,
+    ]
+  }
+
+  /// 换图。路径不存在时返回 `false` 而不是抛错——桌宠是装饰，
+  /// 一张图丢了不该让调用方走进异常分支。
+  private func setPetImage(path: String?) -> Bool {
+    guard let pet = petWindow else { return false }
+    guard let path, let image = NSImage(contentsOfFile: path) else {
+      pet.setImage(nil)
+      return false
+    }
+    pet.setImage(image)
+    return true
   }
 
   private func applyChrome() {

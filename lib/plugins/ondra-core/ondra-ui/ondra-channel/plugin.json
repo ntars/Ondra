@@ -1,0 +1,19 @@
+{
+  "id": "ondra-channel",
+  "name": "通道接口",
+  "version": "0.1.0",
+  "layer": "core",
+  "closable": false,
+  "owner": "ondra-core",
+  "kind": "implementation",
+  "summary": "QQ / 飞书 / 邮件适配 + 投递策略",
+  "provides": [
+    "通道接口服务（内核侧，键 channel）"
+  ],
+  "depends": [
+    "ondra-ui"
+  ],
+  "injects": [
+    "ondra-identity"
+  ]
+}

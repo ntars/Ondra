@@ -5,6 +5,7 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-ui",
+  "kind": "implementation",
   "summary": "设置面板",
   "provides": [
     "5 个设置分类的容器"
