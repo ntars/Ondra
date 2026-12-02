@@ -16,7 +16,6 @@ import { execFileSync } from 'node:child_process';
 
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const ONDRA = join(REPO, 'plugin-profile/node_modules/@ondra');
-const RUNTIME_NODE = join(REPO, 'runtime/macos-arm64/node');
 const REAL_DB = join(process.env.HOME ?? '', '.ondra/user/ondra.db');
 const INJECT_SCOPES = ['private', 'owner', 'public'];
 
