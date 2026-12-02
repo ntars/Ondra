@@ -49,10 +49,6 @@ jobs:
         run: |
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
             $tag = $env:GITHUB_REF_NAME
-            if ($tag -notmatch '\.(\d+)$') {
-              throw "发布 tag 缺少 .N 构建号：$tag"
-            }
-            $tagBuild = $Matches[1]
             $versionLine = Get-Content pubspec.yaml |
               Where-Object { $_ -match '^\s*version:\s*[^#]+' } |
               Select-Object -First 1
@@ -60,8 +56,22 @@ jobs:
               throw "pubspec.yaml 缺少 +N 构建号：$versionLine"
             }
             $pubBuild = $Matches[1]
-            if ($tagBuild -ne $pubBuild) {
-              throw "tag 构建号 $tagBuild 与 pubspec 构建号 $pubBuild 不一致"
+            $pubVer = ($versionLine -replace '^\s*version:\s*', '' -replace '\+.*$', '').Trim()
+
+            # 两种 tag 形状都合法，但校验方式不同：
+            #   vX.Y.Z.N（旧 alpha 序列，如 v3.0.0-alpha.23）—— 尾部 .N 就是构建号，必须等于 +N；
+            #   vX.Y.Z  （正式发行，如 v1.0.0）—— 尾部没有构建号，tag 只需与 pubspec 主版本相同。
+            #
+            # 原实现只认第一种，于是 `v1.0.0` 被 `\.(\d+)$` 命中成「构建号 = 0」，
+            # 再跟 pubspec 的 +24 一比必然 throw——正式版发布 job 从第一版起就是红的。
+            if ($tag -eq "v$pubVer") {
+              Write-Host "tag $tag 与 pubspec $pubVer+$pubBuild 对应，构建号取 pubspec"
+            }
+            elseif ($tag -match '\.(\d+)$' -and $Matches[1] -eq $pubBuild) {
+              Write-Host "tag $tag 尾部构建号与 pubspec +$pubBuild 一致"
+            }
+            else {
+              throw "tag $tag 与 pubspec $pubVer+$pubBuild 不一致"
             }
           }
 
