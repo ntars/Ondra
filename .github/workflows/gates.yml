@@ -39,7 +39,11 @@ jobs:
 
       # §6.7.4 scope 隔离：群记忆不许出现在私聊注入面（F67 的真实缺陷，门禁守着）
       - name: scope isolation
-        run: ./runtime/macos-arm64/node tool/check_scope_isolation.mjs
+        # 必须用 setup-node 装好的 `node`：CI 跑在 ubuntu-latest，
+        # 而 `./runtime/macos-arm64/node` 是 macOS 二进制，在 Linux 上直接
+        # `exit code 127`（command not found）。这一行让 gates 长期是红的，
+        # 且失败原因看起来像脚本问题、其实是调用方式问题。
+        run: node tool/check_scope_isolation.mjs
 
       - name: version consistency
         run: dart tool/check_version.dart
