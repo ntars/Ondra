@@ -40,6 +40,57 @@ void main() {
       name: '@ondra/cordis-plugin-ondra-dialogue'
 ''';
 
+  test('情绪四项写进 ondra-emotion 的 config 块，读回来是 kebab 键', () {
+    // 真实 profile 里这一段长这样（合并版插件，段 id `emotion`）。
+    write('''
+- insert:
+    - id: ondra-emotion-core
+      name: '@ondra/cordis-plugin-ondra-emotion-core'
+      inject:
+        - ondra-store-sqlite
+    - id: ondra-emotion
+      name: '@ondra/cordis-plugin-ondra-emotion'
+      config:
+        enable: true
+        express-level: subtle
+        breath: true
+        away-after-ms: 90000
+    - id: ondra-emotion-diffuse
+      name: '@ondra/cordis-plugin-ondra-emotion-diffuse'
+''');
+
+    // 四项各自可写，且都落在同一个条目下——写错条目的话，
+    // 内核读到的还是旧值，而界面上那颗开关看起来已经拨过去了。
+    expect(writeProfileConfigField('emotion', 'enable', false), isTrue);
+    expect(writeProfileConfigField('emotion', 'express-level', 'open'), isTrue);
+    expect(writeProfileConfigField('emotion', 'breath', false), isTrue);
+    expect(writeProfileConfigField('emotion', 'away-after-ms', 15000), isTrue);
+
+    expect(readProfileConfigField('emotion', 'enable'), 'false');
+    expect(readProfileConfigField('emotion', 'express-level'), 'open');
+    expect(readProfileConfigField('emotion', 'breath'), 'false');
+    expect(readProfileConfigField('emotion', 'away-after-ms'), '15000');
+
+    // 相邻条目一个字节不动。
+    final text = read();
+    expect(
+      text,
+      contains(
+        '    - id: ondra-emotion-core\n'
+        '      name: \'@ondra/cordis-plugin-ondra-emotion-core\'\n'
+        '      inject:\n'
+        '        - ondra-store-sqlite\n',
+      ),
+    );
+    expect(
+      text,
+      contains(
+        '    - id: ondra-emotion-diffuse\n'
+        '      name: \'@ondra/cordis-plugin-ondra-emotion-diffuse\'\n',
+      ),
+    );
+  });
+
   test('条目没有 config 块时插入一个，缩进与相邻条目一致', () {
     write(sample);
     expect(

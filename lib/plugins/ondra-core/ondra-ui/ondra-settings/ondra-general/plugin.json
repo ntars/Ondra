@@ -5,6 +5,7 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-settings",
+  "kind": "declaration",
   "summary": "通用设置",
   "provides": [
     "外观 / 权限 / 启动 / 通知"

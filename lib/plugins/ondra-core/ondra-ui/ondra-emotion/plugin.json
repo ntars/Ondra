@@ -1,0 +1,17 @@
+{
+  "id": "ondra-emotion",
+  "name": "情绪",
+  "version": "0.1.0",
+  "layer": "core",
+  "closable": false,
+  "owner": "ondra-core",
+  "kind": "implementation",
+  "summary": "状态 / 表现 / 在场 / 呼吸",
+  "provides": [
+    "情绪服务（内核侧，键 emotion）"
+  ],
+  "depends": [
+    "ondra-ui",
+    "ondra-store"
+  ]
+}

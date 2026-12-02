@@ -5,6 +5,7 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-core",
+  "kind": "implementation",
   "summary": "状态面板",
   "provides": [
     "生命体征 / 情绪 / 监测源"

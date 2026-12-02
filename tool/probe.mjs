@@ -95,6 +95,14 @@ const pending = new Map();
 const finish = (code, message) => {
   if (settled) return;
   settled = true;
+  // KONGGU_IDLE_MS>0：初始化成功后先别退，留出时间给 boot-settle 等上游就位
+  // 再重启抢跑插件（`targets` 里 13 个）。默认 0 = 旧行为（立即退出）。
+  const idleMs = Number(process.env.KONGGU_IDLE_MS ?? 0);
+  if (code === 0 && Number.isFinite(idleMs) && idleMs > 0) {
+    console.log(`IDLE_WAIT ${idleMs}ms（等 boot-settle 完成）`);
+    setTimeout(() => process.exit(code), idleMs);
+    return;
+  }
   if (message) console.error(message);
   child.stdin.end();
   child.kill('SIGTERM');

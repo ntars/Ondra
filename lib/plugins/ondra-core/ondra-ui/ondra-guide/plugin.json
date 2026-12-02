@@ -5,6 +5,7 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-core",
+  "kind": "implementation",
   "summary": "使用教程",
   "provides": [
     "帮助内容"

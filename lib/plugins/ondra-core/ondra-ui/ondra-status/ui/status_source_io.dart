@@ -72,19 +72,26 @@ Future<StatusSnapshot> loadStatus({
     );
   }
 
-  final facts = await _safeCount(db.path, 'select count(*) from memory_fact');
-  final raws = await _safeCount(db.path, 'select count(*) from memory_raw');
-  final links = await _safeCount(db.path, 'select count(*) from memory_link');
+  final facts = await _safeCount(db.path, 'select count(*) from v_fact_all');
+  final raws = await _safeCount(db.path, 'select count(*) from v_raw_all');
+  final links = await _safeCount(db.path, 'select count(*) from v_link_all');
+  // 重复度：事实条数 vs 不同说法数。同一条事实被反复提炼成措辞不同的行时，
+  // `count(*)` 一直涨而实际知道的没变——只有 `count(distinct text)` 不动。
+  // 这两个数分开列出来，才看得出「记得多」和「想得多」的区别。
+  final distinctFacts = await _safeCount(
+    db.path,
+    'select count(distinct text) from v_fact_all',
+  );
   final archived = await _safeCount(
     db.path,
-    'select count(*) from memory_fact where archived = 1',
+    'select count(*) from v_fact_all where status in (\'dormant\', \'deleted\')',
   );
   final since = clock()
       .subtract(const Duration(hours: 24))
       .millisecondsSinceEpoch;
   final rawsLastDay = await _safeCount(
     db.path,
-    'select count(*) from memory_raw where created_at >= $since',
+    'select count(*) from v_raw_all where created_at >= $since',
   );
   final rawAt = await _lastTime(db.path, 'memory_raw');
 
@@ -95,7 +102,7 @@ Future<StatusSnapshot> loadStatus({
   //（alpha.10 审查第 10 项：2 原文 1 引用显示 100%）。
   final coveredRaws = await _safeCount(
     db.path,
-    'select count(distinct source_raw_id) from memory_fact '
+    'select count(distinct source_raw_id) from v_fact_all '
     'where source_raw_id is not null',
   );
   final sinkRatio = raws <= 0 ? 0.0 : (coveredRaws / raws).clamp(0.0, 1.0);
@@ -135,6 +142,17 @@ Future<StatusSnapshot> loadStatus({
         hint: '近 24 小时的原文',
         value: '$rawsLastDay 条',
         ratio: (rawsLastDay / 40).clamp(0.0, 1.0),
+      ),
+      MetricReading(
+        label: '重复度',
+        hint: facts <= 0
+            ? '还没有事实，谈不上重复'
+            : facts == distinctFacts
+            ? '$distinctFacts 件不同的事，没有重样'
+            : '${facts - distinctFacts} 条在重复已经知道的说法',
+        // 「N 条事实 / M 件不同的事」：分子永远不小于分母，相等就是全是新的。
+        value: '$facts 条 / $distinctFacts 件',
+        ratio: facts <= 0 ? 0.0 : (1 - distinctFacts / facts).clamp(0.0, 1.0),
       ),
       MetricReading(
         label: '沉淀',
@@ -275,52 +293,89 @@ Future<EmotionReading?> _readEmotion(String dbPath) async {
   try {
     final rows = await _query(
       dbPath,
-      'select axes, labels, updated_at from emotion_state '
-      'order by updated_at desc limit 1',
+      // 只读视图（§6.1.4 契约 1）。视图已把 `axes` 的六个键取成列，
+      // 这里不再自己 json 解析——两处解析同一份 JSON，迟早一处改一处忘。
+      'select pleasure, arousal, dominance, mood, energy, tension, labels, updated_at '
+      'from v_emotion_current',
     );
     if (rows.isEmpty) return null;
     final row = rows.first;
 
-    final axes = _decodeMap(row['axes']);
-    // 轴名以 valence / arousal 为主；也接受缩写，内核换过一版序列化。
-    final valence = _number(
-      axes['valence'] ?? axes['v'] ?? axes['pleasure'],
-      0,
-    );
-    final arousal = _number(
-      axes['arousal'] ?? axes['a'] ?? axes['energy'],
-      0.5,
-    );
+    // 六轴直接从视图列取，量纲照抄（见 EmotionReading 的注释）。
+    // 缺键（视图里 json_extract 取不到 → NULL）就落回内核的基线值，而不是 0：
+    // 0 在这几个轴上都是「极值」，拿它当缺省会把「读不到」画成「极其低落」。
+    final pleasure = _number(row['pleasure'], 0.5);
+    final arousal = _number(row['arousal'], 0.45);
+    final dominance = _number(row['dominance'], 0.5);
+    final mood = _number(row['mood'], 0.5);
+    final energy = _number(row['energy'], 60);
+    final tension = _number(row['tension'], 0);
 
-    var label = '';
-    final labels = row['labels'];
-    if (labels is String && labels.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(labels);
-        if (decoded is Map) {
-          label = decoded.values
-              .map((e) => '$e')
-              .firstWhere((e) => e.trim().isNotEmpty, orElse: () => '');
-        } else if (decoded is List) {
-          label = decoded
-              .map((e) => '$e')
-              .firstWhere((e) => e.trim().isNotEmpty, orElse: () => '');
-        }
-      } catch (_) {
-        label = labels;
-      }
-    }
+    final label = _labelOf(row['labels']);
 
     final at = _time(row['updated_at']) ?? DateTime.now();
     return EmotionReading(
       label: label,
-      valence: valence.clamp(-1.0, 1.0),
+      pleasure: pleasure.clamp(0.0, 1.0),
       arousal: arousal.clamp(0.0, 1.0),
+      dominance: dominance.clamp(0.0, 1.0),
+      mood: mood.clamp(0.0, 1.0),
+      energy: energy.clamp(0.0, 100.0),
+      tension: tension.clamp(0.0, 1.0),
       at: at,
     );
   } catch (_) {
     return null;
   }
+}
+
+/// 十个标签的中文名。与内核 `emotion-core/lib/types.js` 的 `LABEL_ZH` 同表，
+/// 顺序也照抄：`joy` 是开心，不是「喜悦」——两处用词不一致，用户会以为是两件事。
+const _labelZh = <String, String>{
+  'joy': '开心',
+  'anger': '生气',
+  'sadness': '难过',
+  'fear': '害怕',
+  'hurt': '委屈',
+  'shy': '害羞',
+  'proud': '得意',
+  'moved': '感动',
+  'anxiety': '焦虑',
+  'bored': '无聊',
+};
+
+/// 从 `labels` 列挑出「此刻占得最多的那种情绪」。
+///
+/// 这一列是**标签→强度**的映射（`{"joy":0,"hurt":0.048,…}`），不是一串名字。
+/// 早先的写法取「第一个非空值」，于是在这份数据上取到了数字 `0`，副标题
+/// 显示成「0 · 13:11」。强度全为 0 时要给空串：那一刻没有情绪，不是有情绪叫 0。
+String _labelOf(Object? raw) {
+  if (raw is! String || raw.trim().isEmpty) return '';
+  Object? decoded;
+  try {
+    decoded = jsonDecode(raw);
+  } catch (_) {
+    // 不是 JSON 就当成一个已经写好的名字（旧版内核可能直接存中文）。
+    return raw;
+  }
+  if (decoded is List) {
+    return decoded
+        .map((e) => '$e')
+        .firstWhere((e) => e.trim().isNotEmpty, orElse: () => '');
+  }
+  if (decoded is! Map) return '';
+  String? best;
+  var peak = 0.0;
+  for (final entry in decoded.entries) {
+    final v = entry.value;
+    final n = v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+    if (n > peak) {
+      peak = n;
+      best = '${entry.key}';
+    }
+  }
+  if (best == null || peak <= 0) return '';
+  return _labelZh[best] ?? best;
 }
 
 Future<(int, int)> _backupStats() async {
@@ -421,19 +476,6 @@ Future<List<Map<String, dynamic>>> _query(String dbPath, String sql) async {
     for (final row in decoded)
       if (row is Map) row.cast<String, dynamic>(),
   ];
-}
-
-Map<String, dynamic> _decodeMap(Object? raw) {
-  if (raw is Map) return raw.cast<String, dynamic>();
-  if (raw is String && raw.trim().isNotEmpty) {
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map) return decoded.cast<String, dynamic>();
-    } catch (_) {
-      // 序列化格式变了就当空：情绪显示成空态，不编造数值。
-    }
-  }
-  return const {};
 }
 
 int _int(Object? v) {

@@ -16,6 +16,7 @@ import '../../../../../design/primitives.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/tokens.dart';
 import './chat_client.dart';
+import './relationship_reading.dart';
 import './neuron_backdrop.dart';
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
 import '../../ondra-settings/ondra-models/ui/model_client.dart';
@@ -159,6 +160,10 @@ class _RailBody extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const _RailHeader(),
+                    // 关系一条：阶段与信任。放在表头下面第一行，是因为它是
+                    // 「现在跟这个人是什么关系」——读对话前先要知道这件事，
+                    // 而它不属于任何一条消息。
+                    const _RelationshipStrip(),
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: inset),
@@ -197,6 +202,122 @@ class _RailBody extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// 表头下面那一条：关系到第几阶、信任多少。
+///
+/// ## 为什么只放这两个数
+///
+/// 手册 §6.5.6 说得很清楚：关系只有一个 `trust` 与一个 `stage`，
+/// `familiarity` / `weightOwner` 都是现算的派生量。面板上多画一个
+/// 「亲密度」就是在给派生量发身份证，用户会开始问「为什么亲密度涨了信任没涨」。
+///
+/// ## 为什么读不到就什么都不画
+///
+/// 「敌意 0%」是一个**真实读数**，会让人以为她真的在生气。读不到（插件没装、
+/// 表还没建、库被锁）与「刚认识所以是敌意」是两件事，界面必须分开说。
+class _RelationshipStrip extends StatefulWidget {
+  const _RelationshipStrip();
+
+  @override
+  State<_RelationshipStrip> createState() => _RelationshipStripState();
+}
+
+class _RelationshipStripState extends State<_RelationshipStrip> {
+  RelationshipReading? _reading;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final reading = await relationshipLoader();
+      if (!mounted) return;
+      setState(() {
+        _reading = reading;
+        _loaded = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loaded = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    // 还没读完时保持占位高度，避免读到数据那一刻整栏往上跳一格。
+    if (!_loaded) return const SizedBox(height: 26);
+    final reading = _reading;
+    if (reading == null) {
+      return Padding(
+        padding: const EdgeInsets.only(left: 16, right: 54, bottom: 6),
+        child: Text(
+          '还没记下关系',
+          style: ondraText(11, color: s.ink40, height: 16 / 11),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, right: 54, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                reading.stageLabel,
+                style: ondraText(11, weight: 500, color: s.ink60, height: 16 / 11),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  reading.knownDays <= 0
+                      ? '刚认识'
+                      : '认识 ${reading.knownDays} 天',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ondraText(11, color: s.ink40, height: 16 / 11),
+                ),
+              ),
+              Text(
+                // 信任是 0…1 的数，界面按百分比显示；保留整数，0.07 显示成 7%
+                // 而不是 0.07——「信任 0.07」读起来像个分数，不像程度。
+                '${(reading.ratio * 100).round()}%',
+                style: ondraText(11, color: s.ink60, height: 16 / 11),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(1),
+            child: SizedBox(
+              height: 2,
+              child: LayoutBuilder(
+                builder: (context, c) => Stack(
+                  children: [
+                    Positioned.fill(
+                      child: ColoredBox(color: s.ink.withValues(alpha: 0.06)),
+                    ),
+                    SizedBox(
+                      width: c.maxWidth * reading.ratio,
+                      height: 2,
+                      child: ColoredBox(color: s.ink.withValues(alpha: 0.28)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

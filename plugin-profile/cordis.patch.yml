@@ -53,6 +53,8 @@
       inject:
         - ondra-dialogue-protocol
         - ondra-llm-gateway
+        - ondra-persona-assemble
+        - ondra-worldbook
     - id: ondra-dialogue-protocol
       name: '@ondra/cordis-plugin-ondra-dialogue-protocol'
     - id: ondra-drive-gap
@@ -61,8 +63,52 @@
       name: '@ondra/cordis-plugin-ondra-emotion-core'
       inject:
         - ondra-store-sqlite
+    # 合并版情绪：四项可调（总开关 / 表达门槛 / 呼吸 / 离席判定）。
+    # 与上面三个拆分件并存是有意的——拆分件各管一摊、没有「表达门槛」与
+    # 「离席判定」，接管它们属 P3-03。
+    - id: ondra-emotion
+      name: '@ondra/cordis-plugin-ondra-emotion'
+      config:
+        enable: true
+        express-level: subtle
+        breath: true
+        away-after-ms: 90000
+    # 关系：阶段 1–5 只升不降，信任 0…1 落 `relationship` 表。
+    # 主动开口要过三道闸（阶段 / 冷却 / 单日额度），所以它与 proactive-* 那几个
+    # 旧包并存时只负责「能不能」，说什么仍由表达层决定。
+    - id: ondra-relationship
+      name: '@ondra/cordis-plugin-ondra-relationship'
+      config:
+        enable: true
+        proactive-daily-cap: 1
+        cooldown-minutes: 180
+        trust-per-turn: 0.01
+    # 日记：一天一个 `raw-days/YYYY-MM-DD.jsonl`，原文逐条追加，不摘要不截断。
+    # 与 memory-* 并存是分工：记忆存「提炼后的事实」，日记存「那天到底听到什么」。
+    - id: ondra-diary
+      name: '@ondra/cordis-plugin-ondra-diary'
+      config:
+        enable: true
+        dir: raw-days
+    # 唯一装定时器的人：数空闲（2 分钟浅睡 / 5 分钟深睡），到点叫上面三支。
+    - id: ondra-dream-scheduler
+      name: '@ondra/cordis-plugin-ondra-dream-scheduler'
+      config:
+        enable: true
+        tick-ms: 30000
+        shallow-ms: 120000
+        deep-ms: 300000
+        gate-after-ms: 300000
+        surreal-after-ms: 300000
+        material-limit: 12
     - id: ondra-emotion-diffuse
       name: '@ondra/cordis-plugin-ondra-emotion-diffuse'
+      # 只 inject 真有人 provide 的键：`ondra-store-memory` 在 patch 里是注释掉的
+      # （350 行），inject 它会让整插件永久 pending。代码本身是
+      # `get('ondra-store-sqlite') ?? get('ondra-store-memory')`，少一个不影响。
+      inject:
+        - ondra-store-sqlite
+        - ondra-emotion-core
     - id: ondra-emotion-express
       name: '@ondra/cordis-plugin-ondra-emotion-express'
     - id: ondra-emotion-project
@@ -73,8 +119,13 @@
         - ondra-store-sqlite
     - id: ondra-evidence-gate
       name: '@ondra/cordis-plugin-ondra-evidence-gate'
+      inject:
+        - ondra-memory-core
     - id: ondra-expression-decide
       name: '@ondra/cordis-plugin-ondra-expression-decide'
+      inject:
+        - ondra-emotion-express
+        - ondra-clock
     - id: ondra-filter-chain
       name: '@ondra/cordis-plugin-ondra-filter-chain'
       config:
@@ -84,6 +135,10 @@
         # “1+1 等于几？”这类正确答案可能只有一个字；默认 minChars=2
         # 会把合法短答整段拒收，最终 turn/end 报过滤失败。
         min-chars: 1
+      inject:
+        - ondra-persona-core
+        - ondra-emotion-express
+        - ondra-emotion-stage
     - id: ondra-first-meet
       name: '@ondra/cordis-plugin-ondra-first-meet'
     - id: ondra-forget-right
@@ -102,6 +157,7 @@
       name: '@ondra/cordis-plugin-ondra-life-rhythm'
       inject:
         - ondra-path-layout
+        - ondra-emotion-core
     - id: ondra-live
       name: '@ondra/cordis-plugin-ondra-live'
       inject:
@@ -144,16 +200,42 @@
         - ondra-memory-core
         - ondra-store-sqlite
         - ondra-llm-gateway
+    # 三支做梦 = 三个实例。分支在构造时定死（run() 见到 mode 不一致会返回 mode-mismatch，
+    # 不会偷偷按配置跑），所以靠 service-key 区分；副键由 resolveServiceKey 读。
+    - id: ondra-memory-dream-light
+      name: '@ondra/cordis-plugin-ondra-memory-dream'
+      inject:
+        - ondra-memory-core
+        - ondra-store-sqlite
+      config:
+        service-key: ondra-memory-dream-light
+        mode: lightweight
+    - id: ondra-memory-dream-surreal
+      name: '@ondra/cordis-plugin-ondra-memory-dream'
+      inject:
+        - ondra-memory-core
+        - ondra-store-sqlite
+        - ondra-llm-gateway
+        - ondra-memory-graph
+      config:
+        service-key: ondra-memory-dream-surreal
+        mode: surreal
     - id: ondra-memory-extract
       name: '@ondra/cordis-plugin-ondra-memory-extract'
-      inject:
-        - ondra-llm-gateway
+      # 刻意不声明 inject（与插件源码 index.js:55 的注释一致）：声明后网关缺席
+      # 会让整插件停在 PENDING，反而看不出「装了提炼但模型不可用」。
+      # 顺序由 boot-settle 在 `llm` 就位后重启来解决。
     - id: ondra-memory-graph
       name: '@ondra/cordis-plugin-ondra-memory-graph'
       inject:
         - ondra-store-sqlite
+        - ondra-memory-core
     - id: ondra-memory-heal
       name: '@ondra/cordis-plugin-ondra-memory-heal'
+      inject:
+        - ondra-memory-core
+        - ondra-memory-audit
+        - ondra-memory-dedupe
     - id: ondra-memory-humanlike
       name: '@ondra/cordis-plugin-ondra-memory-humanlike'
       inject:
@@ -168,6 +250,7 @@
       name: '@ondra/cordis-plugin-ondra-memory-pool'
       inject:
         - ondra-store-sqlite
+        - ondra-memory-core
     - id: ondra-memory-prospective
       name: '@ondra/cordis-plugin-ondra-memory-prospective'
       inject:
@@ -187,6 +270,8 @@
       name: '@ondra/cordis-plugin-ondra-multimodal-memory'
       inject:
         - ondra-memory-core
+        - ondra-evidence-gate
+        - ondra-store-sqlite
     - id: ondra-onboarding
       name: '@ondra/cordis-plugin-ondra-onboarding'
     - id: ondra-oral
@@ -199,6 +284,7 @@
       name: '@ondra/cordis-plugin-ondra-persona-assemble'
       inject:
         - ondra-persona-core
+        - ondra-persona-vars
     - id: ondra-persona-core
       name: '@ondra/cordis-plugin-ondra-persona-core'
       inject:
@@ -217,6 +303,8 @@
         activePersona: oh-jingjing
     - id: ondra-persona-vars
       name: '@ondra/cordis-plugin-ondra-persona-vars'
+      inject:
+        - ondra-persona-core
     - id: ondra-port-picker
       name: '@ondra/cordis-plugin-ondra-port-picker'
     - id: ondra-privacy
@@ -229,10 +317,14 @@
       name: '@ondra/cordis-plugin-ondra-proactive-quota'
       inject:
         - ondra-path-layout
+        - ondra-proactive-gate
     - id: ondra-proactive-reason
       name: '@ondra/cordis-plugin-ondra-proactive-reason'
       inject:
         - ondra-path-layout
+        - ondra-memory-prospective
+        - ondra-emotion-express
+        - ondra-drive-gap
     - id: ondra-process-host
       name: '@ondra/cordis-plugin-ondra-process-host'
     - id: ondra-prompt-inject
@@ -385,6 +477,38 @@
               - id: group/ntars
                 name: 星玖优选
                 contextWindow: 1000000
+    # 压缩触发线**按 provider 算**（手册 §0B.3 / T-P2-04）。
+    # 公式：thresholdTokens = min(W × ratio, W − 预留 − headroom)
+    # 判据：W − 预留 − headroom > W × 0.3（否则第二项过小甚至为负，min() 取下界 → 压缩实际不触发）
+    # 三条路由窗口各不相同（1000000 / 1048576 / 262144），共用一套默认值必然在小窗口上失效：
+    # 262144 若按方案预留 256000，第二项是 −59392 → min() 取负数 → 「聊到 26 万 token 后开始丢开头」而不报错。
+    - id: compaction-basic
+      name: '@deepseek-ai/dsh-compaction-basic'
+      config:
+        auto: true
+        thresholdRatio: 0.8
+        headroomTokens: 65536
+        modelPolicies:
+          # ondra-ui-magpie：1048576 − 8192 − 65536 = 974848 > 1048576×0.3 = 314573 ✔
+          #   → 阈值 min(838861, 974848) = 838861
+          - provider: ondra-ui-magpie
+            model: group/ntars
+            maxTokens: 8192
+            thresholdRatio: 0.8
+            headroomTokens: 65536
+          # magpie：1000000 − 8192 − 65536 = 926272 > 300000 ✔ → 阈值 min(800000, 926272) = 800000
+          - provider: magpie
+            model: group/ntars
+            maxTokens: 8192
+            thresholdRatio: 0.8
+            headroomTokens: 65536
+          # local-qwen：262144 − 32768 − 65536 = 163840 > 78643 ✔ → 阈值 min(209715, 163840) = 163840
+          #   这是「第二项真正起作用」的那条路由：1.0 窗口上第二项从来没赢过，只有它证明公式不是摆设。
+          - provider: local-qwen
+            model: qwen3.6-35b-a3b
+            maxTokens: 32768
+            thresholdRatio: 0.8
+            headroomTokens: 65536
 # BEGIN ONDRA APP-MANAGED MODEL v1
 - {"id":"llm-magpie","name":"@deepseek-ai/dsh-llm-pi-ai","config":{"providers":{"magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"星玖优选","contextWindow":1000000,"maxTokens":8192}]},"ondra-ui-magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"group/ntars","contextWindow":1048576,"maxTokens":8192,"input":["text"],"reasoningEfforts":{"medium":"medium"}}],"reasoning":"medium"},"local-qwen":{"displayName":"本地 Qwen3.6-35B-A3B","api":"openai-completions","baseURL":"http://127.0.0.1:1234/v1","apiKeyEnv":"QWEN_LOCAL_API_KEY","defaultContextWindow":262144,"defaultMaxTokens":32768,"models":[{"id":"qwen3.6-35b-a3b","name":"Qwen3.6-35B-A3B","contextWindow":262144,"maxTokens":32768}]}}}}
 - {"id":"ondra-llm-gateway","name":"@ondra/cordis-plugin-ondra-llm-gateway","config":{"sources":[{"id":"ondra-ui-current","kind":"local","provider":"ondra-ui-magpie","model":"group/ntars","credentialRef":"MAGPIE_API_KEY","priority":10,"timeoutMs":120000}]}}

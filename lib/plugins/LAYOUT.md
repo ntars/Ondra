@@ -32,6 +32,7 @@ lib/plugins/
 │  │  ├─ ondra-llama/                   本地模型：GGUF 下载 + llama-server 生命周期
 │  │  ├─ ondra-browser/                 网页浏览：白名单 + WKWebView（被动出现，无导航项）
 │  │  ├─ ondra-model/                   模型网关（运行时侧：解析 / 校验 / 默认模型）
+│  │  ├─ ondra-desktop-pet/             桌宠窗：桌面图标层之下（原生独立 NSWindow，不吃点击）
 │  │  ├─ ondra-store/                   存储：原子写 / 快照 / 迁移
 │  │  ├─ ondra-runtime/                 运行时守护：启动 / 健康 / 退避重启
 │  │  ├─ ondra-channel/                 通道接口：QQ / 飞书 / 邮件适配 + 投递策略
@@ -51,7 +52,6 @@ lib/plugins/
 │  │     ├─ ondra-channels/             3 通道接口（QQ 机器人等）
 │  │     ├─ ondra-persona/              4 人设设定（含对话 / 记忆 / 语音）
 │  │     └─ ondra-about/                5 关于空谷（含隐私 / 反馈）
-└─（ondra-flutter / ondra-knowledge 已删除：无实现的目录不留在树里）
 ├─ ondra-extensions/                    随包默认、可关闭（当前为空）
 ├─ dsh-base/                            dsh 内核（真身在随包运行时里，见 README 7.4）
 └─ ondra-custom/                        用户自装插件（当前为空）
@@ -61,10 +61,15 @@ lib/plugins/
 `lib/plugins/*/src/` 是 **TS 实现**（运行在内核里），`*/ui/` 是 **Flutter 投影**。
 channel / emotion / model / relationship / runtime / store / voice 七个目录
 只有 src 没有 ui——它们在内核里干活，界面上没有自己的页面，**不是占位**。
-内核侧实际运行的是 `plugin-profile/`（77 个 @ondra 包的快照），见 `README 7.4`。
+内核侧实际运行的是 `plugin-profile/` 的 `@ondra` 包快照，见 `README 7.4`。
+包数不写死在这里：`ls ~/.ondra/dsh/profiles/ondra/node_modules/@ondra | wc -l`
+（2026-12-02 是 83）。写死的数字是上一轮 77 的来源，也会是下一轮对不上的来源。
 ```
 
-## 二·五、已写好的插件（11 个 TS 实现 + 15 条清单）
+## 二·五、已写好的插件（TS 实现侧）
+
+数不写在标题里：`find lib/plugins/ondra-core -type d -name src | wc -l`（2026-12-02 是 17）。
+界面侧的清单在 `assets/plugins/manifest.json`（插件扩展页的数据源），条数以该文件为准。
 
 | 插件 | 位置 | 一句话 |
 |---|---|---|
@@ -104,6 +109,18 @@ ondra-xxx/
    通用 / 模型基座 / 通道 / 人设设定 / 关于空谷。对话偏好、记忆与数据、语音并入人设；
    隐私与安全、问题反馈并入关于。「插件设置」类已删除（插件管理在 `ondra-plugins`）。
 5. `ondra-transfer` 只管数据 / 人设 / 配置，插件的导入导出归 `ondra-plugins`。
+6. 每个 `plugin.json` 必须有 `kind`：
+   - `implementation`：本包内有代码（`src/` 内核侧，或 `ui/` Flutter 投影）；
+   - `declaration`：只有声明，实现不在这里（如 `font` 在 `lib/design/font_face.dart`、
+     `locale` 在 `lib/app/i18n.dart`）。
+   声明型**不许**有 `src/`（手册 §2.2 R4：声明型插件不许有逻辑）。
+   这条由 `python3 tool/check_layout.py` 机械检查，不一致直接非 0 退出。
+
+## 四·五、已删除的空壳
+
+`ondra-flutter`（`summary` 写着「占位」，`provides` 为空，只有一个 README）与
+`ondra-knowledge`（未装配、全是示例文件）已删除：**无实现的目录不留在树里**。
+连带后果是真的：代码注释里四处提到「平台层 `ondra-flutter`」，那是文字引用，不是依赖。
 
 ## 合并原则（旧 78 个包 → 新的一批）
 
@@ -124,4 +141,4 @@ ondra-xxx/
 | `ondra-plugins` | installer, install-doctor 的安装部分 | 导入 / 安装 / 卸载 / 导出 |
 | `ondra-settings` | config-schema, store-json 的配置部分 | 10 个设置分类的容器与取值 |
 
-图标：所有插件统一用 `icon.svg`（取自 `ondra-breath`），dsh 侧插件沿用官方图标。
+图标：所有插件统一用 `icon.svg`（沿用它最初的桌宠图标集），dsh 侧插件沿用官方图标。

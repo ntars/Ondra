@@ -5,9 +5,8 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-ui",
+  "kind": "implementation",
   "summary": "模型思考链、工具调用与轮次耗时。",
   "provides": [],
-  "depends": [
-    "ondra-logs"
-  ]
+  "depends": []
 }

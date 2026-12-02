@@ -104,14 +104,14 @@ class TransferEngine {
     }
 
     try {
-      final facts = await _count('select count(*) from memory_fact');
+      final facts = await _count('select count(*) from v_fact_all');
       final archived = await _count(
-        'select count(*) from memory_fact where archived = 1',
+        'select count(*) from v_fact_all where status in (\'dormant\', \'deleted\')',
       );
-      final raws = await _count('select count(*) from memory_raw');
-      final links = await _count('select count(*) from memory_link');
+      final raws = await _count('select count(*) from v_raw_all');
+      final links = await _count('select count(*) from v_link_all');
       final lastRows = await _query(
-        'select max(created_at) as at from memory_fact',
+        'select max(created_at) as at from v_fact_all',
       );
       final lastAt = lastRows.isEmpty ? null : _time(lastRows.first['at']);
 
@@ -757,7 +757,7 @@ class TransferEngine {
     try {
       // 原话编号撞车时重建编号；事实和原话都按映射后的编号落库，
       // 否则 insert or ignore 会让事实指向别人的对话。
-      final localRawTexts = await _query('select id, text from memory_raw');
+      final localRawTexts = await _query('select id, text from v_raw_all');
       final collidingRawIds = <String>{};
       for (final raw in rawTexts) {
         final id = _text(raw['id']);
@@ -795,7 +795,7 @@ class TransferEngine {
       final existing = await _query(
         'select id, text, subject, channel, summary, source_raw_id, old_text, '
         'sealed, revisions, times_said, hits, last_seen_at, last_hit_at '
-        'from memory_fact',
+        'from v_fact_all',
       );
       String dedupeKey(String text, String subject) =>
           '${text.trim()}\u{1}\u{1}${subject.trim()}';
@@ -944,7 +944,7 @@ class TransferEngine {
       'archived, sealed, revisions, old_text, source_raw_id, '
       'times_said, hits, last_seen_at, summary, channel, arousal, '
       'stability_hours, stability_mult, last_hit_at '
-      'from memory_fact where text is not null and text <> \'\' '
+      'from v_fact_all where text is not null and text <> \'\' '
       'order by created_at asc',
     );
     return [
@@ -979,7 +979,7 @@ class TransferEngine {
   }
 
   Future<List<TransferLink>> _readLinks() async {
-    final rows = await _query('select * from memory_link');
+    final rows = await _query('select * from v_link_all');
     return [
       for (final row in rows)
         TransferLink(
@@ -1000,7 +1000,7 @@ class TransferEngine {
 
   Future<List<Map<String, Object?>>> _readRawTexts() async {
     final rows = await _query(
-      'select id, turn_id, role, text, created_at, meta from memory_raw '
+      'select id, turn_id, role, text, created_at, meta from v_raw_all '
       'order by created_at asc',
     );
     return [
@@ -1205,7 +1205,7 @@ class TransferEngine {
           'id, kind, category, channel, text, summary, subject, salience, '
           'arousal, stability_hours, stability_mult, times_said, hits, '
           'revisions, created_at, last_seen_at, last_hit_at, archived, sealed, '
-          'evidence, old_text, source_raw_id',
+          'evidence, old_text, source_raw_id, status',
         )
         ..write(') values (')
         ..write(
@@ -1232,6 +1232,11 @@ class TransferEngine {
             f.evidence.isEmpty ? 'null' : _q(f.evidence),
             f.oldText.isEmpty ? 'null' : _q(f.oldText),
             f.sourceRawId.isEmpty ? 'null' : _q(f.sourceRawId),
+            // 判据 5：`status` 是唯一状态真源，`archived`/`sealed` 是它的派生。
+            // 少了这一列会这样：导出的归档行（`archived=1`）落到另一台机器后
+            // `status` 走 DEFAULT 变 `active`，界面按 `status` 数就成了「沉底 0 条」——
+            // 归档标记静默蒸发。transfer 绕开 memory-core 直接写表，就得自己维护这条一致性。
+            _q(_statusOf(f)),
           ].join(', '),
         )
         ..write(');\nupdate imported set facts = facts + changes();\n');
@@ -1285,12 +1290,12 @@ class TransferEngine {
         'insert into memory_link '
         '(id, from_id, to_id, relation, weight, hits, last_fired_at, decayed_at, created_at, approved, surreal) '
         'select ${[_q(id), _q(from), _q(to), _q(link.relation), _real(link.weight), link.hits, link.lastFiredAt, link.decayedAt, link.createdAt, link.approved, link.surreal].join(', ')} '
-        'where not exists (select 1 from memory_link where from_id=${_q(from)} and to_id=${_q(to)} and relation=${_q(link.relation)});',
+        'where not exists (select 1 from v_link_all where from_id=${_q(from)} and to_id=${_q(to)} and relation=${_q(link.relation)});',
       );
       b.writeln('update imported set links = links + changes();');
     }
     b.write(
-      'commit;\nselect facts, links, raws, (select count(*) from memory_fact) as total from imported;\n',
+      'commit;\nselect facts, links, raws, (select count(*) from v_fact_all) as total from imported;\n',
     );
     return b.toString();
   }
@@ -1994,6 +1999,18 @@ String _humanSize(int bytes) {
   if (kb < 1024) return '${kb.toStringAsFixed(1)} KB';
   final mb = kb / 1024;
   return '${mb.toStringAsFixed(1)} MB';
+}
+
+/// 由两个派生位反推 `status`——**仅限导入路径**。
+///
+/// 手册禁止「从 `archived` 反推 `status`」，那条禁令针对的是**读取语义**
+/// （界面不许拿派生位当真相）。导入是例外：外部备份只带来 `archived`/`sealed`，
+/// 没有 `status`，不反推就只能让归档标记在迁移中蒸发。反推只做一次、只在这里做，
+/// 落库之后 `status` 重新成为唯一真源。
+String _statusOf(TransferFact f) {
+  if (f.sealed) return 'quarantined';
+  if (f.archived) return 'dormant';
+  return 'active';
 }
 
 String _q(String v) => "'${v.replaceAll("'", "''")}'";

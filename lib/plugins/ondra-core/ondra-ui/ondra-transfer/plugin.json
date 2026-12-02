@@ -5,6 +5,7 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-core",
+  "kind": "implementation",
   "summary": "导入导出",
   "provides": [
     "记忆 / 人设 / 配置的明文进出（不含插件）"

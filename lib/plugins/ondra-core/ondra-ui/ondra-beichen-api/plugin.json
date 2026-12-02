@@ -5,7 +5,12 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-ui",
+  "kind": "implementation",
   "summary": "把合作方的模型接口作为一组预设交给模型基座，整包可替换",
-  "provides": ["合作 API 预设"],
-  "depends": ["ondra-settings"]
+  "provides": [
+    "合作 API 预设"
+  ],
+  "depends": [
+    "ondra-settings"
+  ]
 }

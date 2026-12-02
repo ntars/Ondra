@@ -40,9 +40,10 @@ Future<MemorySnapshot> loadMemorySnapshot() async {
     // 封存与归档不画：星图是「此刻还在用的记忆」，墓碑不该出现在这里。
     final factRows = await _query(
       db.path,
+      // `v_memory_active` 已经把「活跃 + 未沉底 + 未封存 + 正文非空」四条件写死在视图里
+      // （手册 §6.1.3），界面不用再复述一遍——复述就会漂移。
       'select id, category, text, salience, created_at, last_hit_at '
-      'from memory_fact '
-      'where archived = 0 and sealed = 0 and text is not null and text <> \'\' '
+      'from v_memory_active '
       'order by salience desc, created_at desc limit 64',
     );
     final ids = <String>{};
@@ -71,7 +72,7 @@ Future<MemorySnapshot> loadMemorySnapshot() async {
         ? const <Map<String, dynamic>>[]
         : await _query(
             db.path,
-            'select from_id, to_id, weight from memory_link '
+            'select from_id, to_id, weight from v_link_all '
             'where coalesce(approved, 1) = 1 '
             'and from_id in (${_inClause(ids)}) '
             'and to_id in (${_inClause(ids)}) limit 256',

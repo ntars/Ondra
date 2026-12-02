@@ -1,0 +1,19 @@
+{
+  "id": "ondra-voice",
+  "name": "语音",
+  "version": "0.1.0",
+  "layer": "core",
+  "closable": false,
+  "owner": "ondra-core",
+  "kind": "implementation",
+  "summary": "朗读计划 / 音色 / 识别",
+  "provides": [
+    "语音服务（内核侧，键 voice）"
+  ],
+  "depends": [
+    "ondra-ui"
+  ],
+  "injects": [
+    "ondra-identity"
+  ]
+}

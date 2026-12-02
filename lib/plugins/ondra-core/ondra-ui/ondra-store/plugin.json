@@ -1,0 +1,16 @@
+{
+  "id": "ondra-store",
+  "name": "存储",
+  "version": "0.1.0",
+  "layer": "core",
+  "closable": false,
+  "owner": "ondra-core",
+  "kind": "implementation",
+  "summary": "原子写 / 快照 / 迁移（文件式 KV）",
+  "provides": [
+    "存储服务（内核侧，键 store）"
+  ],
+  "depends": [
+    "ondra-ui"
+  ]
+}

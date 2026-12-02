@@ -5,6 +5,7 @@
   "layer": "core",
   "closable": false,
   "owner": "ondra-core",
+  "kind": "implementation",
   "summary": "插件管理",
   "provides": [
     "导入 / 安装 / 卸载 / 导出插件"

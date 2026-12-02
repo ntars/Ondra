@@ -1,0 +1,22 @@
+{
+  "name": "@ondra/cordis-plugin-ondra-dream-scheduler",
+  "version": "0.1.0",
+  "private": true,
+  "description": "O-021 做梦定时：数空闲、到点叫醒三支做梦实例（闸式/轻量/荒诞）",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0"
+  },
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b --noEmit"
+  },
+  "ondra": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

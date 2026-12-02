@@ -1,0 +1,48 @@
+name: gates
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  machine-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      # 插件自身的类型自洽（自建 cordis stub）
+      - name: plugin typecheck
+        run: tool/typecheck_plugins.sh
+
+      # 静态机器门：布局 / DAG / 装配 / Dart 表访问 / 写入归属 / 泄漏面 / 秘密
+      - name: python gates
+        run: |
+          python3 tool/check_layout.py
+          python3 tool/check_plugin_dag.py
+          python3 tool/check_inject_dag.py
+          python3 tool/check_dart_table_access.py
+          python3 tool/check_write_owners.py
+          python3 tool/check_leak_surfaces.py
+          python3 tool/check_secrets.py
+          python3 tool/check_relation_literals.py
+          python3 tool/check_atomic_writes.py
+          python3 tool/check_audit_refs.py
+
+      # §6.7.4 scope 隔离：群记忆不许出现在私聊注入面（F67 的真实缺陷，门禁守着）
+      - name: scope isolation
+        run: ./runtime/macos-arm64/node tool/check_scope_isolation.mjs
+
+      - name: version consistency
+        run: dart tool/check_version.dart
+
+      - name: flutter tests
+        run: flutter test
