@@ -143,10 +143,31 @@ jobs:
           # 用仓库自带的 Node zip 工具写稳定的 DOS 时间，避免发布包偶发为空。
           node tool/zip_windows_release.mjs `
             build/windows/x64/runner/Release "Ondra-$tag-windows-x64.zip"
+      # exe 安装程序。zip 解压到哪、双击哪个、卸载怎么清，每一步都能劝退人。
+      # Inno Setup 6 在 windows-latest 上是预装的（choco 包 innosetup）。
+      - name: 打 Windows 安装程序（exe）
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "找不到 ISCC.exe，Inno Setup 没装上"
+          }
+          & $iscc /DAppVersion=$tag /O"$PWD" tool\windows_installer.iss
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC 退出码 $LASTEXITCODE"
+          }
+          Get-ChildItem Ondra-*-windows-x64-setup.exe | Select-Object Name, Length
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: Ondra-*-windows-x64.zip
+          path: |
+            Ondra-*-windows-x64.zip
+            Ondra-*-windows-x64-setup.exe
 
   android:
     runs-on: ubuntu-latest
