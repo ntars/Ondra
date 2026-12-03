@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'home_dir.dart';
+import 'file_perms_io.dart';
 
 /// 偏好文件：`~/.ondra/prefs.json`。
 ///
@@ -62,6 +63,8 @@ void writePref(String key, String value) {
     final f = _resolved;
     f.parent.createSync(recursive: true);
     f.writeAsStringSync(jsonEncode(data), flush: true);
+    // 偏好里有最近打开路径、窗口位置等。"能读到"范围不该比"能改到"更大。
+    tightenFilePermissions(f);
   } catch (_) {
     // 写不进去（只读卷、权限）也只是这次不记住，不影响本次运行。
   }

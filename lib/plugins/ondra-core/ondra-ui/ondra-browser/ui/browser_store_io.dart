@@ -1,3 +1,4 @@
+import '../../../../../app/file_perms_io.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -33,6 +34,9 @@ void saveBrowserSites(List<Map<String, String>> sites, {File? file}) {
       flush: true,
     );
     pending.renameSync(f.path);
+    // rename 之后收紧的是**目标**：临时的 pending 文件随临时目录一起删掉了，
+    // 对它 chmod 没有任何意义。
+    tightenFilePermissions(f);
   } finally {
     try {
       temporary.deleteSync(recursive: true);
