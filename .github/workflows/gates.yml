@@ -45,6 +45,123 @@ jobs:
         # 且失败原因看起来像脚本问题、其实是调用方式问题。
         run: node tool/check_scope_isolation.mjs
 
+      # §6.7.2 四条跨窗回归。手册给的两条依赖尚未实现的层（L2 文件边界、
+      # L3 账号绑定），门禁里记为 SKIP 并打印原因而不是假装通过——
+      # 报假绿等于把「角色会不会冒充人」这个问题从看板上抹掉。
+      - name: cross-window regression
+        run: node tool/check_cross_window.mjs
+
+      # §6.6.5 注入九项固定顺序 + §6.6.2 第 8 块 boundary。
+      # 门禁如实报「承载 7/9」而不是假装全对：第 8、9 项归宿主，
+      # 而 boundary 块在本实现的八块里不存在（第 8 块是 resurface），
+      # 这条差异由 prompt-inject 的 log.error 按手册要求升成 error。
+      - name: prompt order
+        run: node tool/check_prompt_order.mjs
+
+      # §6.6.6 输出过滤九步链：九步齐 + `filter.disabled` 单步开关
+      # + 唯 ③ 硬红线终止整轮 + 单步异常不冒泡。
+      - name: filter chain
+        run: node tool/check_filter_chain.mjs
+
+      # §6.5 第 6 条：重置不物理清零，休眠痕迹可关键词复活
+      # （×0.6^天数，第 3 次后归档）。衰减公式与归档边界都在这里钉住。
+      - name: emotion dormant
+        run: node tool/check_emotion_dormant.mjs
+
+      # 危机四级：level=3 必须真的发出 crisis 帧并中止本轮（不允许排队）。
+      # 这一条最容易「方法写好了但没人调」，所以门禁先查生产者。
+      - name: crisis
+        run: node tool/check_crisis.mjs
+
+      # store 配置：验现有那套（行数比例触发）自洽，并把与手册快照式的
+      # 结构性差异报出来。差异是 WARN，不影响门禁。
+      - name: store config
+        run: node tool/check_store_config.mjs
+
+      # 自检退出码：0 完整 / 1 缺项 / 2 环境不符。空结果与未知 verdict
+      # 都不能算完整——静默报 OK 比报错危险。
+      - name: self-check exit code
+        run: node tool/check_selfcheck_exit.mjs
+
+      # 存储三级降级链：sqlite ?? memory ?? json，半残对象必须跳过，
+      # 一级都没有要以 error 报出来（手册：所有写入丢失且不报错）。
+      - name: store chain
+        run: node tool/check_store_chain.mjs
+
+      # 备份分片：16 MB 切分、逐片核对、留 7 套。丢片与坏片要分开报，
+      # keep 非正数时也不能把备份删光。
+      - name: backup chunks
+        run: node tool/check_backup_chunks.mjs
+
+      # 旧版目录迁移纪律：标记存在则跳过、只在目标更旧时覆盖、
+      # 写 ISO 时间、不删旧目录（接口上就没有删除函数）。
+      - name: migrate mark
+        run: node tool/check_migrate_mark.mjs
+
+      # core.md：五段 + 一行总纲、800–3500 字、0400 只读、每轮现读不缓存、
+      # 禁放情绪标签与演化判断。
+      - name: core md
+        run: node tool/check_core_md.mjs
+
+      # 人设包自检：缺槽 / 禁词 / 槽超长三类报错。手册说这是「人格被改坏时
+      # 能被发现」的唯一机制——截断、替换、翻成英文都必须响。
+      - name: persona selfcheck
+        run: node tool/check_persona_selfcheck.mjs
+
+      # 彩球六本：目录成本必须是常数（六本 × 3 条 = 18），不随记忆增长。
+      - name: books catalog
+        run: node tool/check_books_catalog.mjs
+
+      # 提案三校验：summary_hash / snapshot_checksum / schema_version 任一不符即拒；
+      # 拒绝后不重试、不退回、不进保护锁、不设 rejected，只写七字段审计。
+      - name: proposal check
+        run: node tool/check_proposal_check.mjs
+
+      # 幂等键与快照只读：同 ID 只落地一次；快照首写后只读，只可追加 version_mark。
+      - name: proposal idempotent
+        run: node tool/check_proposal_idempotent.mjs
+
+      # 三动作审计生产者：grant-change / export-delete / proposal-reject 必须有真生产者，
+      # 且缺关键字段时必须抛错（空日志比不写更糟——它看起来写了）。
+      - name: audit producers
+        run: node tool/check_audit_producers.mjs
+
+      # explain 生产调用者：解释函数必须有运行时入口（工具），否则写了永远跑不到。
+      - name: explain caller
+        run: node tool/check_explain_caller.mjs
+
+      # 导入唯一写入口（§2.2 R-ON-03）：transfer 必须走 memory.importFacts，不许自己拼 SQL。
+      - name: import entry
+        run: node tool/check_import_entry.mjs
+
+      # 插件依赖 DAG（§2.3 R-ON-04）：depends 必须存在、无环、id==目录名、core 下 closable 全 false。
+      - name: plugin dag
+        run: python3 tool/check_plugin_dag.py
+
+      # 写入口归属（§2.2 R-ON-03）：一份状态一个写入口；Dart 侧不许写 memory 基表。
+      - name: write owners
+        run: python3 tool/check_write_owners.py
+
+      # 审计日志（§6.3.11 F44）：全系统一份、append-only、8 字段、九类动作覆盖表。
+      - name: audit log
+        run: python3 tool/check_audit_log.py
+
+      # 判敏打标（§6.3.11 F45）：分数逐条对、多命中取最严、人工解除回 1.0 并留痕。
+      - name: sensitive
+        run: python3 tool/check_sensitive.py
+
+      # 归档水位与保护锁（§6.3.12 F46）：绿/黄/红边界、六态迁移、滞留升级、退避、会话串行。
+      - name: archive state
+        run: python3 tool/check_archive_state.py
+
+      # 服务名唯一真源（§6.9.6 F54）：总表值须与 owner 一致；consumer 副本须标真源。
+      - name: services
+        run: python3 tool/check_services.py
+
+      # 自我进化「止于提案」（§6.10 F60）：三条红线 + 四步环 + 审批哈希。
+      - name: evolution
+        run: python3 tool/check_evolution.py
+
       - name: version consistency
         run: dart tool/check_version.dart
 

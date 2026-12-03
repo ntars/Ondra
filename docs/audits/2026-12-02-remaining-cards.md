@@ -135,15 +135,25 @@ F29 1365 `today()` 本地时区；F30 1384 16 MB 分片；F31 1387 自检三退�
 > **F31 已做（本轮）**：`verify()` 原本只有三态 `pass/fail/unverifiable`，**没有出口把它变成退出码**——外部脚本拿不到一个数，只能按「有没有抛错」判断，而「缺一个组件」和「整台机器环境不对」看起来一模一样、处理方式却完全不同。已加 `exitCodeOf()`（全 pass→0 / 有 fail→1 / 有 unverifiable→2 / 同时→1 / 空→2 / 未知 verdict→2）并挂进 `verify()` 返回值；门禁 `tool/check_selfcheck_exit.mjs`（9 个边界 + 非数组 + 取值域 + 出口，反向验证通过）。
 F32 1394 三级降级链；F33 1399 `.migrated-from-dsh`；F34 1413 `core.md` 落盘；
 
+> **F34 已做（本轮）**：`core.md` 全仓 **0 命中**（无文件、无引用）——`persona-loader` 读的是 `SKILL.md`（人设包，可装可换），`core.md` 是另一层：当前人格的核心，落盘只读、每轮现读注入。已加 `persona-loader/lib/core.js`：五段名 + 一行总纲、800–3500 字（按码点数，emoji 不算两个）、`CORE_MODE=0o400`、`readFresh()` 不做任何缓存、禁放情绪标签与演化判断；已接进 `index.js` 启动体检（ENOENT 静默跳过并报出实际检查路径）。门禁 `tool/check_core_md.mjs`（16 项断言）。**过程中修掉两个真 bug**：①`indexOf('我是谁')` 命中标题内部，`## ` 被当总纲；②门禁原版每次传新箭头函数，「按函数身份缓存」的违规抓不到（注入后仍 exit=0），改为同一函数变返回值后才真正会失败。
+
 > **F33 已做（本轮）**：`.migrated-from-dsh` 全仓 **0 命中**——`data-migrate` 做的是 schema 版本迁移（`PRAGMA user_version`），不是目录文件迁移。已加 `data-migrate/lib/files.js`：四条纪律逐条实现（标记判 truthy 不判内容、只在目标更旧时覆盖且时间相同保目标、标记写 ISO 时间且非法时间标 `unknown` 不伪装成当前时间、`afterMigrate().cleanup='none'` 且**模块不导出任何删除函数**）。门禁 `tool/check_migrate_mark.mjs`（14 项断言 + 双重反向验证：无条件覆盖 / 导出删除函数）。
 
 > **F32 已做（本轮）**：三个 store 的服务键都注册了，但**全仓没有一处按 `sqlite ?? memory ?? json` 挑过**——每个消费者自己写「拿不到 sqlite 就用别的」。已加 `boot-settle/lib/select.js`：`selectStore()` 逐级找**完整**端口（六个共性方法齐全），半残对象跳过并记明缺哪些方法；全无时 `store` 是 `null`（不是 `undefined`）、日志 error；getter 抛错不冒泡。已在启动路径真正调用。门禁 `tool/check_store_chain.mjs`（12 项断言 + 反向验证）。
 F35 1425 字数门禁；F36 1427 0400 权限；F37 1430 彩球六本；F38 1453 加载期自检三类报错。
 
+> **F37 已做（本轮）**：`彩球`/`六本`/`东西和文件` 全仓 **0 命中**（`踩过的坑` 那几处是注释里碰巧出现的词）。现有 `MEMORY_CATEGORIES`(11 个寿命类别) 与 `MEMORY_KINDS`(5 个) 不是六本。已加 `memory-core/lib/books.js`：六本判据 + `catalogEntries()` 只留 `id`/`title`（标题超 40 字截断、缺 title 时从正文取前段）+ `buildCatalog()` + `renderCatalog()`（空本不渲染）。**核心是规模不变性**：每本头 3 条定值，上界 `六本×3=18`，实测 10 条与 10 万条目录成本都是 18。**一处对不上照实标出**：「东西和文件」在 11 类别与 5 kind 里都没有对应项，暂借 `misc` 并置 `fallback: true` + `note`，渲染时写出「借 misc，边界是虚的」，不装作它有专门存储。门禁 `tool/check_books_catalog.mjs`（20 项断言；head 放开/标题不截断/fallback 改假三类反向验证全部 `exit=1`）。
+
+> **F35/F36/F38 已做（本轮）**：字数门禁与 0400 权限在 F34 的 `core.md` 里已落地（`CORE_MIN_CHARS=800`/`CORE_MAX_CHARS=3500`/`CORE_MODE=0o400`，按码点数）。**F38 是真空白**：`SLOT_IDS` 六槽在，但 `must_contain`/`must_not_contain`/`max_chars`/`tone_markers` 全仓 **0 命中**——手册说这是「人格被改坏时能被发现」的唯一机制。已加 `persona-core/lib/selfcheck.js`：三类报错（`missing slot` 指明槽 / `forbidden token` 指明词与槽且大小写不敏感 / `{槽} too long` 给出实际与上限）+ `must_contain` 整包锚点检查+ 未知键列出。门禁 `tool/check_persona_selfcheck.mjs`（15 项断言，含「截断/替换/英译」三种坏法总和断言；四类判断各删一条做反向验证，全部 `exit=1`）。
+
 ### D3 · 遗忘 / 检索 / 评分
 
 F39 1698 `forget_log` 表与强制写入；F40 1705 `status=deleted` 30 天回收站；F41 1709 三处 confirm；
 F42 1737 `summary_hash`/`snapshot_checksum` 校验；F43 1786 dedupe 三道兜底；
+
+> **F42 补齐（本轮）**：规则 6（原子写）已有 `check_atomic_writes.py` 覆盖；规则 7（单写多读）属运行期约束，无法静态判定。本轮补规则 1 与规则 5：`memory-core/lib/proposal-id.js`（缺键拒且**不代为生成**、形态 1–128 位受限字符集、同 ID 只落地一次、已落地集合不可用时**宁可不落地**、重复记 `dedupe` 与失败记 `discard` 分开）与 `memory-core/lib/snapshot-seal.js`（首写后只读、快照正文不可追加、`version_mark` 只可追加不可改写、无正文不许写 mark、追加返回新数组不就地改、任一侧拿不到校验和判为无法证明）。门禁 `tool/check_proposal_idempotent.mjs`（27 项断言；四类破坏 id-dedupe/id-noseen/seal-rewrite/seal-append 全部 `exit=1`）。至此 §6.3.8 七条硬规则：1/2/3/4/5/6 已实现，7（单写多读）为运行期约束。
+
+> **F42 已做（本轮）**：`proposal_id`/`snapshot_checksum`/`summary_hash`/`schema_version` 四项全仓 **0 命中**——提案层不存在，整个 §6.3.8 硬规则组无人实现。已加 `memory-core/lib/proposal-check.js` 覆盖规则 2/3/4：三校验各自独立（每次只报被改的那一项、三项同时不符不短路）、`schema_version` 严格相等（数字 `1` ≠ `'1'`）、拿不到当前快照校验和**判拒而非放过**、审计记录七字段齐全且摘要截到 ≤200 字；`afterFailure()` 是常量：`retry/returnToAuthor/enterLock/setRejected` **四项全 false** + `audit: true`，模块不导出任何重试/退回/标 rejected 的入口。门禁 `tool/check_proposal_check.mjs`（21 项断言）。**门禁自身修过一次**：原版只查 `field === 'snapshot_checksum'`，把「拿不到」分支删掉后仍会因 `declaredSum !== actualSum` 报同一字段名，断言照过（`exit=0`）；改为断言原因文本含「拿不到」后，四类破坏（retry/rejected/snapshot-skip/summary-hash）全部 `exit=1`。
 F44 1790 `audit_log.jsonl`；F45 1792 判敏打标；F46 1796 水位状态机；
 F47 1848 `condition_space` 四元组；F48 1854 四路由 13 种说法；F49 1868 三级检索阈值；
 F50 1892 `inject_score` 六项相乘（R-ON-15 置 0 用例）；F51 1907 四级渲染；

@@ -1,3 +1,4 @@
+import '../../../../../../app/file_perms_io.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -346,6 +347,9 @@ class ModelClient extends ChangeNotifier {
           'providers': [for (final p in _providers) _providerToJson(p)],
         }),
       );
+      // 这个文件里有 provider 的 apiKeyEnv 与 baseUrl。新建文件走 umask 是 644，
+      // 同机其它用户可读——权限不该跟着 umask 走。
+      tightenFilePermissions(_storeFile);
       persistenceError = null;
     } catch (error) {
       persistenceError = '模型配置未保存：$error';

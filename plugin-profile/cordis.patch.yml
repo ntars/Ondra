@@ -162,6 +162,61 @@
       name: '@ondra/cordis-plugin-ondra-live'
       inject:
         - ondra-path-layout
+# 所以走 pi-ai 适配器手工声明一条路由，而不是去改 DeepSeek 官方路由。
+# 不需要密钥：magpie 在本机环回上，谁连上就是谁。
+- insert:
+    - id: llm-magpie
+      name: '@deepseek-ai/dsh-llm-pi-ai'
+      config:
+        providers:
+          magpie:
+            displayName: Magpie 本地网关
+            api: openai-completions
+            baseURL: http://127.0.0.1:3425/v1
+            # magpie 不校验密钥（只监听 127.0.0.1），但 pi-ai 的手工路由
+            # 必须解析出一个非空 apiKeyEnv 才肯发请求，否则报
+            # 「No API key for provider」。这里给一个占位值。
+            apiKeyEnv: MAGPIE_API_KEY
+            defaultContextWindow: 1000000
+            defaultMaxTokens: 8192
+            models:
+              - id: group/ntars
+                name: 星玖优选
+                contextWindow: 1000000
+    # 压缩触发线**按 provider 算**（手册 §0B.3 / T-P2-04）。
+    # 公式：thresholdTokens = min(W × ratio, W − 预留 − headroom)
+    # 判据：W − 预留 − headroom > W × 0.3（否则第二项过小甚至为负，min() 取下界 → 压缩实际不触发）
+    # 三条路由窗口各不相同（1000000 / 1048576 / 262144），共用一套默认值必然在小窗口上失效：
+    # 262144 若按方案预留 256000，第二项是 −59392 → min() 取负数 → 「聊到 26 万 token 后开始丢开头」而不报错。
+    - id: compaction-basic
+      name: '@deepseek-ai/dsh-compaction-basic'
+      config:
+        auto: true
+        thresholdRatio: 0.8
+        headroomTokens: 65536
+        modelPolicies:
+          # ondra-ui-magpie：1048576 − 8192 − 65536 = 974848 > 1048576×0.3 = 314573 ✔
+          #   → 阈值 min(838861, 974848) = 838861
+          - provider: ondra-ui-magpie
+            model: group/ntars
+            maxTokens: 8192
+            thresholdRatio: 0.8
+            headroomTokens: 65536
+          # magpie：1000000 − 8192 − 65536 = 926272 > 300000 ✔ → 阈值 min(800000, 926272) = 800000
+          - provider: magpie
+            model: group/ntars
+            maxTokens: 8192
+            thresholdRatio: 0.8
+            headroomTokens: 65536
+          # local-qwen：262144 − 32768 − 65536 = 163840 > 78643 ✔ → 阈值 min(209715, 163840) = 163840
+          #   这是「第二项真正起作用」的那条路由：1.0 窗口上第二项从来没赢过，只有它证明公式不是摆设。
+          - provider: local-qwen
+            model: qwen3.6-35b-a3b
+            maxTokens: 32768
+            thresholdRatio: 0.8
+            headroomTokens: 65536
+# BEGIN ONDRA APP-MANAGED MODEL v1
+- {"id":"llm-magpie","name":"@deepseek-ai/dsh-llm-pi-ai","config":{"providers":{"magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"星玖优选","contextWindow":1000000,"maxTokens":8192}]},"ondra-ui-magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"group/ntars","contextWindow":1048576,"maxTokens":8192,"input":["text"],"reasoningEfforts":{"medium":"medium"}}],"reasoning":"medium"},"local-qwen":{"displayName":"本地 Qwen3.6-35B-A3B","api":"openai-completions","baseURL":"http://127.0.0.1:1234/v1","apiKeyEnv":"QWEN_LOCAL_API_KEY","defaultContextWindow":262144,"defaultMaxTokens":32768,"models":[{"id":"qwen3.6-35b-a3b","name":"Qwen3.6-35B-A3B","contextWindow":262144,"maxTokens":32768}]}}}}
     - id: ondra-llm-gateway
       name: '@ondra/cordis-plugin-ondra-llm-gateway'
       # 网关默认 sources 为空（刻意空：它不知道怎么路由到别人的模型）。
@@ -456,60 +511,5 @@
 
 # 本地网关 magpie（/Applications/magpie.app，127.0.0.1:3425）。
 # 它是 OpenAI 兼容网关（/v1/chat/completions、/v1/messages 都有），
-# 所以走 pi-ai 适配器手工声明一条路由，而不是去改 DeepSeek 官方路由。
-# 不需要密钥：magpie 在本机环回上，谁连上就是谁。
-- insert:
-    - id: llm-magpie
-      name: '@deepseek-ai/dsh-llm-pi-ai'
-      config:
-        providers:
-          magpie:
-            displayName: Magpie 本地网关
-            api: openai-completions
-            baseURL: http://127.0.0.1:3425/v1
-            # magpie 不校验密钥（只监听 127.0.0.1），但 pi-ai 的手工路由
-            # 必须解析出一个非空 apiKeyEnv 才肯发请求，否则报
-            # 「No API key for provider」。这里给一个占位值。
-            apiKeyEnv: MAGPIE_API_KEY
-            defaultContextWindow: 1000000
-            defaultMaxTokens: 8192
-            models:
-              - id: group/ntars
-                name: 星玖优选
-                contextWindow: 1000000
-    # 压缩触发线**按 provider 算**（手册 §0B.3 / T-P2-04）。
-    # 公式：thresholdTokens = min(W × ratio, W − 预留 − headroom)
-    # 判据：W − 预留 − headroom > W × 0.3（否则第二项过小甚至为负，min() 取下界 → 压缩实际不触发）
-    # 三条路由窗口各不相同（1000000 / 1048576 / 262144），共用一套默认值必然在小窗口上失效：
-    # 262144 若按方案预留 256000，第二项是 −59392 → min() 取负数 → 「聊到 26 万 token 后开始丢开头」而不报错。
-    - id: compaction-basic
-      name: '@deepseek-ai/dsh-compaction-basic'
-      config:
-        auto: true
-        thresholdRatio: 0.8
-        headroomTokens: 65536
-        modelPolicies:
-          # ondra-ui-magpie：1048576 − 8192 − 65536 = 974848 > 1048576×0.3 = 314573 ✔
-          #   → 阈值 min(838861, 974848) = 838861
-          - provider: ondra-ui-magpie
-            model: group/ntars
-            maxTokens: 8192
-            thresholdRatio: 0.8
-            headroomTokens: 65536
-          # magpie：1000000 − 8192 − 65536 = 926272 > 300000 ✔ → 阈值 min(800000, 926272) = 800000
-          - provider: magpie
-            model: group/ntars
-            maxTokens: 8192
-            thresholdRatio: 0.8
-            headroomTokens: 65536
-          # local-qwen：262144 − 32768 − 65536 = 163840 > 78643 ✔ → 阈值 min(209715, 163840) = 163840
-          #   这是「第二项真正起作用」的那条路由：1.0 窗口上第二项从来没赢过，只有它证明公式不是摆设。
-          - provider: local-qwen
-            model: qwen3.6-35b-a3b
-            maxTokens: 32768
-            thresholdRatio: 0.8
-            headroomTokens: 65536
-# BEGIN ONDRA APP-MANAGED MODEL v1
-- {"id":"llm-magpie","name":"@deepseek-ai/dsh-llm-pi-ai","config":{"providers":{"magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"星玖优选","contextWindow":1000000,"maxTokens":8192}]},"ondra-ui-magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"group/ntars","contextWindow":1048576,"maxTokens":8192,"input":["text"],"reasoningEfforts":{"medium":"medium"}}],"reasoning":"medium"},"local-qwen":{"displayName":"本地 Qwen3.6-35B-A3B","api":"openai-completions","baseURL":"http://127.0.0.1:1234/v1","apiKeyEnv":"QWEN_LOCAL_API_KEY","defaultContextWindow":262144,"defaultMaxTokens":32768,"models":[{"id":"qwen3.6-35b-a3b","name":"Qwen3.6-35B-A3B","contextWindow":262144,"maxTokens":32768}]}}}}
 - {"id":"ondra-llm-gateway","name":"@ondra/cordis-plugin-ondra-llm-gateway","config":{"sources":[{"id":"ondra-ui-current","kind":"local","provider":"ondra-ui-magpie","model":"group/ntars","credentialRef":"MAGPIE_API_KEY","priority":10,"timeoutMs":120000}]}}
 # END ONDRA APP-MANAGED MODEL v1
