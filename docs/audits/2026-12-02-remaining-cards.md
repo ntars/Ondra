@@ -18,7 +18,7 @@
 | F01 注入端 `by` 过滤 | 2617 | `ALL_TAGGED=2 MODEL_TAGGED=1`，`IMPORT_IN_MODEL_VIEW=false`，见 `docs/audits/2026-12-02-f01-f02-scope.md` |
 | F02 `derivedScope` + scope 写读过滤 | 2642/2673/2689/2694 | 七分支 `group\|private\|public\|public\|owner\|private\|private`；`GROUP_LEAKED=false`、`OWNER_PRESENT=true` |
 | F23/F27/F28/F29/F24/F26 store 硬约束 | 1346/1347/1354/1361/1363/1365 | `RELATIVE_REJECTED=true`、`DIR_MODE=700 FILE_MODE=600`、`QUARANTINED=1 WARN=true`、`AFTER_CULL=3`、`TODAY_LOCAL=2026-12-02`，见 `docs/audits/2026-12-02-store-hardening.md` |
-| F55/F56 版本门与 CI | 3992/3920–3921 | `dart tool/check_version.dart` → `OK 版本一致：3.0.0-alpha+23` exit 0；`.github/workflows/gates.yml` 串九门，见 `docs/audits/2026-12-02-d4-gates.md` |
+| F55/F56 版本门与 CI | 3992/3920–3921 | `dart tool/check_version.dart` → `OK 版本一致` exit 0；`.github/workflows/gates.yml` 串九门，见 `docs/audits/2026-12-02-d4-gates.md` |
 | F39/F40 遗忘日志与回收站 | 1698/1705 | `AFTER_STATUS=deleted ARCHIVED=1 SEALED=0`、`FORGET_LOG` 1 行、`RESTORED=true`、`RESTORE_EXPIRED=false`、`PURGED=1 FACT_GONE=true`，见 `docs/audits/2026-12-02-f39-f40-forget.md` |
 | F41 二次确认 R-ON-23 | 1709 | `NO_CONFIRM=confirmation-required`、`NO_RESTORE_CONFIRM=confirmation-required`；三处调用补齐，见 `docs/audits/2026-12-02-f41-confirm.md` |
 | F65 忘记清理面 | 1704 | `TOMBSTONE_TEXT= null DIGEST_LEN= 32`、`RAW_AFTER_REDACTED= 1`、真库 `memory_raw.redacted` 存在，见 `docs/audits/2026-12-02-f65-cleanup-surface.md` |
@@ -108,12 +108,13 @@ dmg 装卸；三端启动；Windows 真机；10 万条压测。
 | F03 | 2673 | `derivedScope(item)` 纯函数缺失 | 六分支单测，`owner` 档必加 |
 | **F04** ✅ 全通 | 2367 | 三处实现 + **接线已接**：`ctx.effect` 内 `ctx.get(ondra-memory-core)` → `onForgotten` → `dedupe.forgetFact`，不动 `inject:`。验证：订阅1→触发→卸载0、core 缺失不抛；`check_inject_dag` 服务键取值 423→**424**。`purgeExpired` 路径仍未覆盖。见 `docs/audits/2026-12-02-f04-dedupe-forget.md` |
 | F04 | 2367 | 遗忘后 `inject-dedupe` 未删 `seen` hash | 订阅遗忘事件 + 计数 |
-| F05 | 2297 | `registry.clearAll()` / `memory.onSessionSwitch()` 未接 | 真换会话四行 + 前缀重置 |
-| F06 | 2623/2335 | L4 注入账与 `dropped` 摘要无结构化日志 | 每轮一条 info JSON |
-| F07 | 2627 | 四条跨窗回归用例缺失 | 落 mjs 用例进台账 |
-| F08 | 2311/2447 | 第 8 块 boundary 层、九项固定顺序 | 冻结前缀逐字节一致 |
-| F09 | 2458–2495 | 过滤九步链内容不符、`filter.disabled`、deps 单点 | 单步开关 + 单测 |
-| F10 | 2383/2423/2431 | 压缩判据只读宿主 `totalTokens`、时间线不进压缩区、手动入口 | 水位 + 立即压缩 |
+| F05 | 2297 | ✅ 三件套齐：`resetPrefix(reason, sid)` + `Filter.clearAll()` + `MemoryRepository.notifySessionSwitch()`/`onSessionSwitch()` | 真换会话四行 + 前缀重置 |
+| F06 | 2623/2335 | ✅ 每轮 `inject.budget= entries= chars= dropped= over=` + 逐段 `inject.seg` + 逐条 `inject.drop`（原因）与 `inject.src`（`lib`/`by`） | L4 注入账 + `dropped` 摘要 |
+| F07 | 2627 | ⚠️ 四条跨窗回归：1/3 做成 `tool/check_cross_window.mjs`（含反向验证）；2/4 阻塞于 L2 文件边界、L3 账号绑定未实现（门禁里 SKIP）；**新发现** `memory_fact` 不落 `chatId`，private 档无法按会话区分（WARN） | 四条跨窗回归用例 |
+| F08 | 2311/2447 | ⚠️ 九项承载 7/9：新增第 5 项视角声明（`PERSPECTIVE_DISCLAIMER`/`EXTERNAL_SOURCE_DISCLAIMER` 逐字前置）+ 第 7 项 `ondra:stress` 段（order 230，皮质醇 ≥80，`stressTextOf()` 12 项边界验证）；**第 8 块 boundary 在实现八块里不存在**（第 8 是 resurface），已按手册升 `log.error('prompt.pack.boundary_missing')`；门禁 `tool/check_prompt_order.mjs` | 第 8 块 boundary 层 + 九项固定顺序 |
+| F09 | 2452 | ⚠️ 九步齐 + 新增 `filter.disabled` 单步开关（4 项归一化验证）+ **③ 硬红线终止整轮**（命中 3 步 / 未命中 9 步，且硬红线自己入报告）+ 修 `run()` 被上游抛错打穿；**⑦ 情绪一致性无独立步骤**（`emotionShrink` 只管长度）、`repeat-4gram` 排在 `service-tone` 前与手册 ⑧⑨ 相反；门禁 `tool/check_filter_chain.mjs`（11 项断言 + 反向验证） | 过滤九步链 + `filter.disabled` |
+| ~~F10~~ | 2383/2423/2431 | ⚠️ 判定只读 `totalTokens` 在**宿主侧**已满足（`dsh-compaction-basic` 941/946/958 三处 `totalTokens < thresholdTokens`，无三项相加）；新增第 ① 类时间线：`memory_timeline` 表（时间/事件/产物 + `session_id`）+ `appendTimeline()`/`recentTimeline()`（正序）+ 独立注入段 `ondra:timeline`（order 240，**不走记忆预算**，故不进压缩区）；「等待统计不推算」已有（`archive-state.js`）；**手动压缩入口与水位显示仍缺** |
+
 
 ### D1 · 情绪 / 节律规则
 
@@ -128,7 +129,15 @@ F22 2808 危机 level=3 abort 当前轮。
 F23 1346 绝对路径校验；F24 1347 `keepSnapshots` 裁剪；F25 1348 `compactEvery` 执行点；
 F26 1354 `remove`/`keys` API + ENOENT；F27 1361 `mkdir 0o700`；F28 1363 坏 JSON 改名 + warn + 8MB；
 F29 1365 `today()` 本地时区；F30 1384 16 MB 分片；F31 1387 自检三退出码；
+
+> **F30 已做（本轮）**：`ondra-snapshot` 做的是本地快照（`VACUUM INTO`，KEEP=3）——**同一台机器上的恢复点**，丢了硬盘就没了。手册 §6.2 要的是另一件事：把包拿走、切 16 MB 分片、逐片验、留 7 套，原来一行没有。已加 `snapshot/lib/pack.js`：`planChunks`（按文件边界装片，单文件超片才跨片并标 part/parts）、`verifyChunks`（**丢片与坏片分开报**，缺 sha256 不算过）、`rotateSets`（留 7 套、**永不删光**、删除列表旧到新）。门禁 `tool/check_backup_chunks.mjs`（20 项断言 + 双重反向验证）。
+
+> **F31 已做（本轮）**：`verify()` 原本只有三态 `pass/fail/unverifiable`，**没有出口把它变成退出码**——外部脚本拿不到一个数，只能按「有没有抛错」判断，而「缺一个组件」和「整台机器环境不对」看起来一模一样、处理方式却完全不同。已加 `exitCodeOf()`（全 pass→0 / 有 fail→1 / 有 unverifiable→2 / 同时→1 / 空→2 / 未知 verdict→2）并挂进 `verify()` 返回值；门禁 `tool/check_selfcheck_exit.mjs`（9 个边界 + 非数组 + 取值域 + 出口，反向验证通过）。
 F32 1394 三级降级链；F33 1399 `.migrated-from-dsh`；F34 1413 `core.md` 落盘；
+
+> **F33 已做（本轮）**：`.migrated-from-dsh` 全仓 **0 命中**——`data-migrate` 做的是 schema 版本迁移（`PRAGMA user_version`），不是目录文件迁移。已加 `data-migrate/lib/files.js`：四条纪律逐条实现（标记判 truthy 不判内容、只在目标更旧时覆盖且时间相同保目标、标记写 ISO 时间且非法时间标 `unknown` 不伪装成当前时间、`afterMigrate().cleanup='none'` 且**模块不导出任何删除函数**）。门禁 `tool/check_migrate_mark.mjs`（14 项断言 + 双重反向验证：无条件覆盖 / 导出删除函数）。
+
+> **F32 已做（本轮）**：三个 store 的服务键都注册了，但**全仓没有一处按 `sqlite ?? memory ?? json` 挑过**——每个消费者自己写「拿不到 sqlite 就用别的」。已加 `boot-settle/lib/select.js`：`selectStore()` 逐级找**完整**端口（六个共性方法齐全），半残对象跳过并记明缺哪些方法；全无时 `store` 是 `null`（不是 `undefined`）、日志 error；getter 抛错不冒泡。已在启动路径真正调用。门禁 `tool/check_store_chain.mjs`（12 项断言 + 反向验证）。
 F35 1425 字数门禁；F36 1427 0400 权限；F37 1430 彩球六本；F38 1453 加载期自检三类报错。
 
 ### D3 · 遗忘 / 检索 / 评分

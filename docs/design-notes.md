@@ -8,7 +8,7 @@
 
 # 空谷 Ondra
 
-桌面陪伴体。本仓库是 **2.0.0-alpha**：Flutter 写的三栏桌面界面，左栏导航、中栏页面、
+桌面陪伴体。本仓库是 **1.0.0 正式版**（tag `v1.0.0`）：Flutter 写的三栏桌面界面，左栏导航、中栏页面、
 右栏是**聊天窗口**。能力边界由 Cordis 插件决定，页面只读插件投影出来的状态。
 
 应用名是 **空谷 Ondra**（窗口标题、Web 标题、关于页）；界面里的品牌锁定只写短名「空谷」
@@ -24,8 +24,8 @@
 
 | 位置 | 值 | 说明 |
 |---|---|---|
-| `pubspec.yaml` | `version: 2.0.0-alpha+1` | 语义版本 + 构建号 |
-| `lib/app/version.dart` | `ondraVersion = '2.0.0-alpha'` | 界面与「关于」页读这里 |
+| `pubspec.yaml` | `version: 1.0.0+24` | 语义版本 + 构建号 |
+| `lib/app/version.dart` | `ondraVersion = '1.0.0'` | 界面与「关于」页读这里 |
 | 启动屏 | 标记 + `空谷` + `记得住，也帮得上`（`ondraSlogan`） | 冷启动第一帧即可见，不显示版本号 |
 
 ## 运行
@@ -50,8 +50,8 @@ export DEEPSEEK_API_KEY=sk-...  # 模型密钥
 ```sh
 flutter build macos --release
 # → build/macos/Build/Products/Release/空谷 Ondra.app
-ditto -c -k --sequesterRsrc --keepParent "空谷 Ondra.app" ondra-macos.zip
-hdiutil create -volname "空谷 Ondra" -srcfolder "空谷 Ondra.app" -ov -format UDZO ondra-macos.dmg
+ditto -c -k --norsrc --noextattr --keepParent "空谷 Ondra.app" Ondra-macos.zip
+hdiutil create -volname "空谷 Ondra" -srcfolder "空谷 Ondra.app" -ov -format UDZO Ondra-macos.dmg
 
 flutter build web --release     # → build/web（无子进程，右栏连不上本机内核）
 ```
@@ -284,9 +284,9 @@ lib/
 | 来源 | 是什么 | 条数 |
 |---|---|---|
 | `assets/plugins/manifest.json` | 随包发的 18 项（框架 / 内核 / 核心插件），有作者写的中文名与简介 | 18 |
-| `~/.ondra/dsh/profiles/ondra/cordis.patch.yml` | **内核真正会加载**的插件，逐条回 `node_modules/<包>/package.json` 取版本与简介 | 75 |
+| `~/.ondra/dsh/profiles/ondra/cordis.patch.yml` | **内核真正会加载**的插件，逐条回 `node_modules/<包>/package.json` 取版本与简介 | 当前装配层条目 |
 
-两路零重名（18 + 75 = 93 条），合并时同名以清单为准。
+两路合并时同名以清单为准，条数以运行时插件页为准。
 
 第二路是活的：装了、关了就变，不需要重新构建应用。开关改的是装配层里那两行的
 注释状态（`- id:` ↔ `# - id:`，跟着 `name:` 那行一起翻），**下次连接内核时生效**——
@@ -550,8 +550,8 @@ store-sqlite 在 `apply` 里要先打开数据库再 `provide`，几十毫秒的
 
 ### 结果
 
-本机同一次启动：**18 个插件重启成功，启动日志里的降级从 55 条（28 个插件）降到 0 条**。记忆衰减/判重/
-召回/识别/图谱/做梦/提炼/八池/快照/注入全部变成「就绪」。
+机制已在正式版中保留；当前门禁与回归口径以 `docs/HANDOFF.md` 为准，不在设计笔记里固化历史计数。记忆衰减/判重/
+召回/识别/图谱/做梦/提炼/八池/快照/注入全部走同一套重启自愈路径。
 
 顺带修掉一个被它暴露的既有缺陷：`ondra-multimodal-memory` 的
 `schema.register()` 没有挂在 `ctx.effect` 上，插件被重启时第二遍会撞上
@@ -744,21 +744,21 @@ Notifier.probe = NotifierProbe();        // 系统通知
 | 本地部署 | 真实能力：`ondra-llama` 找 `llama-server`、下 GGUF（带进度）、起停进程、轮询 `/v1/models` 判定就绪，并把地址回填给 provider。需要本机 `brew install llama.cpp` |
 | 网页浏览 | `ondra-browser`：白名单 + 系统 WKWebView 平台视图。**被动出现**（左栏无入口），从设置的白名单或其它功能的打开请求进来 |
 | 历史对话 | 完成；读内核会话库 `~/.ondra/dsh/sessions/**/session.v4.jsonl`，标题取第一句用户消息，按最后活动倒序（本机实测 35 条） |
-| 插件扩展 | 完成；随包清单 18 条 + profile 装配层 78 条，扩展插件可开关（改装配层注释，下次连内核生效） |
+| 插件扩展 | 完成；随包清单 18 条 + 当前装配层条目，扩展插件可开关（改装配层注释，下次连内核生效） |
 | 记忆星图 | 完成；读 `~/.ondra/user/ondra.db` 的 `memory_fact` / `memory_link`（走 `/usr/bin/sqlite3 -json`，不引原生包），坐标按 id 哈希确定性排布，本机实测 10 条事实 |
 | 三类日志 | 完成；对话→`transport.log`、插件→`ondra-code.log`、系统→`window.log`，从尾部倒读 200 行，UTF-8 解码 |
 | 备份还原 | **完成**：内容寻址对象库（`~/.ondra/backups`），本机实测 32 个文件 / 437 KB：第二份快照与第一份内容全同，新增 0 字节；恢复前自动存底、只覆盖不删除；超额裁剪 + 孤儿对象回收 | 
 | 时间线（备份回看） | 完成：整窗接管的纵深界面，星场 + 快照窗堆叠 + 右侧时间轴，滚轮 / ↑↓ 穿梭、`⏎` 恢复、`esc` 退出。**不叫「时间机器」**，避免与 Apple 的商标撞名 |
 | 导入导出 | **完成**：记忆导出 Markdown / JSON（真读 `memory_fact` + `memory_link`）、人设与偏好导出成目录、整包导出复用备份引擎；导入会**真写库**，写前自动存底，id + 文本双重去重（本机实测：10 条记忆 / 55 条原文，导出 JSON 3.7 KB；原样导回两次都是 0 新增、10 条跳过，库里仍是 10 条） |
 | 状态面板 | **完成**：记忆 / 活跃 / 沉淀三条体征、情绪两条轴、三份日志作监测源、网关 `127.0.0.1:3425` 探活，外加「内核装配」体检（读最近一次启动日志里的降级项，同因合并、错误在前）。零数据时说的是「情绪还没有第一次落定」，不是「等待数据源接入」 |
-| 插件（TS 源码） | 旧插件包 76 个已装进 `~/.ondra/dsh/profiles/ondra`，`initialize` 实测通过；`tool/typecheck_plugins.sh` 做类型自检 |
-| 启动时序补丁 | **完成**：新增 `ondra-boot-settle`，等 `store-sqlite` / `memory-core` / `llm` 真的就绪后，把抢跑注册成「不可用」的 18 个插件重启一遍。本机实测启动日志降级条数 **55 → 0**（28 个插件 → 0）（`lexicon` 那条是它自己延迟回调的误报，首轮已落盘成功） |
+| 插件（TS 源码） | `plugin-profile/` 固化当前插件包；`initialize` 实测通过；`tool/typecheck_plugins.sh` 做类型自检 |
+| 启动时序补丁 | **完成**：新增 `ondra-boot-settle`，等 `store-sqlite` / `memory-core` / `llm` 真的就绪后，把抢跑注册成「不可用」的插件重启一遍；当前门禁与回归口径见 `docs/HANDOFF.md`（`lexicon` 的卸载期告警已结案） |
 
 ### 自检
 
 ```sh
 flutter analyze
-flutter test                    # 96 项，含 dsh 子进程集成测试（含经 magpie 取回正文与用量）、备份引擎与导入导出的真目录读写（含「导出→另一台机器→导入」的往返）、状态读数、时间线的键盘导航、光学补偿取值锁、渐隐梯度、右栏动画中间态守卫、装配层开关读写
+flutter test                    # 814 通过 / 4 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
 tool/typecheck_plugins.sh       # 插件源码类型自检（stub 版 cordis 声明）
 node tool/boot_settle_probe.mjs # 启动时序补丁的最小验证（慢存储 → 重启 → 拿到依赖）
 ```

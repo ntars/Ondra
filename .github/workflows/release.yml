@@ -12,7 +12,7 @@
 # 说明：
 #   - 三个 job 都没有签名步骤：APK 是 debug 签名，侧载能装；Windows 未签名
 #     会被 SmartScreen 提示，点「仍要运行」；macOS 是 ad-hoc 签名，首次打开
-#     要右键 →「打开」。这是 alpha 阶段的选择，正式分发要另配 keystore 与公证。
+#     要右键 →「打开」。正式分发要另配 keystore 与公证。
 #   - APK 不能靠解压再压缩来「剔架构」：v2 签名覆盖整个文件，改完就装不上。
 #     单架构包只能重新构建，靠 Gradle 缓存，第二次很快。
 name: Release build
@@ -42,8 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # 资产名取 tag 的 alpha.N，应用内版本取 pubspec 的 +N；两处漂移
-      # 曾让 alpha.17 装出 alpha+15，这里在出包前直接失败。
+      # tag 主版本与 pubspec 主版本一致，构建号取 pubspec 的 +N；出包前校验，防止误发。
       - name: 校验 tag 与 pubspec 构建号一致
         shell: pwsh
         run: |
@@ -59,11 +58,7 @@ jobs:
             $pubVer = ($versionLine -replace '^\s*version:\s*', '' -replace '\+.*$', '').Trim()
 
             # 两种 tag 形状都合法，但校验方式不同：
-            #   vX.Y.Z.N（旧 alpha 序列，如 v3.0.0-alpha.23）—— 尾部 .N 就是构建号，必须等于 +N；
-            #   vX.Y.Z  （正式发行，如 v1.0.0）—— 尾部没有构建号，tag 只需与 pubspec 主版本相同。
-            #
-            # 原实现只认第一种，于是 `v1.0.0` 被 `\.(\d+)$` 命中成「构建号 = 0」，
-            # 再跟 pubspec 的 +24 一比必然 throw——正式版发布 job 从第一版起就是红的。
+            #   vX.Y.Z（正式发行，如 v1.0.0）—— 尾部没有构建号，tag 与 pubspec 主版本相同。
             if ($tag -eq "v$pubVer") {
               Write-Host "tag $tag 与 pubspec $pubVer+$pubBuild 对应，构建号取 pubspec"
             }
@@ -130,8 +125,7 @@ jobs:
           # Release 目录是裸 exe + 一堆 dll + data/，必须整目录一起带，
           # 少一个 dll 双击就起不来。
           $tag = "${{ github.ref_name }}".TrimStart('v')
-          # 附带 VC++ 运行库 DLL（alpha.10 审查第 26 项：缺库机器解压后
-          # 连应用都起不来——runner 的 System32 里有，压进包里兜底）。
+          # 附带 VC++ 运行库 DLL：缺库机器解压后连应用都起不来，runner 的 System32 里有，压进包里兜底。
           Copy-Item C:/Windows/System32/MSVCP140.dll `
             -Destination build/windows/x64/runner/Release/ -ErrorAction SilentlyContinue
           Copy-Item C:/Windows/System32/VCRUNTIME140.dll `
@@ -268,7 +262,7 @@ jobs:
           app="build/macos/Build/Products/Release/空谷 Ondra.app"
           # --norsrc --noextattr：不带资源叉。用 --sequesterRsrc 的话解压端会
           # 多出几百个 ._* 与 __MACOSX/，WinRAR 还会误判压缩包损坏。
-          # 命名如实（alpha.2 审查第 24 项）：这个包只含构建机架构的内核
+          # 命名如实：这个包只含构建机架构的内核
           # 运行时，叫 universal 是撒谎。Intel 版需要 Intel runner 产出
           # macos-x64 运行时后再加，在那之前不给 Intel 用户假承诺。
           ditto -c -k --norsrc --noextattr --keepParent "$app" \
@@ -298,7 +292,7 @@ jobs:
         run: |
           ls -l
           # 按目录里实际存在的文件算，不要用 `Ondra-*` 前缀匹配：
-          # alpha.23 的 APK 曾带中文前缀「空谷 」，前缀匹配把它们漏在校验和之外，
+          # APK 文件名前缀必须被匹配到校验和清单里，
           # 用户 `shasum -c` 会以为少了一半资产。先写 .tmp 再改名，
           # 免得上一步留下的旧 SHA256SUMS.txt 把自己算进去。
           sha256sum -- * | grep -v -e ' SHA256SUMS.txt$' -e ' SHA256SUMS.tmp$' \
@@ -311,12 +305,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          # 预发行版与否由 tag 名决定，不写死。写死 --prerelease 会让正式版
+          # 正式版发布：固定写入 Latest。写死 --prerelease 会让正式版
           # 永远抢不到 Latest（GitHub 不允许预发行版设为 Latest）。
-          case "$TAG" in
-            *-alpha*|*-beta*|*-rc*) FLAG="--prerelease" ;;
-            *)                      FLAG="--latest" ;;
-          esac
+          FLAG="--latest"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "发行版已存在，只上传资产"
           else
