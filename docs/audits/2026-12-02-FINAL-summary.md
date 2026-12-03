@@ -126,13 +126,14 @@ check_write_owners.py       → exit=0  OK 32 tables
 | 卡 | 手册行 | 缺口 |
 |---|---|---|
 | F03 | 2673 | `derivedScope(item)` 纯函数缺失，六分支（`owner` 档必加）无单测 |
-| F05 | 2297 | `registry.clearAll()` / `memory.onSessionSwitch()` 未接 |
-| F06 | 2623/2335 | L4 注入账与 `dropped` 摘要无结构化日志 |
-| F07 | 2627 | 四条跨窗回归用例缺失 |
-| F08 | 2311/2447 | 第 8 块 boundary 层、九项固定顺序未冻结 |
-| F09 | 2458–2495 | 过滤九步链内容不符、`filter.disabled`、deps 单点 |
-| F10 | 2383/2423/2431 | 压缩判据只读宿主 `totalTokens`、时间线不进压缩区、手动入口缺 |
-| F15/F18–F22 | — | 情绪规则组（`dormant_traces`、主动门槛、危机中止、自审、sticky/tick） |
+| ~~F05~~ | 2297 | ✅ 三件套齐：`resetPrefix(reason, sid)` → `Filter.clearAll()` + `MemoryRepository.notifySessionSwitch()` |
+| ~~F06~~ | 2623/2335 | ✅ 每轮 `inject.budget/entries/chars/dropped/over` + 逐段 `inject.seg` + 逐条 `inject.drop`（原因）与 `inject.src`（`lib`/`by`） |
+| ~~F07~~ | 2627 | ⚠️ 1/3 做成 `tool/check_cross_window.mjs`（含反向验证）；2/4 阻塞于 L2/L3 未实现，门禁内 SKIP |
+| ~~F08~~ | 2311/2447 | ⚠️ 九项承载 7/9：补第 5 项视角声明（逐字前置）+ 第 7 项 `ondra:stress`（order 230，皮质醇 ≥80）；**第 8 块 boundary 在八块里不存在**，已升 `log.error('prompt.pack.boundary_missing')` |
+| ~~F09~~ | 2458 | ⚠️ 九步齐 + `filter.disabled` 单步开关 + ③ 硬红线终止整轮 + 修 `run()` 被上游打穿；⑦ 情绪一致性无独立步骤、⑧⑨ 顺序相反 |
+| ~~F10~~ | 2383/2423/2431 | ⚠️ 判定只读 `totalTokens` 在**宿主侧**已满足（`dsh-compaction-basic` 941/946/958 三处 `totalTokens < thresholdTokens`，无三项相加）；新增第 ① 类时间线：`memory_timeline` 表（时间/事件/产物 + `session_id`）+ `appendTimeline()`/`recentTimeline()`（正序）+ 独立注入段 `ondra:timeline`（order 240，**不走记忆预算**，故不进压缩区）；「等待统计不推算」已有（`archive-state.js`）；**手动压缩入口与水位显示仍缺** |
+
+| ~~F15/F18/F19/F20/F21/F22~~ | 2000/2015/2097/2261/2808/2452 | ✅ §6.5.1 `tension` 每 tick `×0.97`（半衰期 1440 → **113.78**，单 tick 实测 0.9700）；✅ §6.5.2 标签归零（`<0.02 → 0`，原只夹 0–0.6）；✅ §6.5 第 6 条休眠痕迹；✅ §6.5.5 三分支**互斥**（原文「顺序不能换」是错的）；✅ **§6.5 危机四级**：`writer.crisis()` 原本**零调用者**（帧类型、去重、非法 label 拒绝都写好了却没人发），现于 `agent/inbox/claimed` 判定到顶时先发 `crisis` 帧再 `done('aborted')`——手册要求「立刻、不允许排队」，故必须在入队时刻而非提示词注入时刻；门禁 `tool/check_crisis.mjs`（11 项断言 + 反向验证）与 `check_emotion_dormant.mjs`（26 项）；⚠️ **F25 `compactEvery`**：手册 §6.1.5 是快照式（`keepSnapshots`/`compactEvery`），实现是日志式 JSONL（`maxRowsPerTable`/`compactFactor` 按存活行数比例触发），`dir`/`keepSnapshots`/`compactEvery` 三项无对应物——**结构性差异，补字段补不出来**，已由 `tool/check_store_config.mjs` 固定现有行为（0=关闭、`factor×max(64,行数)`、5 个边界 + 反向验证）并记 WARN；✅ **§6.6.6 第 ⑦ 项情绪一致性**：长期空缺——`STEP_IDS` 第 7 位被 `repeat-4gram` 占着（它属手册 ⑨「最终兜底：空回复/纯标点/重复句」），⑦ 一步都没有，导致 §6.5 第 5 条「不许在正文里报数值、说『我的情绪是 X』」无任何拦截。现补 `emotion-consistency` 到第 7 位、重复句并入 `length-fallback`（⑨），**九步与手册一一对应、0 警告**；门禁加 5 类必删 + 4 条不误删 + 反向验证 |
 | F25 | — | `compactEvery` |
 | F30–F38 | — | 备份切片 / 自检 / `.migrated-from-dsh` / `core.md` / 0400 / 彩球六本 |
 | F42 | — | 哈希校验 |
@@ -140,6 +141,30 @@ check_write_owners.py       → exit=0  OK 32 tables
 | F54 | — | `services.ts` 单点真源 |
 | F58 | — | 每插件 3 个测试 |
 | F59–F64 | — | G-02 出处 / 提案观察器 / 批准哈希 / README 断言 / D-05 644→600 / D-07 真实 cordis typecheck |
+
+### 本轮新增的三个门禁
+
+| 门禁 | 守住什么 | 断言数 |
+|---|---|---:|
+| `tool/check_cross_window.mjs` | §6.7.2 四条跨窗回归（2 条可测、2 条 SKIP） | 4 |
+| `tool/check_prompt_order.mjs` | §6.6.5 注入九项顺序 + §6.6.2 第 8 块 boundary | 6 |
+| `tool/check_filter_chain.mjs` | §6.6.6 过滤九步链 + 单步开关 + 硬红线终止 | 11 |
+
+三个门禁全部做了**反向验证**（注入违规 → `exit 1`，还原 → `exit 0`），
+并已接进 `.github/workflows/gates.yml`。
+
+### 本轮（2026-12-03）新发现的一个真实缺陷
+
+`memory_fact` **不落 `chatId`**。写入时 `derivedScope()` 把 chatId 派生成 `scope`
+就丢掉了原值，于是两个不同私聊（`private:AAA` / `private:BBB`）各自派生 `private`，
+在**同一个注入面里互相可见**——A 的私事会进 B 的提示词。
+
+这和 §6.7.3 C4/C6（群记忆漏进私聊）是同一类问题，只是发生在 private ↔ private 之间。
+实测证据：两条 `addFact({chatId:'private:AAA'})` 与 `{chatId:'private:BBB'}` 写完后，
+`record.chatId` 均为 `undefined`，`listFacts({scopes:['private','owner','public']})` 同时含两条。
+
+修法要给 `memory_fact` 加 `chatId` 列，属于手册「零迁移」承诺之外的产品决策，
+所以只在 `tool/check_cross_window.mjs` 里记为 WARN，没有擅自改 schema。
 
 **为什么如实列而不是含糊过去**：这份清单里每一条都是真缺口。把它们写成「已在推进中」
 或干脆不提，会让下一个人以为手册只剩我写在第二节的那几项——而实际还剩 15 组。

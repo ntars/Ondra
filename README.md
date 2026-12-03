@@ -10,12 +10,12 @@
 
 这份价值对留守儿童、空巢老人等孤独人群尤为直接：一个随相处越来越懂自己的陪伴者，数据却始终留在家里。这正是空谷对孤独经济、陪伴经济与银发经济给出的答案。
 
-![Status](https://img.shields.io/badge/status-alpha-fb8500?style=flat-square)
-[![Version](https://img.shields.io/badge/version-3.0.0--alpha.23-8957e5.svg?style=flat-square)](#)
+![Status](https://img.shields.io/badge/status-stable-2ea44f?style=flat-square)
+[![Version](https://img.shields.io/badge/version-1.0.0-8957e5.svg?style=flat-square)](#)
 [![GitHub license](https://img.shields.io/github/license/ntars/Ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-96%20passing-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-814%20pass%20%2F%204%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -31,9 +31,9 @@
 
 | 项 | 内容 |
 |---|---|
-| 版本 | 3.0.0-alpha.23 |
-| 状态 | 内测阶段：三端（macOS / Windows / Android）CI 全绿并随版发布，Web 可构建 |
-| 平台 | macOS（可运行）· Windows（发布包自带运行时）· Android（内核已上机，待真机握手）· Web（可构建） |
+| 版本 | 1.0.0（tag `v1.0.0`） |
+| 状态 | 已发布正式版；安装说明以本文「直接下载」与 Release 页面为准 |
+| 平台 | macOS（`.dmg` / `.zip`）· Windows（安装包 / `.zip`，自带运行时）· Android（`.apk`）· Web（可构建，受浏览器子进程限制） |
 | 仓库 | <https://github.com/ntars/Ondra> |
 | 许可 | Apache-2.0 / MIT（按目录分层） |
 
@@ -142,7 +142,7 @@
 |---|---|---|
 | 三栏外壳 | 启动 | 左栏 200 导航 + 中栏 480 起页面 + 右栏 280 聊天，窗口内容 960×600 |
 | 右栏对话 | 在输入盒发送消息 | 拉起 `dsh --profile ondra` 子进程，JSON-RPC over stdio，默认路由到本机网关 |
-| 插件扩展页 | 打开「插件」 | 合并随包清单 18 条与装配层 85 条，可开关（改 YAML 注释，下次连内核生效） |
+| 插件扩展页 | 打开「插件」 | 合并随包清单 18 条与装配层当前条目，可开关（改 YAML 注释，下次连内核生效） |
 | 记忆星图 | 打开「记忆」 | 读 `~/.ondra/user/ondra.db` 的 `memory_fact` / `memory_link`，按 id 哈希确定性排布 |
 | 历史对话 | 打开「历史」 | 读内核会话库，标题取第一句用户消息，按最后活动倒序 |
 | 备份与时间线 | 打开「备份」 | 内容寻址快照；时间线整窗接管，滚轮/↑↓ 穿梭、`⏎` 恢复、`esc` 退出 |
@@ -183,12 +183,12 @@
 里各条目的 `config` 块（内核装配时传给 `apply(ctx, config)`）。设置页改动
 写这里，下一次内核启动生效；`settings.json` 是历史形状，内核不读它。
 
-### 4.0.2 内核侧（TS，运行在 `plugin-profile/` 的 77 个 @ondra 包）
+### 4.0.2 内核侧（TS，运行在 `plugin-profile/` 的 `@ondra/*` 包）
 
-旧版 78 包按「是否共用一份状态」合并成 14 个新版（memory/emotion/persona/
-relationship/channel/voice/model/store/runtime 等）；运行清单见
-`lib/plugins/LAYOUT.md`。chat 链路上游 `deepseek-official` 与 `magpie`
-两条路由由装配层声明，无路由的提供商在「设为默认」时被拦截并说明。
+插件包按「是否共用一份状态」分组（memory/emotion/persona/relationship/
+channel/voice/model/store/runtime 等）；运行清单见 `lib/plugins/LAYOUT.md`。
+chat 链路上游 `deepseek-official` 与 `magpie` 两条路由由装配层声明，无路由的
+提供商在「设为默认」时被拦截并说明。
 
 ## 四、核心特性
 
@@ -214,7 +214,7 @@ relationship/channel/voice/model/store/runtime 等）；运行清单见
 
 ### 5.6 启动时序自愈
 
-内核三十多个插件按「取不到依赖就转不可用」写，而 loader 是并发 apply。新增 `ondra-boot-settle` 在依赖真正就绪后重启抢跑的插件，本机实测启动降级条目 **55 → 0**。
+内核插件按「取不到依赖就转不可用」写，而 loader 是并发 apply。`ondra-boot-settle` 在依赖真正就绪后重启抢跑的插件；当前回归口径见 `docs/HANDOFF.md`。
 
 ---
 
@@ -244,7 +244,7 @@ relationship/channel/voice/model/store/runtime 等）；运行清单见
 | 插件源码 | TypeScript | 随 `~/.ondra/dsh/profiles/ondra` |
 | 本地存储 | SQLite（经 `/usr/bin/sqlite3 -json` 读取） | 不引入原生包 |
 | 模型网关 | magpie（OpenAI 兼容） | `127.0.0.1:3425` |
-| 测试 | `flutter test` | 96 项 |
+| 测试 | `flutter test` | 814 通过 / 4 跳过 |
 
 完整第三方披露（含字体与图标）见 [NOTICE](NOTICE)。
 
@@ -271,56 +271,46 @@ flutter run -d macos
 
 ### 8.2.1 安卓端的现状（如实）
 
-**内核在安卓上可以跑起来了（v3.0.0-alpha.5 起）**。做法是业界标准的
-jniLibs 路线：node 二进制（Termux 编译的 bionic ELF，node 26）伪装成
-`libnode.so` 放进 jniLibs——安卓 10+ 只禁数据目录的 exec，nativeLibraryDir
-允许执行；node 的动态依赖（openssl/icu/sqlite 等 9 个库）同源同包，DT_NEEDED
-的版本号在打包时用 pyelftools 原地改短（APK 只收 lib*.so 结尾）。dsh 依赖
-闭包打 assets，首次启动解压到应用私有目录，MANIFEST 按构建号幂等。
+安卓版随 `v1.0.0` 正式版提供 APK。运行时走 jniLibs 路线：node 二进制
+（Termux 编译的 bionic ELF）以 `libnode.so` 放进 jniLibs；安卓 10+ 只禁
+数据目录的 exec，nativeLibraryDir 允许执行。node 的动态依赖同源同包，
+dsh 依赖闭包打进 assets，首次启动解压到应用私有目录，MANIFEST 按构建号幂等。
 
-已知边界（真机验证前如实记录）：
+已知边界（如实记录）：
 - node-pty / koffi / sharp 等原生模块没有 android-arm64 编译件——对话链路
   不依赖它们，用到时会按插件加载失败降级；
-- **尚未在真机/模拟器上跑过端到端握手**（本机与 CI 都没有安卓运行环境），
-  第一次真机启动请看 logcat 里的 transport 日志确认内核握手；
-- universal 包含全部 ABI，arm64 包只含 arm64。
+- 本机与 CI 都没有安卓运行环境，端到端握手请在真机首次启动时看 logcat
+  里的 transport 日志确认；
+- universal 变体包含全部 ABI，arm64 包只含 arm64。
 
 安卓版可用的是**界面与本地数据**：聊天外壳、主题/语言/字号、模型与密钥的
 CRUD、状态/记忆/历史/日志/插件页的展示与空态、反馈、备份的本地创建。
-
-**v3.0.0-alpha.8 补齐的原生能力**：换头像（系统选图 + 原生裁切落盘）、
-系统通知（API 33+ 运行时授权）、阻止空闲睡眠（FLAG_KEEP_SCREEN_ON）、
-内嵌浏览器（系统 WebView，白名单协议与桌面一致）。
+原生能力包括换头像（系统选图 + 原生裁切落盘）、系统通知（API 33+ 运行时
+授权）、阻止空闲睡眠（FLAG_KEEP_SCREEN_ON）、内嵌浏览器（系统 WebView，
+白名单协议与桌面一致），以及时间线两栏折叠、触控 44dp、教程文案分派。
 
 **仍不可用且已在界面上如实提示**：导入导出与打开目录（没有系统文件面板）、
 llama 本地模型、开机自启（安卓没有系统级 API）。
 
-时间线两栏折叠、触控 44dp、教程文案分派已在 v3.0.0-alpha.4 完成。
+**签名与包名**：包名固定为 `cn.ntars.ai`，使用固定 release keystore
+（仓库不存密钥，CI 经 secrets 注入），指纹 `04:D5:19:FF:…:3D:7F`。
+同包名可覆盖安装；跨包名升级前先用应用内备份导出数据。
 
-**签名与包名**：包名 `cn.ntars.ai`（域名反推，自 v3.0.0-alpha.7 锁定，
-不再变更）。签名从 v3.0.0-alpha.3 起用固定的 release keystore（仓库不存
-密钥，CI 经 secrets 注入）。指纹 `04:D5:19:FF:…:3D:7F`——所有版本一致。
-
-**覆盖安装的分界线**：v3.0.0-alpha.6 及更早是旧包名 `com.example.ondra`，
-与现包名互不覆盖——装 alpha.7 前要先卸载旧版；alpha.7 起内部互相覆盖安装。
-旧版卸载会带走其私有数据目录，需要保留数据的先用应用内备份导出再装新版。
-
-**产物名**：构建产物与 CI artifact 里是 `空谷 Ondra-<版本>-<架构>.apk`；
-GitHub Release 会把非 ASCII 的资产名转写成 `Ondra-<版本>-<架构>.apk`
-（平台对 asset name 的限制），下载下来的 APK 安装后桌面图标名仍是「空谷 Ondra」。
+**产物名**：CI artifact 里是 `空谷 Ondra-<版本>-<架构>.apk`；GitHub Release
+会把非 ASCII 的资产名转写成 `Ondra-<版本>-<架构>.apk`，安装后桌面图标名
+仍是「空谷 Ondra」。
 
 ### 8.3 直接下载
 
-三端安装包在 [Releases](https://github.com/ntars/Ondra/releases) 里，附 `SHA256SUMS.txt`：
+三端安装包在 [Releases](https://github.com/ntars/Ondra/releases/tag/v1.0.0) 的 `v1.0.0` 资产中，附 `SHA256SUMS.txt`：
 
-| 平台 | 文件 | 说明 |
+| 平台 | 资产 | 说明 |
 |---|---|---|
-| macOS（Apple Silicon） | `Ondra-3.0.0-alpha.23-macos-arm64.dmg` | 解压 `.zip` 得到的 `.app` 功能相同 |
-| Windows（x64） | `Ondra-3.0.0-alpha.23-windows-x64.zip` | 解压后运行 `ondra.exe`，必须整目录解压。导入导出 / 打开目录走系统文件面板（PowerShell + WinForms，中文路径 UTF-8 解码） |
-   | 轮次取消 | `stop`/插话走内核命令 `/cancel-turn`（ondra-turn-control 插件）：正常生成中立即中断且连接保持；模型 API 失联等无法中断的场景自动退回内核重启（上下文由 resume 保留） |
-| Android | `Ondra-3.0.0-alpha.23-android-arm64.apk` | 常规手机；`-universal.apk` 含 32 位与模拟器 |
+| macOS（Apple Silicon） | 以 Release 页列出的 `.dmg` / `.zip` 为准 | `.zip` 解压得到同一个 `.app` |
+| Windows（x64） | 以 Release 页列出的安装包 / `.zip` 为准 | 安装包按向导安装；`.zip` 需整目录解压后运行 `ondra.exe`。导入导出 / 打开目录走系统文件面板 |
+| Android | 以 Release 页列出的 `.apk` 为准 | 常规设备用 arm64；`-universal` 变体含更多 ABI |
 
-校验：`shasum -a 256 -c SHA256SUMS.txt`。三个包都没有正式签名，首次打开按发行版说明处理系统拦截。
+校验：下载 `SHA256SUMS.txt` 后执行 `shasum -a 256 -c SHA256SUMS.txt`。安装遇到系统拦截时按 Release 说明处理。
 
 ### 8.4 构建与分发
 
@@ -347,13 +337,13 @@ tool/bundle_macos.sh
 
 #### 装配的输入是仓库里的 `plugin-profile/`
 
-内核的插件树（77 个 `@ondra/cordis-plugin-*`）原本只存在于
+内核的插件树（`@ondra/*` 包）原本只存在于
 `~/.ondra/dsh/profiles/ondra`，而那条目录是靠「在本机跑过一次应用、且
 `~/Downloads/plugins` 里有插件源码」才有的。拿它当装配输入，等于让出包依赖
 本机的偶然状态：CI runner 上永远没有，不同机器打出的包内容也各不相同。
 
 所以装配默认读仓库内的 `plugin-profile/`。它是一份**构建输入快照**
-（`package.json` + `cordis.patch.yml` + 77 个包编译产物，4.3MB / 596 个文件），
+（`package.json` + `cordis.patch.yml` + 插件包编译产物，6.0 MB / 655 个文件），
 由 `tool/sync_plugin_profile.mjs` 从真实 profile 固化：
 
 ```sh
@@ -402,12 +392,10 @@ Windows 的构建前置比 macOS 多一步，而且**不能省**：`flutter buil
 必须先 `node tool\assemble_runtime.mjs`，否则 CMake 会因为找不到
 `runtime\windows-x64\node.exe` 直接失败。
 
-⚠️ 而这一条在干净的 CI runner 上跑不通：装配脚本的 profile 种子取自
-`%USERPROFILE%\.ondra\dsh\profiles\ondra`，那是**应用跑过一次之后**才有的东西
-（插件包由安装器下发）。所以要么让 Windows 发布包在「跑过一次应用的机器」上出，
-要么把 `runtime\windows-x64\` 作为构建缓存（`actions/cache`）在 job 之间传递。
-两者都还没接进 workflow——现在的 `release.yml` 里没有这两步，打出来的 Windows
-包不含运行时。
+Windows 的运行时装配已接进 `release.yml`：发布 job 先跑
+`node tool/assemble_runtime.mjs`，校验 `node.exe` 与 `sqlite3.exe` 后再执行
+`flutter build windows --release`，最后同时产出 `.zip` 与 Inno Setup 安装包。
+本地手工构建仍需先装配运行时，缺少 `runtime\windows-x64\` 会直接失败。
 
 四条硬约束：关闭 App Sandbox（要拉起本机子进程）、不引入原生插件、GUI 应用自行探测 `dsh` 路径、数据目录独立（`DSH_HOME=~/.ondra/dsh`）。
 
@@ -491,7 +479,7 @@ Ondra/
 ├── assets/                       品牌、人设、图标
 ├── docs/                         design-notes.md、platforms.md
 ├── tool/                         dev.sh、icons.sh、subset_font.sh、typecheck_plugins.sh
-└── test/                         96 项测试
+└── test/                         814 pass / 4 skip（`flutter test`）
 ```
 
 ---
@@ -502,11 +490,10 @@ Ondra/
 
 | 项 | 结果 | 条件 |
 |---|---|---|
-| 启动降级条目 | 55 → 0 | 加入 `ondra-boot-settle` 后，18 个插件重启成功 |
+| 门禁与回归 | 七道门禁 exit 0 | 见 `docs/HANDOFF.md` |
 | 备份去重 | 第二份快照新增 0 字节 | 32 个文件 / 437 KB，内容全同 |
 | 记忆导入去重 | 原样导回两次均 0 新增、10 条跳过 | 10 条记忆 / 55 条原文 |
-| 测试 | 96 项全通过 | `flutter test` |
-| 插件装载 | 75 / 76 | 唯一失败项需 `node:net` 起端口探测 |
+| 测试 | 814 通过 / 4 跳过 | `flutter test --reporter expanded` |
 
 未实测项：帧率、内存占用、冷启动耗时。这些数字未做基准测试前不写入文档。
 
@@ -527,12 +514,13 @@ Ondra/
 
 | 平台 | 状态 | 说明 |
 |---|---|---|
-| macOS | 可构建、可运行 | 关闭沙箱；无标题栏；960×600 |
-| Web | 可构建 | 界面完整，无法起子进程 |
-| Windows / Linux | 生成过工程 | 窗口尺寸尚未下沉到原生入口，功能不受影响 |
-| iOS / Android / 鸿蒙 | 生成过工程 | 三栏在窄屏退化为抽屉，非目标形态 |
+| macOS | 正式版提供 `.dmg` / `.zip` | 关闭沙箱；无标题栏；960×600 |
+| Windows | 正式版提供安装包 / `.zip` | 自带运行时；原生窗口入口仍为生成的 Flutter 壳 |
+| Android | 正式版提供 `.apk` | 三栏在窄屏退化为抽屉，非主力形态 |
+| Linux / iOS / 鸿蒙 | 工程已生成 | 未随 `v1.0.0` 发布安装包；窄屏端非目标形态 |
+| Web | 可构建 | 界面完整，受浏览器限制无法起子进程 |
 
-运行环境：Flutter 3.32+ / Dart 3.14+；内核需要 Node.js 18+。字体缺失时自动降级到苹方 / 冬青黑 / 微软雅黑 / 思源黑。
+运行环境：Flutter 3.50.0 stable / Dart 3.14.0；内核需要 Node.js 18+。字体缺失时自动降级到苹方 / 冬青黑 / 微软雅黑 / 思源黑。
 
 ---
 
@@ -558,66 +546,24 @@ Ondra/
 
 ---
 
-### 15.5 多端功能对等表（内核复刻后的证据口径）
-
-下表按《空谷·会话内核复刻开发手册》§15.5 记录**当前本地工作区**的证据口径。✓ 表示本轮复刻中有真实命令或端上记录；「未复验」表示本轮没有真机/模拟器证据，不能当作新增验证结论。
-
-| 功能 | macOS | Windows | Linux | Android | iOS | OHOS | Web |
-|---|---|---|---|---|---|---|---|
-| 对话 | ✓ 真实 App 可见窗口 + 真实回复 | 未复验 | 未复验 | 未复验 | 未复验（远程路径已有单测） | 未复验 | 未复验（R3 真实 `dsh web` 单测通过） |
-| 插件 | ✓ 28/28 插件/内核集成 | 未复验 | 未复验 | 未复验 | 未复验 | 未复验 | 未复验 |
-| 终端工具 | ✓ 受控执行 + 沙箱档位测试 | 未复验 | 未复验 | 未复验 | ✗ 本轮无端上证据 | ✗ 本轮无端上证据 | ✗ 本轮无端上证据 |
-| 本地模型 | ✓ `local-qwen / qwen3.6-35b-a3b` 真跑 | 未复验 | 未复验 | ✗ 无本地子进程 | ✗ 无本地子进程 | ✗ 无本地子进程 | ✗ 无本地子进程 |
-| 附件 | ✓ 单测覆盖 base64/拒绝无效附件 | 未复验 | 未复验 | 未复验 | 未复验 | 未复验 | 未复验 |
-| 分享 | 未复验 | 未复验 | 未复验 | 未复验 | 未复验 | ✗ 本轮无端上证据 | 未复验 |
-| 自动更新 | 未复验（本任务不下载发布包） | 未复验 | 未复验 | 未复验 | ✗ 本轮无端上证据 | ✗ 本轮无端上证据 | 未复验 |
-
-注：本轮只以本地 macOS 实跑与真实内核探针作为新增证据，Windows / Android / iOS / Web 的历史发布状态不因本表自动升级。
-
-
 ---
 
 ## 十六、更新日志
 
 遵循 Keep a Changelog 与语义化版本。
 
-### [3.0.0-alpha.23] - 2026-11-29
-
-- 新增：R3 远程内核传输（`remote_transport`），iOS 与「手机遥控电脑」可用；浏览器端如实报不支持。
-- 新增：本地模型预热链路（`ModelWarmupController` + `tool/warmup.mjs`），规避首个会话的冷启动等待。
-- 新增：平台能力探测（`OndraPlatformCapabilities`），内嵌浏览器等宿主能力不再散落 `Platform.is*`。
-- 新增：装配期安全实现审计（`tool/runtime_security.mjs`），`[dsh-purge]` 覆盖的沙箱/审批/权限文件自动恢复。
-- 新增：调试探针（`debug_chat_probe`）与多端构建证据（`docs/kernel-replication-evidence.md`）。
-- 新增：`docs/features.md` 功能/许可/降级登记，`docs/decisions/D-001`～`D-010` 决策记录，`PROGRESS.md` 阶段状态。
-- 修复：`Toast` 浮层 `Timer` 未随部件释放而取消（dispose 泄漏）。
-- 修复：`en.json` 残留「系统钥匙串」孤儿键，与实际「本机凭据文件」文案不一致。
-- 测试：桌面用例改用 `TargetPlatformVariant`，不再改写 `debugDefaultTargetPlatformOverride`（Flutter 3.50 foundation 不变量）。
-- 测试：`flutter test` 589 项通过（4 项跳过）、`flutter analyze` 无问题；Node 套件 25 项通过。
-
----
-
-### [3.0.0-alpha.22] - 2026-11-18
-
-- 变更：前端由 Flutter 重写，三栏外壳、纸片层与右栏四态完成。
-- 新增：`ondra-boot-settle` 启动时序补丁，启动降级条目 55 → 0。
-- 新增：内容寻址备份与时间线界面，第二份快照新增 0 字节。
-- 新增：记忆导入导出（Markdown / JSON），真写库并双重去重。
-- 新增：插件扩展页，合并随包 18 条与装配层 85 条。
-- 测试：`flutter test` 96 项通过。
-
 ---
 
 ## 十七、后续路线图
 
-| 计划项 | 目标版本 | 状态 |
+| 计划项 | 目标 | 状态 |
 |---|---|---|
-| 钥匙串写入与密钥管理 | 2.0.0-beta | 计划中 |
-| Windows 发布包自带运行时（装配与缓存接入 workflow） | 2.0.0-beta | 构建中 |
-| Windows 原生窗口入口 | 2.0.0-beta | 构建中 |
-| Linux 原生窗口入口 | 2.0.0-beta | 计划中 |
-| 五处 `schema.register()` 改为 effect 包裹 | 2.0.1 | 计划中 |
-| 记忆链路端到端可视化 | 2.1.0 | 计划中 |
-| 帧率与冷启动基准测试 | 2.1.0 | 计划中 |
+| 钥匙串写入与密钥管理 | 后续正式版 | 计划中 |
+| Windows 发布包自带运行时与 exe 安装程序 | `v1.0.0` | 已交付 |
+| Windows / Linux 原生窗口尺寸下沉 | 后续正式版 | 计划中 |
+| 五处 `schema.register()` 改为 effect 包裹 | 后续正式版 | 计划中 |
+| 记忆链路端到端可视化 | 后续正式版 | 计划中 |
+| 帧率与冷启动基准测试 | 后续正式版 | 计划中 |
 
 均为非承诺计划，按实际需要调整。
 

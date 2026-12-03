@@ -10,12 +10,12 @@ Technically, companionship is split into **separately engineered mechanisms**: e
 
 That value is immediate for left-behind children, empty-nest elders and others who are lonely: a companion that understands you better over time, while the data stays at home. This is Ondra's answer to the loneliness economy, the companionship economy and the silver economy.
 
-![Status](https://img.shields.io/badge/status-alpha-fb8500?style=flat-square)
-[![Version](https://img.shields.io/badge/version-3.0.0--alpha.23-8957e5.svg?style=flat-square)](#)
+![Status](https://img.shields.io/badge/status-stable-2ea44f?style=flat-square)
+[![Version](https://img.shields.io/badge/version-1.0.0-8957e5.svg?style=flat-square)](#)
 [![GitHub license](https://img.shields.io/github/license/ntars/Ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-96%20passing-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-814%20pass%20%2F%204%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -31,9 +31,9 @@ That value is immediate for left-behind children, empty-nest elders and others w
 
 | Item | Value |
 |---|---|
-| Version | 3.0.0-alpha.23 |
-| Status | Internal alpha: macOS builds and runs, web builds, Windows builds but the release package does not yet bundle the runtime |
-| Platforms | macOS (runs) · Web (builds) · Windows (builds, in progress) |
+| Version | 1.0.0 (tag `v1.0.0`) |
+| Status | Stable release; see "Direct download" and the Release page for installers |
+| Platforms | macOS (`.dmg` / `.zip`) · Windows (installer / `.zip`, runtime bundled) · Android (`.apk`) · Web (builds, browser subprocess limits apply) |
 | Repository | <https://github.com/ntars/Ondra> |
 | License | Apache-2.0 / MIT (layered by directory) |
 
@@ -140,7 +140,7 @@ The UI is a runtime client, not a plugin framework. There is exactly one plugin 
 |---|---|---|
 | Three-column shell | Launch | 200 sidebar + 480 content + 280 chat, 960×600 content area |
 | Right-pane chat | Send a message | Spawns `dsh --profile ondra`, JSON-RPC over stdio, routed to the local gateway |
-| Plugin page | Open "Plugins" | Merges 18 bundled entries with 85 from the assembly layer; toggles apply on next kernel connection |
+| Plugin page | Open "Plugins" | Merges 18 bundled entries with the current assembly-layer entries; toggles apply on next kernel connection |
 | Memory map | Open "Memory" | Reads `memory_fact` / `memory_link` from `~/.ondra/user/ondra.db`, laid out deterministically by id hash |
 | History | Open "History" | Reads the kernel session store, titles from the first user message, newest activity first |
 | Backups and timeline | Open "Backups" | Content-addressed snapshots; the timeline takes the window, wheel / arrow keys to travel, `⏎` restore, `esc` exit |
@@ -175,7 +175,7 @@ Frozen prefix + incremental injection + budget packing. Reassembling the system 
 
 ### 4.6 Boot-order self-healing
 
-The kernel's thirty-odd plugins turn "unavailable" when a dependency is missing, and the loader applies them concurrently. `ondra-boot-settle` restarts the ones that raced ahead once dependencies are truly ready: measured startup degradation went **55 → 0**.
+Kernel plugins turn "unavailable" when a dependency is missing, and the loader applies them concurrently. `ondra-boot-settle` restarts the ones that raced ahead once dependencies are truly ready; current regression numbers live in `docs/HANDOFF.md`.
 
 ---
 
@@ -205,7 +205,7 @@ The full reasoning lives in [docs/design-notes.md](docs/design-notes.md) (Chines
 | Plugin source | TypeScript | Under `~/.ondra/dsh/profiles/ondra` |
 | Local storage | SQLite (read via `/usr/bin/sqlite3 -json`) | No native package |
 | Model gateway | magpie (OpenAI-compatible) | `127.0.0.1:3425` |
-| Tests | `flutter test` | 96 cases |
+| Tests | `flutter test` | 814 pass / 4 skip |
 
 Full third-party disclosure (including fonts and icons) is in [NOTICE](NOTICE).
 
@@ -232,15 +232,15 @@ flutter run -d macos
 
 ### 7.3 Direct download
 
-Installers for all three platforms live in [Releases](https://github.com/ntars/Ondra/releases), with `SHA256SUMS.txt`:
+Installers for all three platforms live under `v1.0.0` in [Releases](https://github.com/ntars/Ondra/releases/tag/v1.0.0), with `SHA256SUMS.txt`:
 
-| Platform | File | Notes |
+| Platform | Asset | Notes |
 |---|---|---|
-| macOS (Apple Silicon) | `Ondra-3.0.0-alpha.23-macos-arm64.dmg` | The `.zip` holds the same `.app` |
-| Windows (x64) | `Ondra-3.0.0-alpha.23-windows-x64.zip` | Unzip, then run `ondra.exe`; extract the whole folder |
-| Android | `Ondra-3.0.0-alpha.23-android-arm64.apk` | Regular phones; `-universal.apk` adds 32-bit and emulators |
+| macOS (Apple Silicon) | Use the `.dmg` / `.zip` listed on the Release page | The `.zip` holds the same `.app` |
+| Windows (x64) | Use the installer / `.zip` listed on the Release page | Run the installer, or extract the whole `.zip` then run `ondra.exe` |
+| Android | Use the `.apk` listed on the Release page | arm64 for regular devices; `-universal` adds more ABIs |
 
-Verify with `shasum -a 256 -c SHA256SUMS.txt`. None of the three is properly signed; see the release notes for bypassing each OS prompt.
+Download `SHA256SUMS.txt` and verify with `shasum -a 256 -c SHA256SUMS.txt`. Follow the Release notes if your OS prompts about an unidentified developer.
 
 ### 7.4 Build and distribute
 
@@ -344,7 +344,7 @@ Ondra/
 ├── assets/                       brand, personas, icons
 ├── docs/                         design-notes.md, platforms.md
 ├── tool/                         dev.sh, icons.sh, subset_font.sh, typecheck_plugins.sh
-└── test/                         96 tests
+└── test/                         814 pass / 4 skip (`flutter test`)
 ```
 
 ---
@@ -355,11 +355,10 @@ Measured locally on macOS:
 
 | Item | Result | Condition |
 |---|---|---|
-| Startup degradation entries | 55 → 0 | After `ondra-boot-settle`; 18 plugins restarted |
+| Gates and regression | Seven gates exit 0 | See `docs/HANDOFF.md` |
 | Backup deduplication | second snapshot added 0 bytes | 32 files / 437 KB, identical content |
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
-| Tests | 96 passing | `flutter test` |
-| Plugin loading | 75 / 76 | The one failure needs `node:net` port probing |
+| Tests | 814 pass / 4 skip | `flutter test --reporter expanded` |
 
 Not measured: frame rate, memory footprint, cold start. No numbers are published before benchmarks exist.
 
@@ -380,12 +379,13 @@ Not measured: frame rate, memory footprint, cold start. No numbers are published
 
 | Platform | Status | Note |
 |---|---|---|
-| macOS | builds, runs | Sandbox off; no title bar; 960×600 |
-| Web | builds | Full UI, no subprocess |
-| Windows / Linux | project generated | Window sizing not yet pushed to native entry; features unaffected |
-| iOS / Android / HarmonyOS | project generated | Three columns degrade to drawers; non-goal form factor |
+| macOS | Stable `.dmg` / `.zip` | Sandbox off; no title bar; 960×600 |
+| Windows | Stable installer / `.zip` | Runtime bundled; native window entry is still the generated Flutter shell |
+| Android | Stable `.apk` | Three columns degrade to drawers; not a primary form factor |
+| Linux / iOS / HarmonyOS | Projects generated | No `v1.0.0` installer; narrow-screen targets are non-goals |
+| Web | builds | Full UI, no subprocess (browser limitation) |
 
-Runtime: Flutter 3.32+ / Dart 3.14+; the kernel needs Node.js 18+. Missing fonts fall back to PingFang / Hiragino Sans GB / Microsoft YaHei / Source Han Sans.
+Runtime: Flutter 3.50.0 stable / Dart 3.14.0; the kernel needs Node.js 18+. Missing fonts fall back to PingFang / Hiragino Sans GB / Microsoft YaHei / Source Han Sans.
 
 ---
 
@@ -415,43 +415,18 @@ Runtime: Flutter 3.32+ / Dart 3.14+; the kernel needs Node.js 18+. Missing fonts
 
 Follows Keep a Changelog and semantic versioning.
 
-### [3.0.0-alpha.23] - 2026-11-29
-
-- Added: R3 remote kernel transport (`remote_transport`) for iOS and "phone driving a desktop"; the web build reports it honestly as unavailable.
-- Added: local model warm-up (`ModelWarmupController` + `tool/warmup.mjs`) so the first turn does not pay the cold-start cost.
-- Added: host capability probe (`OndraPlatformCapabilities`); embedded-browser style abilities stop scattering `Platform.is*` checks.
-- Added: assembly-time security audit (`tool/runtime_security.mjs`) restoring sandbox / approval / permission files clobbered by `[dsh-purge]`.
-- Added: debug chat probe and per-platform build evidence in `docs/kernel-replication-evidence.md`.
-- Added: `docs/features.md` capability/licence/degradation register, `docs/decisions/D-001`–`D-010`, and `PROGRESS.md` phase state.
-- Fixed: `Toast` overlay left a pending `Timer` after dispose.
-- Fixed: stale "system keychain" strings left in `en.json` while the UI says local credential file.
-- Tests: desktop cases now use `TargetPlatformVariant` instead of mutating `debugDefaultTargetPlatformOverride` (Flutter 3.50 foundation invariant).
-- Tests: 589 `flutter test` cases passing (4 skipped), `flutter analyze` clean; 25 Node suite cases passing.
-
----
-
-### [3.0.0-alpha.22] - 2026-11-18
-
-- Changed: front end rewritten in Flutter; three-column shell, paper layer and four right-pane states complete.
-- Added: `ondra-boot-settle` boot-order patch; startup degradation 55 → 0.
-- Added: content-addressed backups and the timeline view; second snapshot adds 0 bytes.
-- Added: memory import/export (Markdown / JSON) with real writes and double dedup.
-- Added: plugin page merging 18 bundled entries with 85 assembly entries.
-- Tests: 96 `flutter test` cases passing.
-
 ---
 
 ## 17. Roadmap
 
-| Item | Target version | Status |
+| Item | Target | Status |
 |---|---|---|
-| Keychain storage and key management | 2.0.0-beta | Planned |
-| Windows release package bundling the runtime (assembly and cache in workflow) | 2.0.0-beta | In progress |
-| Native window entry for Windows | 2.0.0-beta | In progress |
-| Native window entry for Linux | 2.0.0-beta | Planned |
-| Wrap five `schema.register()` calls in `ctx.effect` | 2.0.1 | Planned |
-| End-to-end memory pipeline visualisation | 2.1.0 | Planned |
-| Frame-rate and cold-start benchmarks | 2.1.0 | Planned |
+| Keychain storage and key management | Later stable release | Planned |
+| Windows package bundling the runtime and exe installer | `v1.0.0` | Delivered |
+| Native window sizing on Windows / Linux | Later stable release | Planned |
+| Wrap five `schema.register()` calls in `ctx.effect` | Later stable release | Planned |
+| End-to-end memory pipeline visualisation | Later stable release | Planned |
+| Frame-rate and cold-start benchmarks | Later stable release | Planned |
 
 All non-commitments.
 
