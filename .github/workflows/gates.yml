@@ -167,3 +167,7 @@ jobs:
 
       - name: flutter tests
         run: flutter test
+
+      # §6.16.5 体积回退告警：不阻断门禁，只报 warning。
+      - name: volume regression alert
+        run: bash tool/check_volume.sh
