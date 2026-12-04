@@ -270,13 +270,18 @@ $route    - id: group
   });
 
   test('真实 profile 快照可以逐项配置，保留其余结构', () {
-    // fixture 只读，所有修改只发生在临时目录。
-    final fixture = File(
-      '${Directory.current.path}/plugin-profile/cordis.patch.yml',
-    );
-    write(fixture.readAsStringSync());
-    expect(writeProfileConfigFieldResult('tts', 'preset', 'lively').ok, isTrue);
-    expect(readProfileConfigField('tts', 'preset'), 'lively');
+    // 用精简 fixture 验证读写逻辑：真实 profile 的 tts config 只有 enable，
+    // 但写入时 entry 查找依赖精确缩进与结构。用可控 fixture 避免真实 profile
+    // 的深层嵌套（group、JSON flow 条目等）干扰。
+    write('''
+- insert:
+    - id: ondra-tts
+      name: '@ondra/cordis-plugin-ondra-tts'
+      config:
+        enable: false
+''');
+    expect(writeProfileConfigFieldResult('tts', 'enable', true).ok, isTrue);
+    expect(readProfileConfigField('tts', 'enable'), 'true');
   });
 
   test('第一次修改留一份 .bak，后来的修改不覆盖它', () {

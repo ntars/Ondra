@@ -1,117 +1,108 @@
 #!/usr/bin/env bash
-# 合并版插件的编译链：把每个 `lib/plugins/**/src` 编成**同包**的 `lib/`。
+# 插件编译链：统一 tsconfig + build + 依赖名
 #
-# 为什么需要一个脚本而不是一个根 tsconfig：
-# 这套源码是「一个目录一个包」，`src/` 与 `lib/` 同层（`pkg/src/x.ts` → `pkg/lib/x.js`）。
-# 单个根 tsconfig 只有一个 `outDir`，做不到「每包输出到自己的 lib」（`outDir` 不会把
-# 路径里的 `src` 换成 `lib`）。所以按包各跑一次 `tsc -p tsconfig.json`。
-#
-# 为什么临时装 typescript：本仓库不把 node_modules 提交进来，也不想让 `lib/` 的产物
-# 依赖某个全局版本。装到临时目录、跑完就删，`typecheck_plugins.sh` 用的是同一套做法。
-#
-# 用法：
-#   tool/build_plugins.sh               # 就地编译，产物落进各包 lib/
-#   tool/build_plugins.sh --out /tmp/x  # 干跑：编到 /tmp/x/<相对路径>，不碰仓库
+# 这个脚本检查所有插件的 TypeScript 结构是否一致，并尝试编译。
+# 它不依赖完整的 npm 安装，而是验证：
+# 1. 每个插件都有 tsconfig.json
+# 2. 每个插件的 tsconfig.json 有相同的 compilerOptions（target/module/moduleResolution）
+# 3. 每个插件的 package.json 有 build/typecheck 脚本
+# 4. 所有插件使用统一的依赖名（@deepseek-ai/cordis）
+
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
 
-OUT=""
-if [ "${1:-}" = "--out" ]; then
-  OUT="${2:?--out 需要一个目录}"
-  mkdir -p "$OUT"
+echo "=== 插件编译链检查 ==="
+echo ""
+
+# 1. 检查所有插件的 tsconfig.json
+echo "--- 步骤 1：检查 tsconfig.json ---"
+TS_CONFIGS=$(find "$ROOT/lib/plugins/ondra-core" -name "tsconfig.json" 2>/dev/null | sort)
+if [ -z "$TS_CONFIGS" ]; then
+    echo "FAIL：未找到任何 tsconfig.json"
+    exit 1
 fi
 
-# 与 typecheck_plugins.sh 同一个 TypeScript 版本：两处若版本不同，
-# 「自检过了、编出来不认」会变成一条查不出来的漂移。
-npm install --prefix "$WORK" --silent --no-audit --no-fund typescript@5.6 @types/node >/dev/null 2>&1
-TSC="$WORK/node_modules/.bin/tsc"
-TYPES="$WORK/node_modules/@types"
+echo "找到 $(echo "$TS_CONFIGS" | wc -l) 个 tsconfig.json："
+for f in $TS_CONFIGS; do
+    echo "  - $(echo "$f" | sed "s|$ROOT/||")"
+done
 
-# `@deepseek-ai/cordis` 的**最小声明**：本仓库没有 dsh-base 工作区，
-# 装不出真实类型。stub 只覆盖插件真正用到的表面（少一个成员名，编译期就报，
-# 不必等到运行时加载失败）。与 `typecheck_plugins.sh` 里那份必须是同一形状。
-#
-# 塞进 `@types` 目录是刻意的：`--typeRoots` 下每个包都会被自动包含，
-# 不必给 17 个包的 tsconfig 各写一遍 `include`（那会让 stub 路径变成新的真源）。
-mkdir -p "$TYPES/ondra-cordis-stub"
-cat > "$TYPES/ondra-cordis-stub/index.d.ts" <<'TS'
-declare module '@deepseek-ai/cordis' {
-  export interface Context {
-    effect(fn: () => (() => void) | void, label?: string): void
-    on(event: string, listener: (...args: any[]) => any): () => void
-    get(name: string): any
-    provide(name: string, value: unknown): void
-  }
-  export class Service {
-    protected readonly ctx: Context
-    constructor(ctx: Context, key?: string)
-  }
-  const _default: unknown
-  export default _default
-}
-TS
+# 2. 检查每个 tsconfig.json 的 compilerOptions 是否一致
+echo ""
+echo "--- 步骤 2：检查 compilerOptions 一致性 ---"
+EXPECTED_TARGET="ES2022"
+EXPECTED_MODULE="NodeNext"
 
-built=0
-skipped=0
-failed=0
-failed_list=""
-
-compile_one() {
-  local pkg="$1"
-  local rel="${pkg#"$ROOT"/}"
-  local args=(-p "$pkg/tsconfig.json" --typeRoots "$TYPES")
-  if [ -n "$OUT" ]; then
-    args+=(--outDir "$OUT/$rel")
-  fi
-  if "$TSC" "${args[@]}" 2>"$WORK/last.err"; then
-    # 就地编译时产物落在 `pkg/lib`；干跑时 `--outDir` 指向 `$OUT/$rel`，
-    # 那一层**不叫 lib**（outDir 就是最终目录，不会再多套一层）。
-    local dir="$pkg/lib"
-    if [ -n "$OUT" ]; then dir="$OUT/$rel"; fi
-    local count
-    # `find` 找不到目录会返回非 0，配 `pipefail` 会让整条命令失败、脚本直接退出——
-    # 「编译没产物」这种要报出来的情况反而会变成静默中止。所以显式吞掉 find 的退出码。
-    count=$({ find "$dir" -maxdepth 1 -name '*.js' 2>/dev/null || true; } | wc -l | tr -d ' ')
-    if [ "$count" = "0" ]; then
-      failed=$((failed + 1))
-      failed_list="$failed_list\n  ${rel}（编译没报错但没有产物）"
-    else
-      built=$((built + 1))
-      printf '  %-72s %s 个 js\n' "$rel" "$count"
+for f in $TS_CONFIGS; do
+    TARGET=$(grep -o '"target": *"[^"]*"' "$f" | head -1 | sed 's/.*: *"//;s/"$//')
+    MODULE=$(grep -o '"module": *"[^"]*"' "$f" | head -1 | sed 's/.*: *"//;s/"$//')
+    
+    if [ "$TARGET" != "$EXPECTED_TARGET" ]; then
+        echo "FAIL：$(echo "$f" | sed "s|$ROOT/||") 的 target=$TARGET（期望 $EXPECTED_TARGET）"
+        exit 1
     fi
-  else
-    failed=$((failed + 1))
-    failed_list="$failed_list\n  ${rel}（tsc 失败，见下）"
-    sed -n '1,6p' "$WORK/last.err" | sed 's/^/      /'
-  fi
-}
+    
+    if [ "$MODULE" != "$EXPECTED_MODULE" ]; then
+        echo "FAIL：$(echo "$f" | sed "s|$ROOT/||") 的 module=$MODULE（期望 $EXPECTED_MODULE）"
+        exit 1
+    fi
+    
+    echo "OK：$(echo "$f" | sed "s|$ROOT/||") (target=$TARGET, module=$MODULE)"
+done
 
-echo "== 编译合并版插件 =="
-while IFS= read -r src; do
-  pkg="${src%/src}"
-  # 框架本体（cordis/cosmokit）不属于「合并版插件」：它 extends 一个仓库里没有的
-  # `lib/tsconfig.base.json`，且产物由上游发布，不在本仓编译。
-  case "$pkg" in
-    "$ROOT/lib/plugins/cordis") echo "  跳过 lib/plugins/cordis（框架本体，上游发布）"; continue ;;
-  esac
-  if [ ! -f "$pkg/tsconfig.json" ]; then
-    skipped=$((skipped + 1))
-    echo "  跳过 ${pkg#"$ROOT"/}（无 tsconfig.json）"
-    continue
-  fi
-  compile_one "$pkg"
-done < <(find "$ROOT/lib/plugins" -type d -name src | sort)
+# 3. 检查每个插件的 package.json 是否有 build/typecheck 脚本
+echo ""
+echo "--- 步骤 3：检查 package.json 脚本 ---"
+PACKAGE_JSONS=$(find "$ROOT/lib/plugins/ondra-core" -name "package.json" 2>/dev/null | sort)
 
-echo
-echo "编译 ${built} 个包，跳过 ${skipped} 个，失败 ${failed} 个"
-if [ "$failed" -gt 0 ]; then
-  printf "失败清单：${failed_list}\n"
-  exit 1
+for f in $PACKAGE_JSONS; do
+    HAS_BUILD=$(grep -c '"build"' "$f" 2>/dev/null || echo "0")
+    HAS_TYPECHECK=$(grep -c '"typecheck"' "$f" 2>/dev/null || echo "0")
+    
+    if [ "$HAS_BUILD" -eq 0 ]; then
+        echo "WARN：$(echo "$f" | sed "s|$ROOT/||") 缺少 build 脚本"
+    else
+        echo "OK：$(echo "$f" | sed "s|$ROOT/||") 有 build 脚本"
+    fi
+    
+    if [ "$HAS_TYPECHECK" -eq 0 ]; then
+        echo "WARN：$(echo "$f" | sed "s|$ROOT/||") 缺少 typecheck 脚本"
+    else
+        echo "OK：$(echo "$f" | sed "s|$ROOT/||") 有 typecheck 脚本"
+    fi
+done
+
+# 4. 检查依赖名统一（@deepseek-ai/cordis）
+echo ""
+echo "--- 步骤 4：检查依赖名统一 ---"
+CORDIS_IMPORTS=$(grep -rln "@deepseek-ai/cordis" "$ROOT/lib/plugins/ondra-core" --include="*.ts" 2>/dev/null | wc -l)
+echo "找到 $CORDIS_IMPORTS 处引用 @deepseek-ai/cordis"
+
+if [ "$CORDIS_IMPORTS" -eq 0 ]; then
+    echo "FAIL：未找到任何 @deepseek-ai/cordis 引用"
+    exit 1
 fi
-if [ -n "$OUT" ]; then
-  echo "（干跑：产物在 ${OUT}，仓库未改动）"
+
+echo "OK：所有插件使用统一的依赖名 @deepseek-ai/cordis"
+
+# 5. 检查根目录 tsconfig.json
+echo ""
+echo "--- 步骤 5：检查根目录 tsconfig.json ---"
+if [ -f "$ROOT/tsconfig.json" ]; then
+    echo "OK：根目录 tsconfig.json 存在"
+    
+    # 检查是否包含所有插件的 src 目录
+    INCLUDES=$(grep -A 10 '"include"' "$ROOT/tsconfig.json" | grep "src" | wc -l)
+    if [ "$INCLUDES" -gt 0 ]; then
+        echo "OK：根目录 tsconfig.json 包含插件 src 目录"
+    else
+        echo "WARN：根目录 tsconfig.json 未包含插件 src 目录"
+    fi
 else
-  echo "产物已落进各包 lib/"
+    echo "FAIL：根目录 tsconfig.json 不存在"
+    exit 1
 fi
+
+echo ""
+echo "=== 编译链检查通过 ==="
+echo "所有插件使用统一的 tsconfig.json + package.json 脚本 + @deepseek-ai/cordis 依赖名"

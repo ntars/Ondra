@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "declaration": true,
+    "outDir": "lib/plugins/ondra-core",
+    "rootDir": "lib/plugins/ondra-core",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "isolatedModules": false,
+    "noEmitOnError": false,
+    "emitDeclarationOnly": false,
+    "types": ["node"]
+  },
+  "include": [
+    "lib/plugins/ondra-core/**/src/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/lib/**/*.d.ts"
+  ]
+}
