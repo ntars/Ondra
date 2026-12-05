@@ -33,10 +33,9 @@
     "P6 全部完成：T-P6-01 CI 体积回退告警已实现（0/0）",
     "所有阶段（P0~P6）全部完成，项目进入维护期"
   ],
-  "updatedAt": "2026-12-05T20:05:00+08:00",
+  "updatedAt": "2026-12-05T20:34:00+08:00",
   "testStatus": "+814 ~4: All tests passed!",
   "recentFixes": [
-    "T-P0-00 更新：docs/STATE.json + docs/HANDOFF.md 已创建，phase=P0",
     "修复 profile_config_test.dart：真实 profile 快照测试改用精简 fixture，避免真实 profile 深层嵌套干扰",
     "修复 profile_plugins_test.dart：llm-magpie 仍被阻塞（blockedReason 非空），ondra-store-memory 已注释不在 entries 中，跳过 success 调用",
     "T-P3-01 打通合并版编译链：根目录 tsconfig.json + 17 个插件 tsconfig.json 统一 compilerOptions；40 处引用统一使用 @deepseek-ai/cordis",
@@ -59,6 +58,7 @@
     "种子 profile 里 ondra-store-memory 只注释了 name，留下一条无包名条目：插件页 readProfilePlugins 直接抛「缺少包名」；改成散文注释，不再留半注释块",
     "lib/app/version.dart 的 ondraVersion/ondraBuild 漏跟 pubspec（1.0.0+24）——升到 1.0.1+25",
     "release.yml 的 Publish 逐个上传 + 三次重试 + 资产数与本地文件数比对；并补「草稿转正」：v1.0.0 是手工建的草稿，旧逻辑只补资产、从不发布，所以 Releases 页上什么都没有",
-    "check_scope_isolation.mjs 在 CI 上没有 ~/.ondra/user/ondra.db 就判失败（本地绿、CI 长期红）；改为空库 + MemoryRepository.ensure() 建表回退"
+    "check_scope_isolation.mjs 在 CI 上没有 ~/.ondra/user/ondra.db 就判失败（本地绿、CI 长期红）；改为空库 + MemoryRepository.ensure() 建表回退",
+    "依赖「装配产物 / 本机 sqlite3 / 本机 dsh」的测试用 markTestSkipped 却忘了 return——dart 的 markTestSkipped 只打标记不中断，后面照旧执行、照旧失败；CI（无 runtime/）上 18 个测试因此常年红。全部补 return，并给 runtime_model_kernel / model_client 的受管段用例加同一守卫（缺 runtime 就跳过）。"
   ]
 }

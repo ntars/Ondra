@@ -23,6 +23,7 @@ void main() {
   test('随包运行时能起来：initialize 握手成功', () async {
     if (runtime == null) {
       markTestSkipped('没有 runtime/ 产物（先跑 tool/assemble_runtime.sh）');
+      return;
     }
 
     // 不给 binary：让它自己走解析链，也就是真的用到随包那一份。
@@ -44,6 +45,7 @@ void main() {
   test('随包运行时下 ChatClient 处于在线态', () async {
     if (runtime == null) {
       markTestSkipped('没有 runtime/ 产物');
+      return;
     }
 
     final client = ChatClient(transport: StdioDshTransport());
