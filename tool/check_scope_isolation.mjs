@@ -9,7 +9,7 @@
  * 判定方式：造三种窗口各一条事实，按 `loadCorpus` 用的 scope 集合取一次，
  * 断言「该看见的看见、不该看见的不在」。用真库 .backup 副本，不碰原库。
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -18,6 +18,8 @@ const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const ONDRA = join(REPO, 'plugin-profile/node_modules/@ondra');
 const REAL_DB = join(process.env.HOME ?? '', '.ondra/user/ondra.db');
 const INJECT_SCOPES = ['private', 'owner', 'public'];
+// 本次用的库来源：real-db（从用户真库备份）或 fresh（干净空库，CI 走这条）。
+let seeded = 'real-db';
 
 const fail = [];
 const ok = [];
@@ -30,8 +32,11 @@ async function main() {
             execFileSync('sqlite3', [REAL_DB, `.backup '${db}'`], { stdio: 'pipe' });
         }
         catch {
-            fail.push(`无法从真库备份（${REAL_DB}）；门禁需要一份可写的真实 schema，请先运行应用或 tool/health_check.py`);
-            return;
+            // CI 上没有用户真库（runner 是干净的）。MemoryRepository.ensure()
+            // 自己带建表与补列，空库也能得到完整 schema，所以这里不该判失败：
+            // 之前正是这条路径让 gates 在 CI 上长期红灯，本地却是绿的。
+            if (existsSync(db)) rmSync(db, { force: true });
+            seeded = 'fresh';
         }
         const { openDatabase, loadSqliteModule } = await import(`${ONDRA}/cordis-plugin-ondra-store-sqlite/lib/open.js`);
         const loaded = loadSqliteModule();
@@ -50,6 +55,10 @@ async function main() {
             longTermBaseHours: 24, channelAnchorDays: 7, maxHitBoost: 1, maxSelectRows: 400,
         }, log, () => now);
         repo.ensure();
+        if (repo.unavailable) {
+            fail.push(`schema 建不起来（${repo.unavailable}，库来源：${seeded}）`);
+            return;
+        }
 
         const cases = [
             { key: 'private-top', chatId: 'private:111' },
@@ -115,6 +124,6 @@ if (fail.length > 0) {
         console.error(`  - ${line}`);
     process.exit(1);
 }
-console.log(`OK scope 隔离：${ok.length} 项断言全过（注入面 scopes=${INJECT_SCOPES.join('/')}，group 已排除）`);
+console.log(`OK scope 隔离：${ok.length} 项断言全过（注入面 scopes=${INJECT_SCOPES.join('/')}，group 已排除，库来源 ${seeded}）`);
 console.log(`   ${ok.join('；')}`);
 process.exit(0);
