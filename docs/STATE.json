@@ -31,9 +31,10 @@
     "P4 全部完成：T-P4-01/02/03/04/05 已实现（0/0）",
     "P5 全部完成：T-P5-01/02/03/04 已实现（0/0）",
     "P6 全部完成：T-P6-01 CI 体积回退告警已实现（0/0）",
-    "所有阶段（P0~P6）全部完成，项目进入维护期"
+    "所有阶段（P0~P6）全部完成，项目进入维护期",
+    "CI 的 windows-test 工作流仍是红的（最近一次 119 个用例失败：transfer_engine / history_sessions / feedback_store / llama_client 等，多是路径与文件名在 Windows 上的语义差异，以及 late 变量在 setUpAll 失败后继续使用）。这只挡测试、不挡发行：release 工作流的 windows job 是绿的。"
   ],
-  "updatedAt": "2026-12-05T20:34:00+08:00",
+  "updatedAt": "2026-12-05T21:22:00+08:00",
   "testStatus": "+814 ~4: All tests passed!",
   "recentFixes": [
     "修复 profile_config_test.dart：真实 profile 快照测试改用精简 fixture，避免真实 profile 深层嵌套干扰",
