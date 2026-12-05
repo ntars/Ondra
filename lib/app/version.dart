@@ -22,8 +22,8 @@ const String ondraProductName = '空谷';
 /// 这五个字说的是空谷的两个本事——记住你说过的话，并且能替你动手。
 const String ondraSlogan = '记得住，也帮得上';
 
-const String ondraVersion = '1.0.0';
-const String ondraBuild = '24';
+const String ondraVersion = '1.0.1';
+const String ondraBuild = '25';
 
 /// 「关于」里的一句话阶段说明。
 ///

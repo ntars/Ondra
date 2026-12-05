@@ -222,8 +222,6 @@
             maxTokens: 32768
             thresholdRatio: 0.8
             headroomTokens: 65536
-# BEGIN ONDRA APP-MANAGED MODEL v1
-- {"id":"llm-magpie","name":"@deepseek-ai/dsh-llm-pi-ai","config":{"providers":{"magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"星玖优选","contextWindow":1000000,"maxTokens":8192}]},"ondra-ui-magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"group/ntars","contextWindow":1048576,"maxTokens":8192,"input":["text"],"reasoningEfforts":{"medium":"medium"}}],"reasoning":"medium"},"local-qwen":{"displayName":"本地 Qwen3.6-35B-A3B","api":"openai-completions","baseURL":"http://127.0.0.1:1234/v1","apiKeyEnv":"QWEN_LOCAL_API_KEY","defaultContextWindow":262144,"defaultMaxTokens":32768,"models":[{"id":"qwen3.6-35b-a3b","name":"Qwen3.6-35B-A3B","contextWindow":262144,"maxTokens":32768}]}}}}
     - id: ondra-llm-gateway
       name: '@ondra/cordis-plugin-ondra-llm-gateway'
       disabled: false
@@ -412,8 +410,9 @@
       name: '@ondra/cordis-plugin-ondra-store-json'
     # 关掉内存后端：它先于 sqlite 提供同接口的服务，记忆内核会抢在
     # sqlite 就绪前选它，数据只活在进程里，退出即丢（实测踩到）。
-    - id: ondra-store-memory
-    #   name: '@ondra/cordis-plugin-ondra-store-memory'
+    # 内存后端（cordis-plugin-ondra-store-memory）刻意不写进这份清单：
+    # 写成 `# - id: …` 也算一条能在插件页被一键启用的条目，而它正是上面
+    # 要拦的东西。真需要它时按插件页的提示临时加回，别留在种子 profile 里。
     - id: ondra-turn-control
       name: '@ondra/cordis-plugin-ondra-turn-control'
     # 凭据服务：挂官方 dsh-credentials-local 到 ctx.credentials。
@@ -519,5 +518,8 @@
 
 # 本地网关 magpie（/Applications/magpie.app，127.0.0.1:3425）。
 # 它是 OpenAI 兼容网关（/v1/chat/completions、/v1/messages 都有），
+
+# BEGIN ONDRA APP-MANAGED MODEL v1
+- {"id":"llm-magpie","name":"@deepseek-ai/dsh-llm-pi-ai","config":{"providers":{"magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"星玖优选","contextWindow":1000000,"maxTokens":8192}]},"ondra-ui-magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"group/ntars","contextWindow":1048576,"maxTokens":8192,"input":["text"],"reasoningEfforts":{"medium":"medium"}}],"reasoning":"medium"},"local-qwen":{"displayName":"本地 Qwen3.6-35B-A3B","api":"openai-completions","baseURL":"http://127.0.0.1:1234/v1","apiKeyEnv":"QWEN_LOCAL_API_KEY","defaultContextWindow":262144,"defaultMaxTokens":32768,"models":[{"id":"qwen3.6-35b-a3b","name":"Qwen3.6-35B-A3B","contextWindow":262144,"maxTokens":32768}]}}}}
 - {"id":"ondra-llm-gateway","name":"@ondra/cordis-plugin-ondra-llm-gateway","config":{"sources":[{"id":"ondra-ui-current","kind":"local","provider":"ondra-ui-magpie","model":"group/ntars","credentialRef":"MAGPIE_API_KEY","priority":10,"timeoutMs":120000}]}}
 # END ONDRA APP-MANAGED MODEL v1

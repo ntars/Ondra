@@ -314,4 +314,45 @@ jobs:
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
               --title "$TAG" --generate-notes "$FLAG"
           fi
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber ./*
+
+          # 逐个上传 + 重试。一次 `gh release upload ./*` 传 7 个资产时曾经
+          # 只传上去 3 个、exit 0、一行输出都没有：下载页少了一半文件，
+          # 而 CI 是绿的。逐个文件上传能把失败定位到具体文件。
+          for f in ./*; do
+            [ -f "$f" ] || continue
+            ok=""
+            for attempt in 1 2 3; do
+              if gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$f"; then
+                ok=1
+                break
+              fi
+              echo "上传 $f 第 $attempt 次失败"
+              sleep $((attempt * 5))
+            done
+            if [ -z "$ok" ]; then
+              echo "::error::资产 $f 三次上传都失败"
+              exit 1
+            fi
+          done
+
+          # 数量对不上就判失败。上面那次「只传上去 3 个」的唯一破口，
+          # 就是没人比对「本地几个文件 / 远端几个资产」。
+          local_count=$(find . -maxdepth 1 -type f | wc -l | tr -d ' ')
+          remote_count=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets | length')
+          echo "本地 $local_count 个文件 / 远端 $remote_count 个资产"
+          if [ "$local_count" != "$remote_count" ]; then
+            echo "::error::资产数与本地文件数不一致（本地 $local_count，远端 $remote_count）"
+            echo "远端实际资产："
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+            exit 1
+          fi
+
+          # 草稿永远不会出现在 Releases 页上——匿名访客看不见，首页也没有入口。
+          # v1.0.0 就是这么「消失」的：它被手工建成了草稿，而上游这里把
+          # 「发行版已存在」当成「发布完成」，只补资产、从不把它转正。
+          if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = "true" ]; then
+            echo "发行版仍是草稿，转正"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false "$FLAG"
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,url
