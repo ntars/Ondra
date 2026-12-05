@@ -17,7 +17,7 @@
  * 用法：node tool/check_cross_window.mjs
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -26,6 +26,8 @@ const ONDRA = join(REPO, 'plugin-profile/node_modules/@ondra');
 const REAL_DB = join(process.env.HOME ?? '', '.ondra/user/ondra.db');
 /** 手册 §6.7.2 注入口径：只取她写的（`by='model'`），且排除 group。 */
 const INJECT_SCOPES = ['private', 'owner', 'public'];
+// 本次用的库来源：real-db（从用户真库备份）或 fresh（干净空库，CI 走这条）。
+let seeded = 'real-db';
 
 const fail = [];
 const ok = [];
@@ -40,8 +42,11 @@ async function main() {
             execFileSync('sqlite3', [REAL_DB, `.backup '${db}'`], { stdio: 'pipe' });
         }
         catch {
-            fail.push(`无法从真库备份（${REAL_DB}）；门禁需要一份可写的真实 schema，请先运行应用或 tool/health_check.py`);
-            return;
+            // CI 的 runner 上没有用户真库。MemoryRepository.ensure() 自带建表与
+            // 补列，空库一样能跑出完整 schema；这里判失败等于让门禁永远只能在
+            // 作者本机变绿。
+            if (existsSync(db)) rmSync(db, { force: true });
+            seeded = 'fresh';
         }
         const { openDatabase, loadSqliteModule } = await import(`${ONDRA}/cordis-plugin-ondra-store-sqlite/lib/open.js`);
         const loaded = loadSqliteModule();
@@ -60,6 +65,10 @@ async function main() {
             longTermBaseHours: 24, channelAnchorDays: 7, maxHitBoost: 1, maxSelectRows: 400,
         }, log, () => now);
         repo.ensure();
+        if (repo.unavailable) {
+            fail.push(`schema 建不起来（${repo.unavailable}，库来源：${seeded}）`);
+            return;
+        }
 
         // ── 回归 1：工作侧写入一条 → 角色注入里不出现 ──────────────────────
         //
