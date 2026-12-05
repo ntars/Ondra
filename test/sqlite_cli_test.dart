@@ -17,6 +17,7 @@ void main() {
     final path = ondraSqliteCli;
     if (path == null) {
       markTestSkipped('本机没有 sqlite3（Windows 上属于正常，发行版会随包带一份）');
+      return;
     }
     // 名字来自 PATH 时不是路径，只有绝对路径才做存在性检查。
     if (path!.contains(Platform.pathSeparator)) {
@@ -42,6 +43,7 @@ void main() {
     final db = File('$home/.ondra/user/ondra.db');
     if (!db.existsSync()) {
       markTestSkipped('本机还没有记忆库，读不到「有库但缺工具」这一态');
+      return;
     }
 
     debugOverrideSqliteCli(null);

@@ -20,6 +20,7 @@ void main() {
     test('装配产物存在时，三个入口路径都指向真实文件', () {
       if (runtime == null) {
         markTestSkipped('没有 runtime/ 产物（先跑 tool/assemble_runtime.sh）');
+        return;
       }
       final r = runtime!;
 
@@ -43,6 +44,7 @@ void main() {
     test('目录名带平台前缀，且不含 .. 这类未归一化片段', () {
       if (runtime == null) {
         markTestSkipped('没有 runtime/ 产物');
+        return;
       }
       final r = runtime!;
 
@@ -62,6 +64,7 @@ void main() {
     test('profile 种子目录里有装配层清单', () {
       if (runtime == null) {
         markTestSkipped('没有 runtime/ 产物');
+        return;
       }
       final r = runtime!;
 
@@ -84,7 +87,10 @@ void main() {
     });
 
     test('空目录里铺一次，得到完整的 profile', () {
-      if (runtime == null) markTestSkipped('没有 runtime/ 产物');
+      if (runtime == null) {
+        markTestSkipped('没有 runtime/ 产物');
+        return;
+      }
 
       final result = seedRuntimeProfile(dshHome: tempHome.path);
 
@@ -107,7 +113,10 @@ void main() {
     });
 
     test('再调一次不再复制（幂等）', () {
-      if (runtime == null) markTestSkipped('没有 runtime/ 产物');
+      if (runtime == null) {
+        markTestSkipped('没有 runtime/ 产物');
+        return;
+      }
 
       expect(
         seedRuntimeProfile(dshHome: tempHome.path).outcome,
@@ -120,7 +129,10 @@ void main() {
     });
 
     test('用户已有安装时不覆盖——插件更新不能被包里的旧快照吞掉', () {
-      if (runtime == null) markTestSkipped('没有 runtime/ 产物');
+      if (runtime == null) {
+        markTestSkipped('没有 runtime/ 产物');
+        return;
+      }
 
       // 先铺一份
       expect(
@@ -145,7 +157,10 @@ void main() {
     });
 
     test('用户改过的文件保留，未被改动的随包旧文件会被新快照升级', () {
-      if (runtime == null) markTestSkipped('没有 runtime/ 产物');
+      if (runtime == null) {
+        markTestSkipped('没有 runtime/ 产物');
+        return;
+      }
 
       expect(
         seedRuntimeProfile(dshHome: tempHome.path).outcome,
@@ -195,7 +210,10 @@ void main() {
     });
 
     test('无清单老安装：白名单插件代码升级并补写清单', () {
-      if (runtime == null) markTestSkipped('没有 runtime/ 产物');
+      if (runtime == null) {
+        markTestSkipped('没有 runtime/ 产物');
+        return;
+      }
       final r = runtime!;
       const rel =
           'node_modules/@ondra/cordis-plugin-ondra-persona-loader/lib/settings.js';
@@ -239,7 +257,10 @@ void main() {
     });
 
     test('无清单老安装：非白名单文件即使与包内不同也保留', () {
-      if (runtime == null) markTestSkipped('没有 runtime/ 产物');
+      if (runtime == null) {
+        markTestSkipped('没有 runtime/ 产物');
+        return;
+      }
       expect(
         seedRuntimeProfile(dshHome: tempHome.path).outcome,
         RuntimeSeedOutcome.seeded,
@@ -267,7 +288,10 @@ void main() {
     });
 
     test('用户授权的 compatibility 与受管模型段不会被 seed 回写', () {
-      if (runtime == null) markTestSkipped('没有 runtime/ 产物');
+      if (runtime == null) {
+        markTestSkipped('没有 runtime/ 产物');
+        return;
+      }
       expect(
         seedRuntimeProfile(dshHome: tempHome.path).outcome,
         RuntimeSeedOutcome.seeded,
@@ -292,7 +316,10 @@ void main() {
     });
 
     test('旧清单把用户配置记成应用所有时会迁移，且不会回写用户内容', () {
-      if (runtime == null) markTestSkipped('没有 runtime/ 产物');
+      if (runtime == null) {
+        markTestSkipped('没有 runtime/ 产物');
+        return;
+      }
       final bundledRuntime = runtime!;
       expect(
         seedRuntimeProfile(dshHome: tempHome.path).outcome,

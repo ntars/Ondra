@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ondra/app/bundled_runtime.dart';
 import 'package:ondra/app/keychain.dart';
 import 'package:ondra/app/model_warmup_controller.dart';
 import 'package:ondra/app/notifier_io.dart';
@@ -480,6 +481,12 @@ void main() {
   });
 
   test('受管段保留其它字节和禁用项、复用 pi-ai 实例、安全编码并幂等替换', () async {
+    // 受管段合并要跑随包 node + 内核里的 applyEntryPatches；没有 runtime/ 的
+    // 机器（CI）只能跳过。
+    if (ondraBundledRuntime == null) {
+      markTestSkipped('没有 runtime/ 产物（先跑 tool/assemble_runtime.sh）');
+      return;
+    }
     final dir = Directory('${home.path}/dsh/profiles/ondra')
       ..createSync(recursive: true);
     final file = File('${dir.path}/cordis.patch.yml');
