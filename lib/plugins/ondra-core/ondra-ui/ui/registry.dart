@@ -1,5 +1,6 @@
 import '../../../../design/glyph.dart';
 import '../ondra-backup/ui/backup_page.dart';
+import '../ondra-chat/ui/chat_page.dart';
 import '../ondra-history/ui/history_page.dart';
 import '../ondra-guide/ui/guide_page.dart';
 import '../ondra-logs/ondra-log-dialog/ui/dialog_log_page.dart';
@@ -7,7 +8,6 @@ import '../ondra-logs/ondra-log-plugin/ui/plugin_log_page.dart';
 import '../ondra-logs/ondra-log-system/ui/system_log_page.dart';
 import '../ondra-memory/ui/memory_page.dart';
 import '../ondra-plugins/ui/plugins_page.dart';
-import '../ondra-status/ui/status_page.dart';
 import '../ondra-transfer/ui/transfer_page.dart';
 import 'module.dart';
 
@@ -16,26 +16,37 @@ import 'module.dart';
 /// 这里是「清单」，不是「依赖」——装哪些由 `--dart-define=ondra_absent=a,b`
 /// 决定，缺席的模块只是不出现在侧栏，不需要改代码、不需要改路由。
 ///
-/// 顺序即侧栏顺序：状态面板 / 记忆星图 → 空谷生命五项 → 日志三项。
-/// 第一个模块就是启动后的默认页，所以「状态面板」进门即见。
+/// 顺序即侧栏顺序：聊天 / 记忆星图 → 空谷生命五项 → 日志三项。
+/// 第一个模块就是启动后的默认页，所以「聊天」进门即见。
+///
+/// **聊天住中栏**（[OndraChatPage]），右栏锁死成状态面板（`OndraStatusRail`，
+/// 由外壳直接摆，不在这张表里）。第一项因此叫「聊天」：切到记忆星图时中栏
+/// 换成星图、右栏仍是状态面板，回来点「聊天」即可——名字得说出点开看到的东西。
 ///
 /// 空谷生命五项的顺序是「回看 → 扩展 → 保底 → 搬家 → 学会」：
-/// 历史对话排第一，因为聊天发生在右栏，左栏第一件要能回答的事就是「我聊过什么」；
+/// 历史对话排第一，因为左栏第一件要能回答的事就是「我聊过什么」；
 /// 导入导出与使用教程垫在最后——它们是一次性动作，不是每天要点的东西。
 ///
-/// 「新建对话」不在这里：聊天窗就是右栏，再给一个「新建对话」的页面，
-/// 等于让同一件事有两个入口，而其中一个还不能说话。
+/// 「新建对话」不在这里：聊天页自己的表头就有那颗按钮，再给一个「新建对话」
+/// 的页面，等于让同一件事有两个入口，而其中一个还不能说话。
 class OndraRegistry {
   const OndraRegistry._();
 
+  /// 聊天页的模块 id。左栏第一项、启动默认页、外壳里「中栏是不是聊天」的
+  /// 判断都认这一个常量。
+  static const String chatId = 'status';
+
   static final List<OndraModule> all = [
     OndraModule(
-      id: 'status',
-      label: '状态面板',
+      // id 仍是 `status`：它写进了 `--dart-define=ondra_start=…`、测试与
+      // 持久化的选中项，改 id 等于把这些引用一起换掉，而收益只是名字好看。
+      // 要判断「当前是不是聊天页」用 [chatId]，不要拿字面量比。
+      id: chatId,
+      label: '聊天',
       glyph: Glyphs.navStatus,
       group: OndraGroup.primary,
       core: true,
-      build: (_) => const StatusPage(),
+      build: (_) => const OndraChatPage(),
     ),
     OndraModule(
       id: 'memory',

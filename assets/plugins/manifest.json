@@ -39,18 +39,6 @@
       "group": "core"
     },
     {
-      "id": "ondra-llama",
-      "name": "本地模型",
-      "version": "0.1.0",
-      "kind": "core",
-      "group": "core",
-      "layer": "核心插件",
-      "builtIn": true,
-      "enabled": true,
-      "glyph": "assets/icons/plugin.svg",
-      "desc": "用 llama.cpp 在本机跑大模型：下载 GGUF、启动 llama-server、看日志、停掉；模型目录在 ~/.ondra/models。"
-    },
-    {
       "id": "ondra-browser",
       "name": "网页浏览",
       "version": "0.1.0",
@@ -64,14 +52,14 @@
     },
     {
       "id": "ondra-chat",
-      "name": "右栏对话",
+      "name": "中栏对话",
       "version": "0.1.0",
       "kind": "core",
       "layer": "核心插件",
       "builtIn": true,
       "enabled": true,
       "glyph": "assets/icons/nav_newchat.svg",
-      "desc": "右栏整块：会话流、输入盒与内核接线（DshTransport）；内核未起时如实报错。",
+      "desc": "中栏整块：会话流、输入盒与内核接线（DshTransport）；内核未起时如实报错。",
       "group": "core"
     },
     {

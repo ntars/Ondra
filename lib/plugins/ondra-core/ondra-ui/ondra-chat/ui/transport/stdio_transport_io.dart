@@ -4,11 +4,10 @@ import 'dart:io';
 
 import '../../../../../../app/bundled_runtime.dart';
 import '../../../../../../app/home_dir.dart';
+import '../../../../../../app/magpie_endpoint.dart';
 import '../../../../../../app/runtime_seed.dart';
 import '../../../../../../app/login_shell_environment.dart';
 import '../chat_client.dart';
-import '../../../ondra-settings/ondra-models/ui/runtime_model_config.dart';
-import '../../../ondra-settings/ondra-models/ui/runtime_model_config_io.dart';
 import 'rpc_frames.dart';
 
 class _KernelLaunch {
@@ -17,12 +16,22 @@ class _KernelLaunch {
     required this.leadingArgs,
     this.bundledRoot,
     this.securityPatch,
+    this.endpointPatch,
+    this.magpiePort,
   });
 
   final String exe;
   final List<String> leadingArgs;
   final String? bundledRoot;
   final String? securityPatch;
+
+  /// magpie 没拿到默认端口时生成的覆盖 patch（`~/.ondra/magpie-endpoint.patch.yml`）。
+  /// `--patch` 可重复，这个放在最后：安全覆盖先落地，端点只改 `baseURL` 一项。
+  final String? endpointPatch;
+
+  /// 交给子进程的 `ONDRA_MAGPIE_PORT`：magpie 插件按这个端口监听，
+  /// 与 [endpointPatch] 里的 `baseURL` 同源。
+  final int? magpiePort;
 
   @override
   String toString() =>
@@ -94,12 +103,9 @@ bool _hasCancelCommandText(Object? value, [int depth = 0]) {
 /// 通过自有子进程收发按行分帧的 SDK JSON-RPC。
 class StdioDshTransport
     implements DshTransport, ResumableDshTransport, WarmableDshTransport {
-  /// 本次连接的模型配置错误（缺密钥/配置无效）。非空时聊天栏提示
-  /// 「内核在跑，但当前模型不可用」，而不是让用户以为应用坏了。
-  String? _modelConfigError;
-
+  /// 接口保留字段：模型错误由 profile 里的插件上报，Dart 侧不再持有，恒为空。
   @override
-  String? get modelConfigError => _modelConfigError;
+  String? get modelConfigError => null;
 
   StdioDshTransport({
     this.binary,
@@ -115,12 +121,18 @@ class StdioDshTransport
     this.startupTimeout,
     this.turnTimeout = const Duration(minutes: 10),
     this.closeTimeout = const Duration(seconds: 5),
-    this.modelConfig,
-    this.secretResolver,
     this.workingDirectory,
     this.previousClosed,
     String? resumeSessionId,
+
+    /// 测试注入：跳过真实的端口探测，直接给启动计划。
+    ///
+    /// 生产里不传，走 [`planMagpieLaunch`]：默认 3425，被占就让系统给一个空闲端口。
+    /// 需要注入的原因是「3425 有没有被占」取决于开发机上正开着几个实例，
+    /// 而测试不该因为开发机同时跑着另一个 Ondra 就红。
+    Future<MagpieLaunchPlan> Function()? magpiePlan,
   }) : environment = Map.unmodifiable(environment ?? Platform.environment),
+       _magpiePlanOverride = magpiePlan,
        binaryArgs = List.unmodifiable(binaryArgs),
        _sessionId = resumeSessionId;
 
@@ -130,6 +142,9 @@ class StdioDshTransport
 
   /// 提供时替代父进程环境，供子进程、profile 种子和日志共用。
   final Map<String, String> environment;
+
+  /// 见构造函数的 `magpiePlan`。
+  final Future<MagpieLaunchPlan> Function()? _magpiePlanOverride;
 
   /// 是否继承登录 shell 环境。
   final bool inheritLoginShellEnvironment;
@@ -151,14 +166,11 @@ class StdioDshTransport
   /// 超时后仍走强制终止，关闭流程不能无限挂着；该值独立于普通请求和
   /// 冷启动超时，测试可缩短以便验证超时兜底。
   final Duration closeTimeout;
-  final RuntimeModelConfig Function()? modelConfig;
 
-  /// 按提供商 id 解析密钥。装配层传 `modelClient.readProviderSecret`：
-  /// 那一层知道 id → 引用名（`apiKeyEnv`）的映射，传输层不该重复这套规则。
-  final Future<String?> Function(String providerId)? secretResolver;
+  /// 内核的模型覆盖来自 profile 中的 magpie 插件；传输层只把 profile 路径
+  /// 和环境交给子进程，不再解析 provider、密钥或写受管段。
   final String? workingDirectory;
   final Future<void>? previousClosed;
-  String? _resolvedSecret;
 
   /// 不扩充 DshTransport 接口，现有 mocks 无需实现；装配层换实例前必须 await。
   @override
@@ -230,15 +242,11 @@ class StdioDshTransport
     return false;
   }
 
-  String _redact(String value) {
-    final secret = _resolvedSecret;
-    return secret == null || secret.isEmpty
-        ? value
-        : value.replaceAll(secret, '[redacted]');
-  }
+  /// Dart 侧不再持有密钥，保留这个接缝让日志/错误路径不因删除写入器而断。
+  /// 插件侧若要上报敏感字段，在这里统一脱敏即可。
+  String _redact(String value) => value;
 
   void _log(String message) {
-    message = _redact(message);
     try {
       final dir = Directory('$_home/.ondra/logs');
       if (!dir.existsSync()) dir.createSync(recursive: true);
@@ -393,45 +401,8 @@ class StdioDshTransport
           // 探测挂了不该拦内核。
         }
       }
-      final config = modelConfig?.call();
-      // 模型配置失败绝不拦内核启动（2026-11-21 用户反馈：不用 DeepSeek、
-      // 换其他模型或网关时内核整个起不来）。内核没有模型也能跑——工具、
-      // 记忆、对话协议都在；只有聊天需要模型。配置解析/密钥解析/补丁写
-      // 入失败时跳过模型段，内核照常起，聊天栏显示具体原因。
-      if (config != null) {
-        try {
-          childEnvironment = await config.resolveEnvironment(
-            environment,
-            secretResolver ?? (_) async => null,
-          );
-          _resolvedSecret = childEnvironment[config.apiKeyEnv];
-          _checkConnection(connection);
-          await writeRuntimeModelPatch(
-            dshHome: _dshHome,
-            model: config,
-            // 安卓的 model patch 也要起随包 node 子进程；不给
-            // LD_LIBRARY_PATH 会因找不到 libcares.so 静默跳过整段模型
-            // 配置，随后 initialize 报 ondra-ui-* provider 不存在。
-            environment: {
-              ...environment,
-              if (Platform.isAndroid)
-                'LD_LIBRARY_PATH': ondraBundledRuntime?.libDir ?? '',
-            },
-          );
-          _checkConnection(connection);
-        } catch (e) {
-          _log('模型配置未生效，内核仍启动：$e');
-          _modelConfigError = '$e';
-          childEnvironment = environment;
-        }
-      }
-      // 没有可用模型路由时，宁可明确报「模型未就绪」，也不要带着旧 profile
-      // 的路由继续 initialize——那只会让界面显示已连接，用户发的每句话
-      // 都在内核里报 no adapter registered。
-      final modelError = _modelConfigError;
-      if (modelError != null && modelError.trim().isNotEmpty) {
-        throw StateError(modelError);
-      }
+      // P1 起模型覆盖由 profile 内的 magpie 插件提供；内核用 --profile 与 DSH_HOME
+      // 读取同一份 profile。传输层不再解析 provider/密钥，也不写受管段。
       final launch = await _resolveLaunch();
       _checkConnection(connection);
       _log('launch: $launch');
@@ -458,10 +429,19 @@ class StdioDshTransport
             '--patch',
             launch.securityPatch!,
           ],
+          // 端点覆盖必须排在安全覆盖之后：它只改 `llm-magpie.providers.magpie.baseURL`，
+          // 出现顺序不影响语义，但排在最后便于排障时按序还原。
+          if (launch.endpointPatch != null &&
+              File(launch.endpointPatch!).existsSync()) ...[
+            '--patch',
+            launch.endpointPatch!,
+          ],
         ],
         environment: {
           ...childEnvironment,
           'DSH_HOME': _dshHome,
+          // 与 cellPatch 里的 baseURL 同源：插件按这个端口监听，Dart 按这个端口写 patch。
+          if (launch.magpiePort != null) 'ONDRA_MAGPIE_PORT': '${launch.magpiePort}',
           'ONDRA_WORKSPACE_ROOT': workspace,
           'PATH': path,
           // 安卓：node 的动态依赖（openssl/icu/…）全在 nativeLibraryDir，
@@ -540,8 +520,8 @@ class StdioDshTransport
       _log('process started, pid=${process.pid}; sending initialize');
       await _call(connection, 'initialize', {
         'cwd': workspace,
-        'provider': config?.route ?? provider,
-        'model': config?.modelId ?? modelId,
+        'provider': provider,
+        'model': modelId,
         // 推理能力/默认档位由受管 profile 提供。SDK 的 adapterDefaults 投影
         // 会在 resume 时重新解析，不能给非推理模型硬传 reasoningEffort: off。
       }, timeout: startupTimeout);
@@ -745,13 +725,54 @@ class StdioDshTransport
     }
   }
 
+  /// 启动前把 magpie 端口定下来：默认 3425，被占就让系统给一个空闲端口。
+  ///
+  /// 同一个端口写三处：覆盖 patch 的 `baseURL`、子进程的 `ONDRA_MAGPIE_PORT`、
+  /// 日志。**必须同源**——端口是「Dart 定、内核听」，不是「内核挑、Dart 猜」。
+  /// 目录用 `~/.ondra`：与 `DSH_HOME` 平级，不进 profile（profile 会被种子覆盖）。
+  ///
+  /// 这个函数不该让内核起不来：任何异常都退回默认端口 + 无 patch。
+  Future<MagpieLaunchPlan> _magpieLaunchPlan() async {
+    if (_magpiePlanOverride != null) return await _magpiePlanOverride();
+    try {
+      return await planMagpieLaunch(directory: _magpiePlanDirectory());
+    } catch (_) {
+      return const MagpieLaunchPlan(
+        endpoint: MagpieEndpoint(port: MagpieEndpoint.defaultPort, baseUrl: MagpieEndpoint.defaultBaseUrl),
+        patchPath: null,
+      );
+    }
+  }
+
+  /// `~/.ondra`，取注入的 `environment`（测试用临时 HOME，不能读真实 HOME）。
+  String _magpiePlanDirectory() {
+    final home = environment['HOME'] ?? '';
+    if (home.isEmpty) return '';
+    return '$home${Platform.pathSeparator}.ondra';
+  }
+
   Future<_KernelLaunch> _resolveLaunch() async {
+    final magpie = await _magpieLaunchPlan();
     if (binary != null && binary!.isNotEmpty) {
-      return _KernelLaunch(exe: binary!, leadingArgs: const []);
+      return _KernelLaunch(
+        exe: binary!,
+        leadingArgs: const [],
+        endpointPatch: magpie.patchPath,
+        // 端口等于装配值时不传：插件默认就听 3425，多传一个环境变量只会
+        // 让「为什么这里要传」变成后来人的疑问。
+        magpiePort: magpie.needsPatch ? magpie.endpoint.port : null,
+      );
     }
     final fromEnv = environment['ONDRA_DSH_BIN'];
     if (fromEnv != null && fromEnv.isNotEmpty) {
-      return _KernelLaunch(exe: fromEnv, leadingArgs: const []);
+      return _KernelLaunch(
+        exe: fromEnv,
+        leadingArgs: const [],
+        endpointPatch: magpie.patchPath,
+        // 端口等于装配值时不传：插件默认就听 3425，多传一个环境变量只会
+        // 让「为什么这里要传」变成后来人的疑问。
+        magpiePort: magpie.needsPatch ? magpie.endpoint.port : null,
+      );
     }
     final bundled = ondraBundledRuntime;
     if (bundled != null) {
@@ -760,9 +781,18 @@ class StdioDshTransport
         leadingArgs: [bundled.dshEntry],
         bundledRoot: bundled.rootDir,
         securityPatch: bundled.securityPatchPath,
+        endpointPatch: magpie.patchPath,
+        // 端口等于装配值时不传：插件默认就听 3425，多传一个环境变量只会
+        // 让「为什么这里要传」变成后来人的疑问。
+        magpiePort: magpie.needsPatch ? magpie.endpoint.port : null,
       );
     }
-    return _KernelLaunch(exe: _systemDsh(), leadingArgs: const []);
+    return _KernelLaunch(
+      exe: _systemDsh(),
+      leadingArgs: const [],
+      endpointPatch: magpie.patchPath,
+      magpiePort: magpie.endpoint.port,
+    );
   }
 
   String _systemDsh() {

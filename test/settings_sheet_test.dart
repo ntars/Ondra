@@ -62,8 +62,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     // 侧栏：分组标题与模块名都翻了。
-    // `Status` 出现两处（侧栏菜单 + 页面标题），这本身也说明两处都接上了。
-    expect(find.text('Status'), findsNWidgets(2));
+    // `Chat` 是侧栏第一项，`Status` 是右栏表头——两处各自接上语言包，
+    // 因为聊天搬到中栏之后，这两块已经是两个不同的部件。
+    expect(find.text('Chat'), findsOneWidget);
+    expect(find.text('Status'), findsOneWidget);
     expect(find.text('Ondra Life'), findsOneWidget);
     expect(find.text('状态面板'), findsNothing);
 

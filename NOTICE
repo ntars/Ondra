@@ -15,7 +15,7 @@ Copyright (c) 2024-2026 星玖工作室 Ntarstudio
 | 范围 | 许可 | 依据 |
 |---|---|---|
 | `lib/plugins/ondra-core/` `ondra-extensions/` `ondra-custom/` `dsh-base/` | Apache-2.0 | 见 [`LICENSE`](./LICENSE) |
-| `plugin-profile/`（插件装配快照，77 个首方插件包） | Apache-2.0 | 同上；为该层的编译产物 |
+| `plugin-profile/`（插件装配快照，93 个首方插件包） | Apache-2.0 | 同上；为该层的编译产物 |
 | `assets/plugins/manifest.json` | Apache-2.0 | 同上；插件体系元数据 |
 | `lib/app/` `lib/design/` `lib/main.dart` `tool/` `test/` `docs/` `assets/locales/` | MIT | 同上 |
 | `pubspec.yaml` `pubspec.lock` `analysis_options.yaml` `.metadata` | MIT | 同上；根级工程配置 |
@@ -45,9 +45,23 @@ Flutter / Dart 生态依赖通过 `pub` 解析，落在系统缓存（`~/.pub-ca
 | material_ui | ^1.11.0 | Flutter 团队 | BSD-3-Clause | Material 组件（3.50 起从 SDK 拆出） |
 | flutter_svg | ^2.4.0 | Flutter 社区 | MIT | 品牌标记 SVG 渲染 |
 | flutter_lints | ^6.0.0 | Flutter 团队 | BSD-3-Clause | 静态检查规则（开发期） |
+| llama.cpp（`llama-server`，可选） | 用户自取 | ggml-org 及贡献者 | **MIT** | 本地模型分支的推理进程，见 2.1 |
 
 以上均为宽松许可，与本项目的 Apache-2.0 / MIT 兼容。
 **没有任何 GPL / LGPL / AGPL / MPL 组件。**
+
+### 2.1 本地模型运行时（`llama-server`）不随仓库、也不随安装包分发
+
+第 17 章 P3 的本地模型分支需要一个 `llama-server` 可执行文件。本仓库**不含**它：
+
+- 仓库内 `runtime/<platform>-<arch>/` 只有清单与说明，二进制被 `.gitignore` 排除；
+- 安装包也不打包它（体积 30–60MB，且平台/加速器组合太多，打包等于替用户选错了指令集）；
+- 用户可用 `node tool/fetch_runtime.mjs` 从上游 release 下载并校验 sha256，
+  或用 `--stamp` 给自编译产物写清单。
+
+上游许可是 MIT（完整文本随上游 release 的 `LICENSE` 分发）。分支的清单校验里
+`sha256` 是必填项：**运行时不是「有文件就行」，是「文件就是清单里那一个」**。
+未安装运行时只会让本地分支 `available=false`，聊天走免费/外部分支，不会崩。
 
 ---
 

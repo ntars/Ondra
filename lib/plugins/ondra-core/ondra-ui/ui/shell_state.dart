@@ -97,9 +97,12 @@ class ShellState extends ChangeNotifier {
   /// 为什么合成一个方法：分三次赋值会触发三次通知，中间那两帧里
   /// 「页面已经切了但聊天还盖在上面」会被画出来，肉眼看到抽屉消失的瞬间
   /// 底下闪一下聊天。
-  void openMobilePage(String id) {
+  /// [chatId] 是例外：聊天页本身就是手机的主界面，选它等于「回到聊天」，
+  /// 不是「盖一张聊天上去」。真盖上去会得到两层聊天——下面那层还活着、
+  /// 上面这层是新的实例，草稿与滚动位置都对不上。
+  void openMobilePage(String id, {String? chatId}) {
     _activeId = id;
-    _mobilePageOpen = true;
+    _mobilePageOpen = id != chatId;
     _sidebarOpen = false;
     notifyListeners();
   }
@@ -167,4 +170,4 @@ class ShellScope extends InheritedNotifier<ShellState> {
 
 /// 设置面板的初始落点。与设置面板自己的枚举同形：壳层只说「想去哪一类」，
 /// 面板把它翻译成自己的 pane，两边不互相 import 私有类型。
-enum ShellPane { general, model, persona, about }
+enum ShellPane { general, persona, about }

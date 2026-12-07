@@ -1,3 +1,4 @@
+import '../app/i18n.dart';
 import 'package:material_ui/material_ui.dart' hide Text;
 import 'text_i18n.dart';
 
@@ -650,7 +651,11 @@ class OndraField extends StatelessWidget {
           isDense: true,
           filled: true,
           fillColor: s.surface,
-          hintText: hint,
+          // 占位文字和标签一样要过词条表：`TextField` 的 hintText 不走
+          // `design/text_i18n.dart` 的垫片，漏翻译时只有这一行会保持中文。
+          hintText: hint == null
+              ? null
+              : OndraI18nScope.translate(context, hint!),
           hintStyle: ondraText(fontSize, color: s.ink25),
           contentPadding: EdgeInsets.symmetric(
             horizontal: prefixIcon == null ? 14 : 38,

@@ -18,14 +18,14 @@ void main() {
     }
   });
 
-  test('只有状态面板是核心模块，其余都可以缺席', () {
+  test('只有聊天是核心模块，其余都可以缺席', () {
     final core = OndraRegistry.all.where((m) => m.core).map((m) => m.id);
     expect(core, ['status']);
     expect(OndraRegistry.byId('status'), isNotNull);
     expect(OndraRegistry.byId('不存在'), isNull);
   });
 
-  test('启动默认页是状态面板', () {
+  test('启动默认页是聊天', () {
     expect(OndraRegistry.initialId, 'status');
   });
 
@@ -38,7 +38,7 @@ void main() {
 
   test('侧栏三组的文案与顺序', () {
     expect(OndraRegistry.all.map((m) => m.label).toList(), [
-      '状态面板',
+      '聊天',
       '记忆星图',
       '历史对话',
       '插件扩展',

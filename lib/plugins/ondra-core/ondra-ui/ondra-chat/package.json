@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "右栏对话：会话流、输入盒与内核接线。",
+  "description": "中栏对话：会话流、输入盒与内核接线。",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "dsh": {

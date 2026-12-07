@@ -684,8 +684,8 @@ if (!result.detail || result.detail.id !== 'hero' || result.detail.skillChars ==
       name: '@ondra/cordis-plugin-ondra-persona-loader'
       config:
         active-persona: built-in
-    - id: ondra-models
-      name: '@ondra/cordis-plugin-ondra-models'
+    - id: ondra-model
+      name: '@ondra/cordis-plugin-ondra-model'
       config: [{id: "custom", name: "本机模型"}]
 ''');
     expect(

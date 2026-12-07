@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ondra/app/model_warmup_controller.dart';
+import 'package:ondra/app/model_warmup.dart';
 
 void main() {
   test('预热启动立即返回，后台完成后状态才变为 ready', () async {
@@ -94,5 +94,83 @@ void main() {
     expect(calls, 1);
     expect(controller.phase, ModelWarmupPhase.ready);
     expect(controller.duration, const Duration(milliseconds: 7));
+  });
+
+  test('预热对象取 magpie.probe() 的首条可用来源，跳过冷却与空端点', () async {
+    final sources = [
+      const ModelWarmupSource(
+        name: 'cooling-down',
+        baseUrl: 'http://127.0.0.1:1111/v1',
+        model: 'm1',
+        available: false,
+      ),
+      const ModelWarmupSource(name: 'no-endpoint', baseUrl: '', model: 'm2'),
+      const ModelWarmupSource(
+        name: 'first-available',
+        baseUrl: 'http://127.0.0.1:2222/v1',
+        model: 'qwen3-coder-next',
+      ),
+      const ModelWarmupSource(
+        name: 'second-available',
+        baseUrl: 'http://127.0.0.1:3333/v1',
+        model: 'later',
+      ),
+    ];
+
+    final picked = firstAvailableWarmupSource(sources);
+    expect(picked?.name, 'first-available');
+    expect(picked?.model, 'qwen3-coder-next');
+    expect(firstAvailableWarmupSource(sources.take(2)), isNull);
+    expect(firstAvailableWarmupSource(const []), isNull);
+  });
+
+  test('来源为空时不启动预热；有来源时把它的端点与模型交给控制器', () async {
+    final requests = <ModelWarmupRequest>[];
+    final controller = ModelWarmupController(
+      run: (request) async {
+        requests.add(request);
+        return const ModelWarmupResult(Duration(milliseconds: 3));
+      },
+    );
+
+    await startWarmupFromSources(
+      const [
+        ModelWarmupSource(
+          name: 'offline',
+          baseUrl: 'http://127.0.0.1:1111/v1',
+          model: 'm1',
+          available: false,
+        ),
+      ],
+      controller: controller,
+      run: (request) async {
+        requests.add(request);
+        return const ModelWarmupResult(Duration(milliseconds: 1));
+      },
+    );
+    expect(requests, isEmpty);
+    expect(controller.phase, ModelWarmupPhase.idle);
+
+    await startWarmupFromSources(
+      const [
+        ModelWarmupSource(
+          name: 'magpie-external',
+          baseUrl: 'http://127.0.0.1:4444/v1',
+          model: 'picked-model',
+          apiKey: 'key',
+        ),
+      ],
+      controller: controller,
+      run: (request) async {
+        requests.add(request);
+        return const ModelWarmupResult(Duration(milliseconds: 3));
+      },
+    );
+    expect(requests, hasLength(1));
+    expect(requests.single.baseUrl, 'http://127.0.0.1:4444/v1');
+    expect(requests.single.model, 'picked-model');
+    expect(requests.single.apiKey, 'key');
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.phase, ModelWarmupPhase.ready);
   });
 }

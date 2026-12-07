@@ -1,6 +1,6 @@
 # ondra-model · 模型网关（运行时侧）
 
-与设置页的 `ondra-models`（Flutter 侧）**共用同一套字段**，职责不同：
+字段口径来自 DSH（设置页模型 UI 已随 P1 拆除，这里只做解析与校验）：
 界面编辑，这里解析与校验。字段名照 DSH：`id / name / baseURL / apiKeyEnv / models[]`，
 model 是 `id / name / contextWindow / maxTokens / input[] / reasoningEfforts[]`。
 

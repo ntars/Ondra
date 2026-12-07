@@ -8,7 +8,7 @@
   "kind": "implementation",
   "summary": "设置面板",
   "provides": [
-    "5 个设置分类的容器"
+    "设置分类的容器（通用 / 通道 / 人设 / 关于）"
   ],
   "depends": [
     "ondra-ui"

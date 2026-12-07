@@ -7,11 +7,11 @@
  *
  * - **合并版**给的是粗键：`store` / `emotion` / `modelBase` / `voice` / `relationship`
  *   —— 一个域一个包，域内的东西都在同一个服务对象上。
- * - **运行态**给的是细键：`ondra-store-sqlite` / `ondra-emotion-core` / `ondra-llm-gateway` …
+ * - **运行态**给的是细键：`ondra-store-sqlite` / `ondra-emotion-core` / `magpie` …
  *   —— 一个实现一个包，域被拆成很多个服务。
  *
  * 26 个包在 `ctx.get('ondra-store-sqlite')`（实测数，手册写 23）、7 个在
- * `ctx.get('ondra-emotion-core')`、5 个在 `ctx.get('ondra-llm-gateway')`。
+ * `ctx.get('ondra-emotion-core')`、5 个在 `ctx.get('magpie')`。
  * 装合并版时这些键会集体消失，**而这些读者一行都不用改**——只要有人把新键摆成旧键的样子。
  * 这个插件就是那个人。
  *

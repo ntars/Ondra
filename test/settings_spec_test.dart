@@ -1,12 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ondra-models/ui/model_client.dart';
-import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ondra-models/ui/model_types.dart';
-import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ondra-models/ui/provider_catalog.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-beichen-api/ui/catalog.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_spec.dart';
 
-/// 设置与模型基座的回归测试。
+/// 设置键的回归测试。
 ///
-/// 起因很具体：一次批量编辑把 `settings_spec.dart` 从「模型基座」那一行截到了
+/// 起因很具体：一次批量编辑把 `settings_spec.dart` 从中间那一行截到了
 /// 列表结尾，memory / voice / privacy / channels / about 的键全被删掉，
 /// 打开页面直接红屏（`未声明的设置项`）。这类错误编译期发现不了，
 /// 只能靠一条「界面用到的键必须都有声明」的断言守住。
@@ -56,57 +54,14 @@ void main() {
     }
   });
 
-  test('六个分类的预设 id 全局唯一，且合作 API 来自插件', () {
-    final ids = <String>[];
-    for (final category in ProviderCategory.values) {
-      for (final preset in presetsOf(category)) {
-        expect(preset.category, category, reason: '${preset.id} 归错了类');
-        ids.add(preset.id);
-      }
-    }
-    expect(ids.toSet().length, ids.length, reason: '预设 id 重复');
-    expect(presetsOf(ProviderCategory.partner), isNotEmpty);
-    expect(presetsOf(ProviderCategory.custom), isEmpty);
-  });
-
-  test('本地部署不需要密钥，地址都有默认端口', () {
-    for (final preset in presetsOf(ProviderCategory.local)) {
-      expect(preset.needsKey, isFalse, reason: '${preset.name} 不该要密钥');
-      expect(preset.baseUrl, contains('127.0.0.1'));
-      expect(preset.launchHint, isNotEmpty, reason: '${preset.name} 缺启动提示');
-    }
-  });
-
-  test('自定义 API 必须有地址；预设可以后补地址', () {
-    final client = ModelClient();
-    final custom = OndraProvider(
-      id: 'my-api',
-      name: '自建',
-      category: ProviderCategory.custom,
-    );
-    expect(client.addProvider(custom), isNotNull);
-
-    final partner = presetsOf(ProviderCategory.partner).first;
-    expect(client.addPreset(partner), isNull, reason: '合作方地址可以后填');
-    expect(client.byId(partner.id)!.baseUrl, isEmpty);
-  });
-
-  test('无内核路由的提供商不能设为默认；有路由的能设且只标一个', () {
-    final client = ModelClient();
-    // 免费目录还没有内核路由：设为默认会让内核 initialize 直接报
-    // no adapter registered，所以在这一步就拦下。
-    final free = presetsOf(ProviderCategory.free).first;
-    expect(client.addPreset(free), isNull);
-    final freeProvider = client.byId(free.id)!;
-    final freeChat = freeProvider.models.first;
-    expect(client.setDefaultModel(freeProvider, freeChat), isNotNull);
-    expect(client.isDefault(freeProvider, freeChat), isFalse);
-
-    // 官方接口有路由（deepseek-official），能设为默认。
-    final official = client.byId('deepseek')!;
-    final officialChat = official.models.first;
-    expect(client.setDefaultModel(official, officialChat), isNull);
-    expect(client.isDefault(official, officialChat), isTrue);
-    expect(client.isDefault(freeProvider, freeChat), isFalse);
+  test('合作 API 预设仍是自带的最小目录结构，不依赖已删除的模型 UI', () {
+    expect(beichenPresets, hasLength(1));
+    final preset = beichenPresets.single;
+    expect(preset.id, 'partner');
+    expect(preset.category, BeichenProviderCategory.partner);
+    expect(preset.baseUrl, isEmpty, reason: '地址由合作方给，不能写假地址');
+    expect(preset.apiKeyEnv, 'PARTNER_API_KEY');
+    expect(preset.models.map((m) => m.id), contains('partner-chat'));
+    expect(preset.models.first.contextWindow, '128K');
   });
 }
