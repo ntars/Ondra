@@ -141,6 +141,10 @@
         # “1+1 等于几？”这类正确答案可能只有一个字；默认 minChars=2
         # 会把合法短答整段拒收，最终 turn/end 报过滤失败。
         min-chars: 1
+        # 方案 §12：出厂跨轮 4-gram 去重会把「再问一次」的第二个合法答案整条删空
+        # （“在哪里见？”→ 答“南门书店”，再问再答同一地址被判复读）。
+        # 基础聊天不做跨轮复读比较，仅保留段内 4-gram 去重；0 = 只判段内。
+        repeat-recent-count: 0
       inject:
         - ondra-persona-core
         - ondra-emotion-express
