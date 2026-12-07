@@ -249,7 +249,7 @@ void main() {
       'ondra-runtime',
       'ondra-process-host',
       'ondra-boot-settle',
-      'ondra-llm-gateway',
+      'magpie',
     ];
     for (final id in protected) {
       for (final alias in [id, 'alias']) {
@@ -285,8 +285,8 @@ void main() {
     final entries = await readProfilePlugins();
     expect(entries.any((e) => e.id == 'group/ntars'), isFalse);
     expect(entries.any((e) => e.id == 'magpie-local'), isFalse);
-    // T-P0-02 已将 llm-magpie 提到 ondra-llm-gateway 之前，但网关尚未
-    // 提供它需要的模型路由，因此 llm-magpie 仍被阻塞（blockedReason 非空）。
+    // P1 后模型来源由 magpie 插件提供；它仍是必要基础项，不能在插件页关掉。
+    // llm-magpie 条目自身带 disabled 字段，因此同样不可编辑（blockedReason 非空）。
     expect(
       entries.firstWhere((e) => e.id == 'llm-magpie').blockedReason,
       isNotNull,

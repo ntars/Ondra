@@ -9,17 +9,15 @@ import 'app/background_startup.dart';
 import 'app/data_maintenance.dart';
 import 'app/bundled_runtime.dart';
 import 'app/home_dir.dart';
+import 'app/magpie_endpoint.dart';
+import 'app/magpie_warmup.dart';
 import 'app/model_warmup.dart';
 import 'app/ondra_app.dart';
 import 'app/runtime_seed.dart';
 import 'app/window_geometry.dart';
 import 'design/font_face.dart';
 import 'plugins/ondra-core/ondra-ui/ondra-settings/ondra-persona/ui/persona_client.dart';
-import 'plugins/ondra-core/ondra-ui/ondra-settings/ondra-models/ui/model_client.dart';
-import 'plugins/ondra-core/ondra-ui/ondra-settings/ondra-models/ui/model_types.dart';
-import 'plugins/ondra-core/ondra-ui/ondra-settings/ondra-models/ui/runtime_model_config.dart';
 import 'plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
-import 'plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/remote_transport.dart';
 import 'plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport.dart';
 import 'plugins/ondra-core/ondra-ui/ondra-plugins/ui/plugins_client.dart';
 import 'plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_engine.dart';
@@ -81,10 +79,7 @@ Future<void> main() async {
   // 再重排，肉眼能看见一次抖。文件只有几百字节，同步读不会拖慢启动。
   settingsClient.load();
 
-  // 模型基座先读回上一次的提供商与默认模型，再建传输层——
-  // 顺序反了的话，传输层会拿着出厂默认选路，读完配置又得重连一次。
-  modelClient.load();
-
+  // 模型来源由 profile 里的 magpie 插件提供；Dart 侧不再持有模型配置，
   // 数据维护（备份恢复/清空/迁移）需要先停内核再动用户数据——把聊天
   // 客户端的停机协调接进 DataMaintenance。alpha.10 Windows 审查第 2 项：
   // 未注册时这些入口全部被「未接入内核停机协调」拦下。
@@ -109,15 +104,39 @@ Future<void> main() async {
       // 的插件不会被包里的旧快照盖掉（见 lib/app/runtime_seed.dart）。
       StartupStep('seedRuntimeProfile', () async => seedRuntimeProfile()),
       StartupStep('pluginsClient.load', pluginsClient.load),
-      StartupStep('runtimeBinding.start', () {
-        final runtimeBinding = ModelRuntimeBinding(
-          models: modelClient,
-          chat: chatClient,
-          warmup: modelWarmup,
-        );
-        return runtimeBinding.start().timeout(
+      StartupStep('runtime.start', () async {
+        // P1 后模型来源由 profile 里的 magpie 插件决定，Dart 侧只负责接上传输层。
+        // 与旧的启动绑定一样放在首帧之后，8 秒超时不挡界面。
+        // io 版的构造函数不是 const（要建不可变 environment 映射），分析器按
+        // stub 的 const 构造函数误报，这里显式压掉。
+        // ignore: prefer_const_constructors
+        final transport = StdioDshTransport();
+        chatClient.useTransport(transport);
+        final bootConfiguration = settingsClient.captureKernelConfiguration();
+        await chatClient.connect().timeout(
           const Duration(seconds: 8),
           onTimeout: () {},
+        );
+        if (chatClient.connected) {
+          settingsClient.markKernelApplied(bootConfiguration);
+        }
+      }),
+      // 预热排在内核接通之后、且只在内核真的连上时跑：内核没起来时
+      // magpie 端口上没人监听，打过去只会把预热状态机标成 failed，
+      // 用户看到「模型预热失败」却不知道该怪谁。
+      StartupStep('modelWarmup', () async {
+        if (!chatClient.connected) return;
+        final endpoint = readMagpieEndpoint();
+        await startWarmupFromSources(
+          [
+            ModelWarmupSource(
+              name: 'magpie',
+              baseUrl: endpoint?.baseUrl ?? MagpieEndpoint.defaultBaseUrl,
+              model: magpieDefaultModel,
+            ),
+          ],
+          controller: modelWarmup,
+          run: warmUpMagpie,
         );
       }),
     ],
@@ -128,166 +147,6 @@ Future<void> main() async {
   // 自动备份在首帧之后才开始：开机第一秒不该和首帧抢磁盘。
   // 它只在应用活着的时候工作——空谷不常驻后台，见 `BackupScheduler` 的注释。
   backupScheduler.start();
-}
-
-/// 模型配置/密钥的变更统一串行应用。保存时不杀正在生成的聊天：
-/// pending 状态立即可见，队列清空后重连；UI 也可调用 applyPendingRuntime。
-class ModelRuntimeBinding {
-  ModelRuntimeBinding({
-    required this.models,
-    required this.chat,
-    this.warmup,
-    this._createTransport,
-  });
-
-  final ModelClient models;
-  final ChatClient chat;
-  final ModelWarmupController? warmup;
-  final DshTransport Function(Future<void>?)? _createTransport;
-  DshTransport? _transport;
-  DshTransportRoute? _lastRoute;
-  String? _lastAttempt;
-  bool _applying = false;
-  bool _disposed = false;
-
-  Future<void> start() {
-    models.addListener(_changed);
-    chat.addListener(_changed);
-    models.runtimeReconnect = reconnect;
-    return reconnect();
-  }
-
-  void _changed() {
-    if (_disposed || _applying || _lastAttempt == models.runtimeFingerprint) {
-      return;
-    }
-    models.reportRuntimeState(pending: true, applying: false);
-    // 不在 ChatClient 的 onDone 通知栈里切 transport；排队的下一轮优先完成。
-    scheduleMicrotask(() {
-      if (!_disposed &&
-          !_applying &&
-          !chat.busy &&
-          chat.queued.isEmpty &&
-          _lastAttempt != models.runtimeFingerprint) {
-        unawaited(reconnect());
-      }
-    });
-  }
-
-  Future<void> reconnect() async {
-    if (_disposed || _applying) return;
-    if (chat.busy || chat.queued.isNotEmpty) {
-      _lastAttempt = null; // 显式重连（包括外部钥匙串更新）也可排到空闲后。
-      models.reportRuntimeState(pending: true, applying: false);
-      return;
-    }
-    _applying = true;
-    _lastAttempt = models.runtimeFingerprint;
-    models.reportRuntimeState(pending: true, applying: true);
-    // 这一轮连线之前写进装配层的配置，就是这个新内核会读到的配置。
-    // 记下快照，连上之后交给 markKernelApplied —— 否则设置页上那句
-    // 「有配置待内核重载」永远不会消：写入时标了 restartRequired，而
-    // 消解这个标记的唯一入口（markKernelApplied）在 lib/ 里没有调用点，
-    // 只有测试在调。用户每改一次设置就积一条，永久挂着。
-    final bootConfiguration = settingsClient.captureKernelConfiguration();
-    try {
-      final previousClosed = _transport?.close();
-      final configuration = models.currentRuntimeConfig();
-      final previous = _transport;
-      final route = models.transportRoute;
-      // 换路线是一个显式动作：旧会话属于另一条事件流，不能带过去。
-      final routeChanged = _lastRoute != null && _lastRoute != route;
-      _lastRoute = route;
-      String? resumeSessionId;
-      if (!routeChanged && previous is ResumableDshTransport) {
-        resumeSessionId = (previous as ResumableDshTransport).sessionId;
-      }
-      final DshTransport next =
-          _createTransport?.call(previousClosed) ??
-          (route == DshTransportRoute.remote
-              ? RemoteDshTransport(
-                  baseUrl: models.remoteBaseUrl,
-                  launchToken: models.remoteLaunchToken,
-                  provider: configuration.providerId,
-                  model: configuration.modelId,
-                  workingDirectory: ondraUserHome,
-                  // R3 的 session/create 只能复用“空白”会话；普通历史会话
-                  // 不能靠 sessionId 原地重开，否则会把旧历史变成新会话。
-                  resumeSessionId: null,
-                )
-              : StdioDshTransport(
-                  modelConfig: () => configuration,
-                  secretResolver: models.readProviderSecret,
-                  previousClosed: previousClosed,
-                  resumeSessionId: resumeSessionId,
-                ));
-      _transport = next;
-      // R1↔R3 切换时清空本地缓存，避免两条事件流叠加造成消息重复/消失。
-      if (routeChanged) chat.clear();
-      // 先同步换到带 barrier 的传输，重连期间新发送也只能等旧进程退出。
-      chat.useTransport(next);
-      _startWarmup(configuration, next);
-      await chat.connect();
-      // 连上了才算内核真的读了那份配置；没连上就保留待重载标记。
-      if (chat.connected) settingsClient.markKernelApplied(bootConfiguration);
-      models.reportRuntimeState(
-        pending: !chat.connected || _lastAttempt != models.runtimeFingerprint,
-        applying: false,
-        error: chat.offlineReason,
-      );
-    } catch (error) {
-      models.reportRuntimeState(
-        pending: true,
-        applying: false,
-        error: '$error',
-      );
-    } finally {
-      _applying = false;
-      _changed();
-    }
-  }
-
-  void _startWarmup(RuntimeModelConfig configuration, DshTransport transport) {
-    final controller = warmup;
-    if (controller == null ||
-        transport is! WarmableDshTransport ||
-        !configuration.isLoopback ||
-        // 本机网关只是把多家模型合成一个路由，预热网关自身的目录
-        // 没有意义；真正跑在本机推理服务上的 provider 才需要预热。
-        configuration.providerCategory == ProviderCategory.gateway) {
-      return;
-    }
-    final profile = configuration.profile;
-    final baseUrl = '${profile['baseURL'] ?? ''}'.trim();
-    if ('${profile['api'] ?? ''}' != 'openai-completions' || baseUrl.isEmpty) {
-      return;
-    }
-    // 预热是首帧后的后台工作。这里必须不 await：本地模型冷启动约 30s，
-    // 等它会把设置页和后续启动步骤重新拖成“界面在但没反应”。
-    Future<ModelWarmupResult> runWarmup(ModelWarmupRequest _) async {
-      final started = Stopwatch()..start();
-      await (transport as WarmableDshTransport).warmupModel();
-      return ModelWarmupResult(started.elapsed);
-    }
-
-    unawaited(
-      controller.start(
-        ModelWarmupRequest(
-          baseUrl: baseUrl,
-          model: configuration.modelId,
-          run: runWarmup,
-        ),
-      ),
-    );
-  }
-
-  Future<void> dispose() async {
-    _disposed = true;
-    models.removeListener(_changed);
-    chat.removeListener(_changed);
-    models.runtimeReconnect = null;
-    await _transport?.close();
-  }
 }
 
 /// 记一次崩溃。

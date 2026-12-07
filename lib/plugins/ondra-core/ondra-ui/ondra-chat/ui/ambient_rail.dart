@@ -1,3 +1,4 @@
+import '../../../../../app/i18n.dart';
 import 'package:material_ui/material_ui.dart' hide Text;
 import '../../../../../design/text_i18n.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -19,7 +20,6 @@ import './chat_client.dart';
 import './relationship_reading.dart';
 import './neuron_backdrop.dart';
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
-import '../../ondra-settings/ondra-models/ui/model_client.dart';
 import '../../ondra-settings/ui/settings_client.dart';
 
 /// 右栏：跟 TA 说话的地方。
@@ -1394,7 +1394,7 @@ class _RailComposerState extends State<_RailComposer> {
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
                   contentPadding: const EdgeInsets.symmetric(vertical: 6),
-                  hintText: widget.hint,
+                  hintText: OndraI18nScope.translate(context, widget.hint),
                   hintMaxLines: 1,
                   hintStyle: ondraText(15, color: s.hintInk, height: 22 / 15),
                 ),
@@ -1634,12 +1634,14 @@ class _SendButton extends StatelessWidget {
 /// | 段 | 内容 | 来源 |
 /// |---|---|---|
 /// | 输出速度 | `159 token/s` | 这一步的 `outputTokens ÷ 耗时` |
-/// | 会话用量 | `79.8万 token · 缓存命中 63%` | 累计计费 token；`cacheRead ÷ 计费输入` |
-/// | 上下文 | `◯ 4%` | 最近一次请求的输入 ÷ 模型的 contextWindow |
+/// | 缓存命中 | `命中 63%` | `cacheRead ÷ 计费输入` |
 ///
-/// **没有数据时画 `—`，不画 0。** 这三项全部来自内核 `assistant/message`
+/// **没有数据时画 `—`，不画 0。** 这两项全部来自内核 `assistant/message`
 /// 上的 `usage`；没连内核时它们是「不知道」，写成 0 会让用户以为「这一轮
 /// 免费」或者「缓存全没命中」——两者都是编出来的事实。
+///
+/// 旧版第三段「上下文占用环」依赖设置页模型的 `contextWindow`；该 UI 已随
+/// P1 拆除，内核也未把窗口上限报给 Dart，画一个没有分母的百分比就是编数据。
 class _UsageDock extends StatelessWidget {
   const _UsageDock();
 
@@ -1650,15 +1652,9 @@ class _UsageDock extends StatelessWidget {
       animation: chatClient,
       builder: (context, _) {
         final u = chatClient.usage;
-        final limit = _contextWindow();
-        final ratio = (limit > 0 && u.contextTokens > 0)
-            ? (u.contextTokens / limit).clamp(0.0, 1.0)
-            : 0.0;
-
         final speed = u.hasSpeed ? '${u.tps.round()}' : '—';
         final total = u.totalTokens > 0 ? _formatTokens(u.totalTokens) : '—';
         final hit = u.hasCache ? '${(u.cacheHit * 100).round()}' : '—';
-        final used = ratio > 0 ? '${(ratio * 100).round()}' : '—';
 
         return SizedBox(
           height: 26,
@@ -1694,14 +1690,6 @@ class _UsageDock extends StatelessWidget {
                           _Stat(value: hit, unit: '%', skin: s),
                         ],
                       ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _ContextRing(ratio: ratio, skin: s),
-                        const SizedBox(width: 4),
-                        _Stat(value: used, unit: '%', skin: s),
-                      ],
                     ),
                   ],
                 );
@@ -1800,84 +1788,6 @@ class _CylinderPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CylinderPainter old) =>
       old.skin.ink30 != skin.ink30;
-}
-
-/// 上下文占用环：12px，轨道 12% 墨，已用部分强调色。
-///
-/// 不算精确比例也没关系——它在这里的作用是「一眼看出还剩多少余量」，
-/// 精确数字就在它右边。环从 12 点方向顺时针长，和所有进度环同一个直觉。
-class _ContextRing extends StatelessWidget {
-  const _ContextRing({required this.ratio, required this.skin});
-
-  final double ratio;
-  final OndraSkin skin;
-
-  @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: const Size(12, 12), painter: _RingPainter(ratio, skin));
-}
-
-class _RingPainter extends CustomPainter {
-  _RingPainter(this.ratio, this.skin);
-
-  final double ratio;
-  final OndraSkin skin;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 1;
-    final track = Paint()
-      ..color = skin.ink20
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
-    canvas.drawCircle(center, radius, track);
-    if (ratio <= 0) return;
-    final arc = Paint()
-      ..color = OndraColor.accent
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -1.5707963267948966,
-      6.283185307179586 * ratio,
-      false,
-      arc,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _RingPainter old) =>
-      old.ratio != ratio || old.skin.ink20 != skin.ink20;
-}
-
-/// 当前模型的上下文窗口（token）。取不到返回 0，界面据此显示 `—`。
-int _contextWindow() {
-  final id = modelClient.defaultModelId;
-  for (final (_, model) in modelClient.allModelEntries) {
-    if (model.id != id) continue;
-    return _parseCapacity(model.contextWindow);
-  }
-  return 0;
-}
-
-/// `128K` / `1M` / `131072` → token 数。认不出来返回 0（不猜一个默认值）。
-int _parseCapacity(String raw) {
-  final text = raw.trim().toUpperCase().replaceAll(' ', '');
-  if (text.isEmpty) return 0;
-  final match = RegExp(r'^([0-9]+(?:\.[0-9]+)?)([KMB]?)$').firstMatch(text);
-  if (match == null) return 0;
-  final n = double.tryParse(match.group(1)!);
-  if (n == null || n <= 0) return 0;
-  final unit = match.group(2) ?? '';
-  final factor = switch (unit) {
-    'K' => 1024,
-    'M' => 1024 * 1024,
-    'B' => 1024 * 1024 * 1024,
-    _ => 1,
-  };
-  return (n * factor).round();
 }
 
 /// `798000` → `79.8万`；`800000` → `80万`；小于一万就原样。

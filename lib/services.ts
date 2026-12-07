@@ -40,8 +40,8 @@ export const SHARED = Object.freeze({
     STORE: 'ondra-store-sqlite',
     /** 情绪内核。17 个引用。 */
     EMOTION: 'ondra-emotion-core',
-    /** 模型出口网关。14 个引用。 */
-    LLM_GATEWAY: 'ondra-llm-gateway',
+    /** 模型总入口（Magpie）。14 个引用。 */
+    MAGPIE: 'magpie',
     /** 人设内核。10 个引用。 */
     PERSONA: 'ondra-persona-core',
     /** 判重服务。10 个引用——`intake` 里那份重复定义就在这批里。 */
@@ -58,6 +58,24 @@ export const SHARED = Object.freeze({
     RELATIONSHIP: 'ondra-relationship',
     /** 危机四级判定。`crisis` 帧的直接来源。 */
     CRISIS: 'ondra-crisis',
+    /**
+     * 本地模型分支（llama.cpp）。由 `magpie` 通过 `ctx.get()` 软取。
+     *
+     * 注意前缀**不统一**：`magpie-llamacpp` / `magpie-ofm` 是裸短名（与 `magpie` 同一族），
+     * 而 `ondra-bot-core` / `ondra-computer-use` / `ondra-desktop-mcp` 带 `ondra-` 前缀。
+     * 这里一律以**运行时真实注册值**为准：手册 §17.4 的键名表写的是短名，照抄会让
+     * `ctx.get('bot-core')` 永远拿到 undefined，而且不报错。适配器侧同时接受两种写法
+     * （只读查，不复制定义）。
+     */
+    MAGPIE_LLAMACPP: 'magpie-llamacpp',
+    /** 免费模型分支（OpenRouter 风格的免费池）。同上，软取。 */
+    MAGPIE_OFM: 'magpie-ofm',
+    /** 机器人域共同底：五平台适配器的归一/幂等/限流/重连都在这。 */
+    BOT_CORE: 'ondra-bot-core',
+    /** 桌面操作域：截图 + 点击/键入/滚动，给模型当手。 */
+    COMPUTER_USE: 'ondra-computer-use',
+    /** 桌面控制的 MCP 服务端（stdio-only，不出 TCP）。 */
+    DESKTOP_MCP: 'ondra-desktop-mcp',
 });
 
 /**
@@ -88,7 +106,7 @@ export const SERVICE_OWNER: Readonly<Record<SharedServiceKey, string>> = Object.
     [SHARED.MEMORY]: 'cordis-plugin-ondra-memory-core',
     [SHARED.STORE]: 'cordis-plugin-ondra-store-sqlite',
     [SHARED.EMOTION]: 'cordis-plugin-ondra-emotion-core',
-    [SHARED.LLM_GATEWAY]: 'cordis-plugin-ondra-llm-gateway',
+    [SHARED.MAGPIE]: 'cordis-plugin-ondra-magpie',
     [SHARED.PERSONA]: 'cordis-plugin-ondra-persona-core',
     [SHARED.DEDUPE]: 'cordis-plugin-ondra-memory-dedupe',
     [SHARED.EXTRACT]: 'cordis-plugin-ondra-memory-extract',
@@ -97,4 +115,9 @@ export const SERVICE_OWNER: Readonly<Record<SharedServiceKey, string>> = Object.
     [SHARED.WINDOW]: 'cordis-plugin-ondra-window',
     [SHARED.RELATIONSHIP]: 'cordis-plugin-ondra-relationship',
     [SHARED.CRISIS]: 'cordis-plugin-ondra-crisis',
+    [SHARED.MAGPIE_LLAMACPP]: 'cordis-plugin-ondra-magpie-llamacpp',
+    [SHARED.MAGPIE_OFM]: 'cordis-plugin-ondra-magpie-ofm',
+    [SHARED.BOT_CORE]: 'cordis-plugin-ondra-bot-core',
+    [SHARED.COMPUTER_USE]: 'cordis-plugin-ondra-computer-use',
+    [SHARED.DESKTOP_MCP]: 'cordis-plugin-ondra-desktop-mcp',
 });

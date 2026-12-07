@@ -19,7 +19,9 @@ import '../ondra-settings/ui/console_sheet.dart';
 import '../ondra-backup/ui/timeline/timeline_stage.dart';
 import '../ondra-browser/ui/browser_client.dart';
 import '../ondra-browser/ui/browser_page.dart';
-import '../ondra-chat/ui/ambient_rail.dart';
+import '../ondra-chat/ui/ambient_rail.dart' show OndraRailActionButton;
+import '../ondra-chat/ui/chat_page.dart';
+import '../ondra-status/ui/status_rail.dart';
 import '../ondra-onboarding/ui/onboarding_gate.dart';
 import 'side_rail.dart';
 
@@ -43,7 +45,7 @@ class OndraChassis extends StatelessWidget {
   /// 右栏宽度槽的定位键。
   ///
   /// 右栏内容是按「排版宽度」布局后再裁切的（收纳途中内容宽 280、槽只有 120），
-  /// 所以 `OndraAmbientRail` 自身的尺寸恒等于排版宽度，不是栏宽。要量真实的
+  /// 所以 `OndraStatusRail` 自身的尺寸恒等于排版宽度，不是栏宽。要量真实的
   /// 开合进度，只能量这个槽——界面本身不用它，给测试与调试定位用。
   static const Key railSlotKey = Key('ondra.rail.slot');
 
@@ -176,7 +178,7 @@ class _WideBody extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 左栏照常，**不受展开影响**：展开讲的是「让对话接管中栏」，
+            // 左栏照常，**不受展开影响**：展开讲的是「让右栏接管整张纸」，
             // 不是「把左栏收走」。左栏开不开一直是用户自己的选择，
             // 一个和它无关的按钮不该顺手改掉它。
             //
@@ -197,7 +199,10 @@ class _WideBody extends StatelessWidget {
                     focus: st.chatFocus,
                     open: st.railOpen,
                     builder: (context, railWidth) => _WideSplit(
-                      page: page,
+                      page: _MiddleStage(
+                        page: page,
+                        showPage: st.activeId != OndraRegistry.chatId,
+                      ),
                       paperWidth: box.maxWidth,
                       railWidth: railWidth,
                     ),
@@ -219,6 +224,41 @@ class _WideBody extends StatelessWidget {
           top: 15,
           child: OndraRailToggle(onTap: st.toggleSidebar, color: s.ink80),
         ),
+      ],
+    );
+  }
+}
+
+/// 中栏的两层：聊天常在下面，功能页盖在上面。
+///
+/// 为什么不「选中项直接替换中栏」：聊天的输入框草稿与消息列表的滚动位置都活在
+/// 组件树里（`TextEditingController` 是 `_RailComposer` 的 State），换掉就等于
+/// 每看一次记忆星图就把没发出去的那句话弄丢一次。所以聊天像手机端那样常驻底层，
+/// 选中别的板块时只是「盖上来」；点回「聊天」就是撤掉覆盖层，一切原样。
+///
+/// 覆盖层是不透明的页面（`OndraPage` 自带底色），同时挡住指针与键盘焦点：
+/// 被盖住的聊天不该还能被 Tab 进去打字——那会打出用户看不见的字。
+class _MiddleStage extends StatelessWidget {
+  const _MiddleStage({required this.page, required this.showPage});
+
+  final Widget page;
+
+  /// 当前选中的是不是聊天页。是就不盖：聊天本来就在下面。
+  final bool showPage;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeFocus(
+          excluding: showPage,
+          child: IgnorePointer(
+            ignoring: showPage,
+            child: const OndraChatPage(),
+          ),
+        ),
+        if (showPage) page,
       ],
     );
   }
@@ -265,7 +305,7 @@ class _RailTrackState extends State<_RailTrack>
 
   double get _target => widget.focus
       ? widget.paperWidth
-      : (widget.open ? OndraAmbientRail.width : 0.0);
+      : (widget.open ? OndraStatusRail.width : 0.0);
 
   @override
   void initState() {
@@ -339,7 +379,7 @@ class _RailTrackState extends State<_RailTrack>
 /// 1. **右栏比 280 窄时，内容不重排**（宽度按 280 裁掉左侧）。否则收纳途中
 ///    表头会一路挤到 0、输入盒从 140 高缩成一条线，200ms 里整栏都在抽搐。
 /// 2. **右栏比 280 宽时，中栏不重排**（内容冻结在三栏宽度，被右栏从右侧盖住）。
-///    沉浸要的是「对话接管这一屏」，不是「把页面挤成一条」——挤扁的页面
+///    沉浸要的是「状态面板接管这一屏」，不是「把页面挤成一条」——挤扁的页面
 ///    会先重排成畸形，再消失，那一段比直接切还难看。
 ///
 /// 于是整个过渡里没有任何一栏发生变形：只有右栏在长，中栏在让。
@@ -363,15 +403,15 @@ class _WideSplit extends StatelessWidget {
     // 宽于 280（沉浸途中）时冻结在三栏宽度。
     final stageLayout = math.max(
       stage,
-      math.max(paperWidth - OndraAmbientRail.width, 1.0),
+      math.max(paperWidth - OndraStatusRail.width, 1.0),
     );
     // 右栏排版宽度：低于 280 时冻结，高于 280 时跟随——它要真的变宽，
     // 沉浸才不是「一张 280 宽的图被拉大」。
-    final railLayout = math.max(rail, OndraAmbientRail.width);
+    final railLayout = math.max(rail, OndraStatusRail.width);
     // 沉浸程度：0 = 第三栏，1 = 整页。只喂给分界线与神经元底纹。
     final focusAmount =
-        ((rail - OndraAmbientRail.width) /
-                math.max(paperWidth - OndraAmbientRail.width, 1.0))
+        ((rail - OndraStatusRail.width) /
+                math.max(paperWidth - OndraStatusRail.width, 1.0))
             .clamp(0.0, 1.0);
 
     return Stack(
@@ -400,15 +440,14 @@ class _WideSplit extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   minWidth: railLayout,
                   maxWidth: railLayout,
-                  // 收起后这一栏还在树上（保住对话列表的滚动位置与输入框里的
-                  // 草稿），但它已经看不见了——所以既要挡住点击，也要挡住
-                  // 键盘：否则 Tab 会走进一个宽 0 的输入框，用户打得进去、
-                  // 却永远看不到自己打了什么。
+                  // 收起后这一栏还在树上（保住状态正文的滚动位置与已展开的
+                  // 面板），但它已经看不见了——所以既要挡住点击，也要挡住
+                  // 键盘：否则 Tab 会走进一条宽 0 的列表，焦点落在看不见的字上。
                   child: ExcludeFocus(
                     excluding: rail < 1,
                     child: IgnorePointer(
                       ignoring: rail < 1,
-                      child: OndraAmbientRail(focusAmount: focusAmount),
+                      child: OndraStatusRail(focusAmount: focusAmount),
                     ),
                   ),
                 ),
@@ -426,7 +465,7 @@ class _WideSplit extends StatelessWidget {
           right: 14,
           top: 6,
           child: OndraRailActionButton(
-            filled: rail < OndraAmbientRail.width * 0.5,
+            filled: rail < OndraStatusRail.width * 0.5,
           ),
         ),
       ],
@@ -611,7 +650,7 @@ class _MobileBodyInner extends StatelessWidget {
           Positioned.fill(
             child: Padding(
               padding: EdgeInsets.only(top: top, bottom: bottom + keyboard),
-              child: const OndraAmbientRail(focusAmount: 1),
+              child: const OndraChatPage(),
             ),
           ),
 
@@ -782,7 +821,12 @@ class _MobileDrawer extends StatelessWidget {
                     // 手机上选中一项 = 离开聊天去看那一页。桌面传 null 走默认。
                     child: Padding(
                       padding: EdgeInsets.only(top: topInset),
-                      child: OndraSideRail(onSelected: st.openMobilePage),
+                      child: OndraSideRail(
+                        onSelected: (id) => st.openMobilePage(
+                          id,
+                          chatId: OndraRegistry.chatId,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -846,7 +890,7 @@ class _CompactBody extends StatelessWidget {
         Positioned.fill(
           child: _Paper(child: ClipRect(child: page)),
         ),
-        // 紧凑形态下两颗浮键都放在左上角一行里：右栏是聊天窗口，永远在场，
+        // 紧凑形态下两颗浮键都放在左上角一行里：右栏是状态面板，永远在场，
         // 它的入口不能跟着页面有无助手声明时隐时现。
         if (!st.sidebarOpen || !st.railOpen)
           Positioned(
@@ -887,8 +931,8 @@ class _CompactBody extends StatelessWidget {
             child: _Drawer(
               fromLeft: false,
               child: SizedBox(
-                width: OndraAmbientRail.width,
-                child: OndraAmbientRail(),
+                width: OndraStatusRail.width,
+                child: OndraStatusRail(),
               ),
             ),
           ),

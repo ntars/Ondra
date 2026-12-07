@@ -28,11 +28,19 @@
 //   node tool/sync_plugin_profile.mjs --from <目录>      # 指定源
 //   node tool/sync_plugin_profile.mjs --dest <目录>      # 指定输出（测试用）
 //   node tool/sync_plugin_profile.mjs --check           # 只比对，不写（CI 用）
+//   node tool/sync_plugin_profile.mjs --force           # 目标有未提交改动时仍然覆盖
+//
+// ## 方向提醒（2026-12-07 事故后加）
+//
+// 本工具是「用运行时覆盖仓库」。仓库里一旦有未提交的实现改动，这个方向就会
+// 静默回退它们（删文件、退版本、改回旧配置，全都不报错）。所以目标有未提交
+// 改动时默认拒绝执行，必须显式 `--force`。
 //
 // 同步后 `plugin-profile/` 的变化应当**看起来合理**再提交：包数量、包名列表
 // 的增减都意味着内核行为变了。
 
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -321,6 +329,30 @@ function buildWanted() {
   return wanted;
 }
 
+/**
+ * 目标目录里有没有「还没提交的改动」。
+ *
+ * 这是 2026-12-07 那次事故的直接防线：一次同步把仓库里 20 多个文件的未提交改动
+ * 覆盖成了本机 profile 里的旧版本，删掉两个新文件、回退九份实现，**而且全程没有报错**。
+ * 同步是「用运行时覆盖仓库」的方向，一旦仓库里有未提交的工作，这个方向就是数据损失。
+ */
+function uncommittedInDest() {
+  try {
+    const out = execFileSync('git', ['-C', DEST, 'status', '--porcelain', '.'], {
+      encoding: 'utf8',
+    });
+    return out.trim() === '' ? [] : out.trim().split('\n');
+  } catch {
+    /*
+     * 拿不到 git 状态 = **不知道**目标里有没有未提交改动。
+     * 早先这里返回 `[]`（当成干净），结果是「git 命令写错了 cwd → 报错 → 当作干净 →
+     * 照旧覆盖」：一次真实的第二次覆盖事故就是这么发生的。
+     * 不确定时按脏处理：宁可让人加 --force，也不要静默回退别人的工作。
+     */
+    return ['（无法读取 git 状态：按有未提交改动处理）'];
+  }
+}
+
 async function main() {
   if (!fs.existsSync(SRC)) {
     die(`找不到 profile 源：${SRC}`,
@@ -330,6 +362,15 @@ async function main() {
   say(`源      : ${SRC}`);
   say(`目标    : ${DEST}`);
   say(checkOnly ? '模式    : 只比对（--check）' : '模式    : 同步');
+
+  if (!checkOnly && !args.includes('--force')) {
+    const dirty = uncommittedInDest();
+    if (dirty.length > 0) {
+      die(`目标目录里有 ${dirty.length} 处未提交改动，拒绝同步（会覆盖它们）`,
+        '先提交或备份，再重跑；确认要覆盖请加 --force。\n' +
+        dirty.slice(0, 10).map(line => `        ${line}`).join('\n'));
+    }
+  }
 
   const wanted = buildWanted();
 

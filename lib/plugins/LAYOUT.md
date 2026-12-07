@@ -20,16 +20,15 @@ lib/plugins/
 │  ├─ ondra-ui/                         UI 总层（注册表 / 壳状态 / 三栏外壳）
 │  │  ├─ ui/                            chassis · side_rail · boot_screen
 │  │  │                                 module · registry · shell_state
-│  │  ├─ ondra-status/                  状态面板
+│  │  ├─ ondra-status/                  状态面板（宽版给沉浸 / 窄版锁右栏）
 │  │  ├─ ondra-memory/                  记忆星图
 │  │  ├─ ondra-history/                 历史对话
 │  │  ├─ ondra-backup/                  备份还原
 │  │  ├─ ondra-transfer/                导入导出（数据 / 人设 / 配置，不含插件）
 │  │  ├─ ondra-guide/                   使用教程
 │  │  ├─ ondra-plugins/                 插件管理：导入 / 安装 / 卸载 / 导出
-│  │  ├─ ondra-chat/                    右栏整块（直连 dsh 内核）
+│  │  ├─ ondra-chat/                    中栏聊天整块（直连 dsh 内核）
 │  │  ├─ ondra-beichen-api/             合作 API：预设目录，整包可替换
-│  │  ├─ ondra-llama/                   本地模型：GGUF 下载 + llama-server 生命周期
 │  │  ├─ ondra-browser/                 网页浏览：白名单 + WKWebView（被动出现，无导航项）
 │  │  ├─ ondra-model/                   模型网关（运行时侧：解析 / 校验 / 默认模型）
 │  │  ├─ ondra-desktop-pet/             桌宠窗：桌面图标层之下（原生独立 NSWindow，不吃点击）
@@ -46,12 +45,11 @@ lib/plugins/
 │  │  │  ├─ ondra-log-dialog/           对话日志
 │  │  │  ├─ ondra-log-plugin/           插件日志
 │  │  │  └─ ondra-log-system/           系统日志
-│  │  └─ ondra-settings/                设置容器（5 类，一条清单不分段）
+│  │  └─ ondra-settings/                设置容器（4 类，一条清单不分段）
 │  │     ├─ ondra-general/              1 通用设置
-│  │     ├─ ondra-models/               2 模型基座（六类来源 + 预设 + 检测）
-│  │     ├─ ondra-channels/             3 通道接口（QQ 机器人等）
-│  │     ├─ ondra-persona/              4 人设设定（含对话 / 记忆 / 语音）
-│  │     └─ ondra-about/                5 关于空谷（含隐私 / 反馈）
+│  │     ├─ ondra-channels/             2 通道接口（QQ 机器人等）
+│  │     ├─ ondra-persona/              3 人设设定（含对话 / 记忆 / 语音）
+│  │     └─ ondra-about/                4 关于空谷（含隐私 / 反馈）
 ├─ ondra-extensions/                    随包默认、可关闭（当前为空）
 ├─ dsh-base/                            dsh 内核（真身在随包运行时里，见 README 7.4）
 └─ ondra-custom/                        用户自装插件（当前为空）
@@ -80,13 +78,12 @@ channel / emotion / model / relationship / runtime / store / voice 七个目录
 | ondra-channel | `ondra-ui/ondra-channel` | 适配器 + 一条投递队列 |
 | ondra-voice | `ondra-ui/ondra-voice` | 朗读计划（只念前两段） |
 | ondra-beichen-api | `ondra-ui/ondra-beichen-api` | 合作 API 预设（地址 / 密钥变量名 / 模型目录），整包可换 |
-| ondra-llama | `ondra-ui/ondra-llama` | 本地部署：找 llama-server、下 GGUF、起停进程、读 `/v1/models` |
 | ondra-browser | `ondra-ui/ondra-browser` | 白名单 + 内嵌 WKWebView；**被动出现**，不占左栏 |
 | ondra-model | `ondra-ui/ondra-model` | provider / model 解析与校验 |
 | ondra-store | `ondra-ui/ondra-store` | 原子写 / 坏文件回落 / 快照 |
 | ondra-runtime | `ondra-ui/ondra-runtime` | 状态机 + 指数退避 |
 | ondra-plugins | `ondra-ui/ondra-plugins` | 导入 / 安装 / 卸载 / 导出 |
-| ondra-chat | `ondra-ui/ondra-chat` | 右栏整块：会话流 + 内核接线 |
+| ondra-chat | `ondra-ui/ondra-chat` | 中栏聊天整块（`chat_page.dart`）+ 内核接线；右栏不再放它 |
 
 界面侧的 15 条清单在 `assets/plugins/manifest.json`（插件扩展页的数据源）。
 
@@ -105,8 +102,8 @@ ondra-xxx/
 1. 依赖单向：`ui/` → 投影 → 插件服务；插件之间不 import 彼此的 `ui/`。
 2. `ondra-ui` 不认识任何具体页面，只认注册表条目。
 3. 共享代码只有 `lib/design/` 与 `lib/data/`（纯数据）。
-4. 设置面板 5 类，全部在 `ondra-settings` 下，**不分段、无分割线**：
-   通用 / 模型基座 / 通道 / 人设设定 / 关于空谷。对话偏好、记忆与数据、语音并入人设；
+4. 设置面板 4 类，全部在 `ondra-settings` 下，**不分段、无分割线**：
+   通用 / 通道 / 人设设定 / 关于空谷（模型基座随 P1 拆除）。对话偏好、记忆与数据、语音并入人设；
    隐私与安全、问题反馈并入关于。「插件设置」类已删除（插件管理在 `ondra-plugins`）。
 5. `ondra-transfer` 只管数据 / 人设 / 配置，插件的导入导出归 `ondra-plugins`。
 6. 每个 `plugin.json` 必须有 `kind`：

@@ -1,5 +1,4 @@
 import '../chat_client.dart';
-import '../../../ondra-settings/ondra-models/ui/runtime_model_config.dart';
 
 /// 浏览器里没有子进程，如实说明即可——不假装能连。
 class StdioDshTransport implements DshTransport, ResumableDshTransport {
@@ -15,8 +14,6 @@ class StdioDshTransport implements DshTransport, ResumableDshTransport {
   const StdioDshTransport({
     this.modelId = 'group/ntars',
     this.provider = 'magpie',
-    RuntimeModelConfig Function()? modelConfig,
-    Future<String?> Function(String)? secretResolver,
     String? binary,
     Map<String, String>? environment,
     List<String> binaryArgs = const [],

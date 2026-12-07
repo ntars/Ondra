@@ -10,7 +10,7 @@ import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-logs/ui/log_page.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-logs/ui/log_types.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_page.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_types.dart';
-import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-status/ui/status_page.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-status/ui/status_body.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-status/ui/status_types.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_actions.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_model.dart';

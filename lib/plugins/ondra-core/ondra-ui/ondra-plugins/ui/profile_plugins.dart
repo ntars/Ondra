@@ -41,7 +41,7 @@ String? profilePluginProtection(String id, String package) {
     'ondra-boot-settle',
     'ondra-config-schema',
     'ondra-privacy',
-    'ondra-llm-gateway',
+    'magpie',
     'ondra-dialogue',
     'ondra-dialogue-protocol',
   };

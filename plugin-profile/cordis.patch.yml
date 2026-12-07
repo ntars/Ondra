@@ -48,11 +48,50 @@
       name: '@ondra/cordis-plugin-ondra-data-migrate'
       inject:
         - ondra-store-sqlite
+    # Magpie 是唯一模型入口（§17.5.2 / P2）。分支通过 ctx.get() 软取，
+    # 缺席时 available=false 降级而不是崩；关掉它就不能聊天，所以 closable 语义由插件声明承担。
+    - id: magpie
+      name: '@ondra/cordis-plugin-ondra-magpie'
+    # P5/P7 新增域：机器人与桌面控制。默认 disabled，开启才注册服务；
+    # 单插件单能力，关掉任一域不影响桌面聊天（§17.3 / §17.10 回滚路径）。
+    # 两个模型分支：由 `magpie` 通过 `ctx.get('magpie-<key>')` 软取，
+    # 缺席/关掉都只让对应分支不可用，不影响总入口与另一分支（R-04 字段不共用）。
+    - id: magpie-llamacpp
+      name: '@ondra/cordis-plugin-ondra-magpie-llamacpp'
+    - id: magpie-ofm
+      name: '@ondra/cordis-plugin-ondra-magpie-ofm'
+    - id: bot-core
+      name: '@ondra/cordis-plugin-ondra-bot-core'
+      disabled: true
+    # 五个平台适配器：默认全关。机器人要用户自己填凭据（appId/appSecret/token 等），
+    # `disabled: true` 只是「装了不跑」；打开某个平台 = 把它的 disabled 去掉并填配置。
+    # 它们都由 `bot-core` 通过 `ctx.get('<平台服务键>')` 软取，缺席只让该平台不可用。
+    - id: bot-qq
+      name: '@ondra/cordis-plugin-ondra-bot-qq'
+      disabled: true
+    - id: bot-wecom
+      name: '@ondra/cordis-plugin-ondra-bot-wecom'
+      disabled: true
+    - id: bot-feishu
+      name: '@ondra/cordis-plugin-ondra-bot-feishu'
+      disabled: true
+    - id: bot-dingtalk
+      name: '@ondra/cordis-plugin-ondra-bot-dingtalk'
+      disabled: true
+    - id: bot-wechat-claw
+      name: '@ondra/cordis-plugin-ondra-bot-wechat-claw'
+      disabled: true
+    - id: computer-use
+      name: '@ondra/cordis-plugin-ondra-computer-use'
+      disabled: true
+    - id: desktop-mcp
+      name: '@ondra/cordis-plugin-ondra-desktop-mcp'
+      disabled: true
     - id: ondra-dialogue
       name: '@ondra/cordis-plugin-ondra-dialogue'
       inject:
         - ondra-dialogue-protocol
-        - ondra-llm-gateway
+        - magpie
         - ondra-persona-assemble
         - ondra-worldbook
     - id: ondra-dialogue-protocol
@@ -197,8 +236,7 @@
     # 压缩触发线**按 provider 算**（手册 §0B.3 / T-P2-04）。
     # 公式：thresholdTokens = min(W × ratio, W − 预留 − headroom)
     # 判据：W − 预留 − headroom > W × 0.3（否则第二项过小甚至为负，min() 取下界 → 压缩实际不触发）
-    # 三条路由窗口各不相同（1000000 / 1048576 / 262144），共用一套默认值必然在小窗口上失效：
-    # 262144 若按方案预留 256000，第二项是 −59392 → min() 取负数 → 「聊到 26 万 token 后开始丢开头」而不报错。
+    # P1 只剩 magpie 一条路由；旧配方里另两条窗口（1048576 / 262144）随 provider 一起撤除。
     - id: compaction-basic
       name: '@deepseek-ai/dsh-compaction-basic'
       config:
@@ -206,40 +244,12 @@
         thresholdRatio: 0.8
         headroomTokens: 65536
         modelPolicies:
-          # ondra-ui-magpie：1048576 − 8192 − 65536 = 974848 > 1048576×0.3 = 314573 ✔
-          #   → 阈值 min(838861, 974848) = 838861
-          - provider: ondra-ui-magpie
-            model: group/ntars
-            maxTokens: 8192
-            thresholdRatio: 0.8
-            headroomTokens: 65536
           # magpie：1000000 − 8192 − 65536 = 926272 > 300000 ✔ → 阈值 min(800000, 926272) = 800000
           - provider: magpie
             model: group/ntars
             maxTokens: 8192
             thresholdRatio: 0.8
             headroomTokens: 65536
-          # local-qwen：262144 − 32768 − 65536 = 163840 > 78643 ✔ → 阈值 min(209715, 163840) = 163840
-          #   这是「第二项真正起作用」的那条路由：1.0 窗口上第二项从来没赢过，只有它证明公式不是摆设。
-          - provider: local-qwen
-            model: qwen3.6-35b-a3b
-            maxTokens: 32768
-            thresholdRatio: 0.8
-            headroomTokens: 65536
-    - id: ondra-llm-gateway
-      name: '@ondra/cordis-plugin-ondra-llm-gateway'
-      disabled: false
-      # 网关默认 sources 为空（刻意空：它不知道怎么路由到别人的模型）。
-      # 这里把上面的 magpie 路由填进去，记忆提炼 / 做梦 / 评估才有模型可用。
-      config:
-        sources:
-          # 本机网关首次请求要等模型侧排队，20s 首块超时偶尔不够，放宽到 120s。
-          - id: magpie-local
-            kind: local
-            provider: magpie
-            model: group/ntars
-            priority: 10
-            timeoutMs: 120000
     - id: ondra-log-zh
       name: '@ondra/cordis-plugin-ondra-log-zh'
       inject:
@@ -264,7 +274,7 @@
       inject:
         - ondra-memory-core
         - ondra-store-sqlite
-        - ondra-llm-gateway
+        - magpie
     # 三支做梦 = 三个实例。分支在构造时定死（run() 见到 mode 不一致会返回 mode-mismatch，
     # 不会偷偷按配置跑），所以靠 service-key 区分；副键由 resolveServiceKey 读。
     - id: ondra-memory-dream-light
@@ -280,7 +290,7 @@
       inject:
         - ondra-memory-core
         - ondra-store-sqlite
-        - ondra-llm-gateway
+        - magpie
         - ondra-memory-graph
       config:
         service-key: ondra-memory-dream-surreal
@@ -506,7 +516,7 @@
           # targets 里重启它们，反而在 restart 的作用域里取不到服务
           # （实测：重启后的 lexicon 实例立刻报「路径服务未装载」）。
           # 所以这三个移出名单，只留仍靠软依赖抢跑的插件。
-          - ondra-llm-gateway
+          - magpie
           - ondra-memory-extract
           - ondra-memory-dream
           - ondra-dialogue
@@ -523,7 +533,3 @@
 # 本地网关 magpie（/Applications/magpie.app，127.0.0.1:3425）。
 # 它是 OpenAI 兼容网关（/v1/chat/completions、/v1/messages 都有），
 
-# BEGIN ONDRA APP-MANAGED MODEL v1
-- {"id":"llm-magpie","name":"@deepseek-ai/dsh-llm-pi-ai","config":{"providers":{"magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"星玖优选","contextWindow":1000000,"maxTokens":8192}]},"ondra-ui-magpie":{"displayName":"Magpie 本地网关","api":"openai-completions","baseURL":"http://127.0.0.1:3425/v1","apiKeyEnv":"MAGPIE_API_KEY","defaultContextWindow":1000000,"defaultMaxTokens":8192,"models":[{"id":"group/ntars","name":"group/ntars","contextWindow":1048576,"maxTokens":8192,"input":["text"],"reasoningEfforts":{"medium":"medium"}}],"reasoning":"medium"},"local-qwen":{"displayName":"本地 Qwen3.6-35B-A3B","api":"openai-completions","baseURL":"http://127.0.0.1:1234/v1","apiKeyEnv":"QWEN_LOCAL_API_KEY","defaultContextWindow":262144,"defaultMaxTokens":32768,"models":[{"id":"qwen3.6-35b-a3b","name":"Qwen3.6-35B-A3B","contextWindow":262144,"maxTokens":32768}]}}}}
-- {"id":"ondra-llm-gateway","name":"@ondra/cordis-plugin-ondra-llm-gateway","config":{"sources":[{"id":"ondra-ui-current","kind":"local","provider":"ondra-ui-magpie","model":"group/ntars","credentialRef":"MAGPIE_API_KEY","priority":10,"timeoutMs":120000}]}}
-# END ONDRA APP-MANAGED MODEL v1

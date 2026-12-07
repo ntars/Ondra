@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ondra/app/magpie_endpoint.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport_io.dart';
 
@@ -720,6 +721,15 @@ class _Fixture {
     Directory('$kernelHome/profiles/ondra').createSync(recursive: true);
     return _transport = StdioDshTransport(
       inheritLoginShellEnvironment: false,
+      // 端口探测会真实 bind 3425：开发机同时开着另一个 Ondra 时这里会换端口，
+      // 测试不该因此变红。固定成默认端口 + 不出 patch，把变量关掉。
+      magpiePlan: () async => const MagpieLaunchPlan(
+        endpoint: MagpieEndpoint(
+          port: MagpieEndpoint.defaultPort,
+          baseUrl: MagpieEndpoint.defaultBaseUrl,
+        ),
+        patchPath: null,
+      ),
       binary: node,
       binaryArgs: [
         ...?binaryArgs,

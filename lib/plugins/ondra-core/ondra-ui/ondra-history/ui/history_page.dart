@@ -148,7 +148,7 @@ class _HistoryListState extends State<_HistoryList> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    _loading ? '~/.ondra/dsh/sessions' : '在右栏说第一句话，会话就会出现在这里。',
+                    _loading ? '~/.ondra/dsh/sessions' : '在中栏说第一句话，会话就会出现在这里。',
                     style: ondraText(11, color: s.ink25, height: 16 / 11),
                   ),
                 ],

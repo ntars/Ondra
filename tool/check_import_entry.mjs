@@ -92,14 +92,19 @@ else
 // 假 store 只够测逻辑。`ready` 手工置真：这条门禁测的是导入纪律，不是建 schema。
 function makeRepo() {
     const rows = new Map();
+    /*
+     * 假 store 也要**分表**：`importFacts` 会先查墓碑（§18「撤回优先于备份」）。
+     * 一律回 `rows.size` 的话，`tombstoned()` 会把每条导入都判成「已被撤回」，
+     * 于是这个门禁测到的是墓碑分支，而不是它本来要测的导入纪律。
+     */
     const store = {
         state: 'open',
-        get: (_table, { id }) => rows.get(id),
+        get: (table, { id }) => (table === 'memory_tombstone' ? undefined : rows.get(id)),
         insert: (_table, row) => rows.set(row.id, row),
         upsert: (_table, row) => rows.set(row.id, row),
         update: (_table, id, patch) => rows.set(id, { ...rows.get(id), ...patch }),
-        count: () => rows.size,
-        select: () => [...rows.values()],
+        count: (table) => (table === 'memory_tombstone' ? 0 : rows.size),
+        select: (table) => (table === 'memory_tombstone' ? [] : [...rows.values()]),
         transaction: fn => fn(),
         exec: () => undefined,
         runSql: () => undefined,
