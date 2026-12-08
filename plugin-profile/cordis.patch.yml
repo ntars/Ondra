@@ -2,6 +2,22 @@
 # 每个包都是独立根插件；id 用包名去掉 @ondra/cordis-plugin- 前缀，
 # 与它自己的 cordis.patch.yml 里写的 id 一致。
 - insert:
+    - id: storage
+      name: '@deepseek-ai/dsh-storage'
+    - id: storage-json
+      name: '@deepseek-ai/dsh-storage-json'
+      config:
+        root: !!js "(process.env.DSH_HOME || ((process.env.HOME || process.env.USERPROFILE) + '/.ondra/dsh')) + '/storage'"
+    - id: storage-domain
+      name: '@deepseek-ai/dsh-storage-domain'
+      config:
+        backend: json
+    - id: schedule
+      name: '@deepseek-ai/dsh-schedule'
+    - id: tool-schedule
+      name: '@deepseek-ai/dsh-tool-schedule'
+      inject:
+        - schedule
     # ── L0：身份与路径 ──────────────────────────────────────────
     # 这两个必须在最前面。其余插件大多是「取不到就退回内存态」的软依赖：
     # 它们 apply 时同步 ctx.get()，只要这两个还没 provide，就会安静地
@@ -27,8 +43,6 @@
         - ondra-path-layout
     - id: ondra-memory-core
       name: '@ondra/cordis-plugin-ondra-memory-core'
-      inject:
-        - ondra-store-sqlite
     # ── 其余插件 ────────────────────────────────────────────────
     - id: ondra-absence
       name: '@ondra/cordis-plugin-ondra-absence'
