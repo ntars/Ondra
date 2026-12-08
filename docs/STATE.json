@@ -99,7 +99,13 @@
     "check_initiative_evidence.mjs 扩到 18 项（含 5 项接线断言）；反证：绕过闸门后接线断言变红",
     "tool/check_assemble_dry_run.mjs 通过（7 项断言：预检能跑、缺项列名、不落盘不补装）",
     "tool/check_release_notes.mjs 21 项断言；反证：把 create 分支换回 --generate-notes，「不再向 gh release 传」与「create 分支用 --notes-file」两条转红，恢复后转绿。",
-    "v1.0.1 / v1.0.2 线上正文已改写为 CHANGELOG 明文（长度 733 / 810，无 Full Changelog、无 compare/ 链接）；notes-only 工作流实跑两次成功（48050684520 / 48050801010，11s，windows/android/macos/release 全部 skipped）。"
+    "v1.0.1 / v1.0.2 线上正文已改写为 CHANGELOG 明文（长度 733 / 810，无 Full Changelog、无 compare/ 链接）；notes-only 工作流实跑两次成功（48050684520 / 48050801010，11s，windows/android/macos/release 全部 skipped）。",
+    "v1.0.2 发行版已发布（7 资产：macOS dmg/zip, Windows exe/zip, Android universal/arm64 APK, SHA256SUMS.txt）；正文取自 CHANGELOG 明文（810 字，无 Full Changelog、无 compare/ 链接）。",
+    "v1.0.1 发行版正文已改写为 CHANGELOG 明文（733 字，无 Full Changelog、无 compare/ 链接）。",
+    "notes-only 工作流实跑两次成功（48050684520 / 48050801010，11s，windows/android/macos/release 全部 skipped）。",
+    "check_release_notes.mjs 28 项断言；反证：把 create 分支换回 --generate-notes，「不再向 gh release 传」与「create 分支用 --notes-file」两条转红，恢复后转绿。",
+    "check_bot_wecom 偶发判红：「sameDigest 拒篡改」末位固定换 '0'，sha1 末位本就是 '0' 时（约 1/16）这串等于原文；实测 20 次红 2 次。改成末位是 '0' 才换 '1'，加「篡改样本确实不同」自检；连跑 25 次全绿。",
+    "chat_history_test.dart 偶发判红：_persistTurn 是 unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红 (852/1/21)。ChatClient 露出 lastPersist，测试等它。"
   ],
   "nextCard": null,
   "openItems": [
@@ -112,14 +118,17 @@
     "P6 全部完成：T-P6-01 CI 体积回退告警已实现（0/0）",
     "所有阶段（P0~P6）全部完成，项目进入维护期",
     "CI 的 windows-test 工作流仍是红的（最近一次 119 个用例失败：transfer_engine / history_sessions / feedback_store / llama_client 等，多是路径与文件名在 Windows 上的语义差异，以及 late 变量在 setUpAll 失败后继续使用）。这只挡测试、不挡发行：release 工作流的 windows job 是绿的。",
-    "界面分工对调（2026-12-07）：中栏改为聊天、右栏锁死状态面板；README 中英 20 张截图已用无头 Chrome（semantics 点击）重出，版本仍是已发布的 1.0.1+25，未发版。",
+    "界面分工对调（2026-12-07）：中栏改为聊天、右栏锁死状态面板；README 中英 20 张截图已用无头 Chrome（semantics 点击）重出，版本仍是已发布的 1.0.2+26，未发版。",
     "手册 §0★.2 的 22 条 docx 对账：**22 / 22 已落地或已验证**（§4「当前不成立」、§9「已达标」，其余已落地），每条挂着可复跑门禁；决定见 `docs/ENGINE-DECISIONS.md` D-1…D-12，交接见 `docs/HANDOFF.md` 顶部",
     "下一轮可做：read_history 的模型侧工具入口（本仓无工具注册通道）；memory_fact 会话切分（G 窗口 last 可改成真正「上一次会话」）；§6.9.10 M12 三方逐字段配置比较本身仍未落地",
     "P8 剩余：真机安装包与旧资料升级双路回归属排除环节；`plugin-profile` 快照仍缺本机的 cordis-plugin-ondra-llm-gateway（装配按快照打，未擅自 sync）",
-    "§16.12 台账 30 项：源码侧已完成 28 项（W01 含窗口分条与历史重开、W02–W11、W13–W27 中的 26 项 + W12 门禁确认），余 2 项（W28–W30 中的 Windows 命令工具三项归并为一条 Windows 沙箱授权线）——需 Windows 正式包与真实装配运行态；按手册 §16.12.7 规则，手册里的「修复状态」只认正式包复测结果"
+    "§16.12 台账 30 项：源码侧已完成 28 项（W01 含窗口分条与历史重开、W02–W11、W13–W27 中的 26 项 + W12 门禁确认），余 2 项（W28–W30 中的 Windows 命令工具三项归并为一条 Windows 沙箱授权线）——需 Windows 正式包与真实装配运行态；按手册 §16.12.7 规则，手册里的「修复状态」只认正式包复测结果",
+    "v1.0.2 发行版已发布（7 资产），正文取自 CHANGELOG 明文；v1.0.1 正文已改写为 CHANGELOG 明文（均无 Full Changelog 链接）；notes-only 工作流实跑验证通过。",
+    "check_bot_wecom 偶发判红已修复（sameDigest 拒篡改末位固定换 '0'，sha1 末位本就是 '0' 时约 1/16 等于原文导致判红；改成末位是 '0' 才换 '1'，加「篡改样本确实不同」自检）。",
+    "chat_history_test.dart 偶发判红已修复（_persistTurn unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红；ChatClient 露出 lastPersist，测试等它）。"
   ],
-  "updatedAt": "2026-12-08T19:45:00+08:00",
-  "testStatus": "+819 ~4: All tests passed!",
+  "updatedAt": "2026-12-08T20:03:51+08:00",
+  "testStatus": "+869 ~5: All tests passed!",
   "recentFixes": [
     "§16.12 W16 情绪单开关：`ondra-emotion` 的 `createApi()` 没暴露 `enable`，`emotion-core`/`express`/`project` 把 `available` 写成**类字段**（`available;`）遮蔽了原型 getter，读到恒为 `undefined` —— 于是 `emotion-diffuse` 永远判「上游不可用」，整条情绪扩散链形同未加载；现 `emotion-core` 改 `get available()` 读 `settings.enable`，express/project 的 `available` 改为「自己开 + 上游不否」，`reason` 区分 `disabled` / `upstream-disabled`；门禁 check_emotion_switch.mjs 30 项",
     "§16.12 W19 梦境阈值与重试：`dream-scheduler` 用的是**自己**的浅睡/深睡阈值（与 `memory-dream` 的配置各说各话），且 `wake()` 失败后 `fired` 标记不回滚、下一次要等一整个空闲周期；现 `memory-dream` 暴露 `thresholds()`，调度器每 tick 读上游并带校验回退，失败走指数退避重试（最多 3 次，退避上限是浅睡阈值），超过上限则本轮放弃但不清账；门禁 check_dream_threshold.mjs 27 项",
@@ -205,13 +214,17 @@
     "P8 静态装配预检：assemble_runtime.mjs --dry-run 在没装官方 906MB dsh 包时回退到 tool/fixtures/dsh-pkg 静态骨架，如实列出缺失的 14 个上游依赖，不落盘不补装",
     "发行版正文改为 CHANGELOG 明文（2026-12-08）：1.0.1 起 Release 页只有一行 `**Full Changelog**: .../compare/...`——提交对比链接不是更新日志。新增 tool/release_notes.mjs 抽版本小节，release.yml 改 --notes-file（建与改两条分支都写），gate 钉住「不真传 --generate-notes」「两条分支都用它」「正文里没有 compare 链接」；补 CHANGELOG 的 1.0.1 小节。",
     "Latest 抢位修复（2026-12-08）：notes job 里把 --latest 写死了，给 v1.0.1 改正文时 Latest 从 v1.0.2 退回 v1.0.1。现在两处（发布 / 改正文）都先按 semver 取最新 tag，只有当前 tag 就是最新才传 --latest；门禁钉住「命令行不许裸传 --latest」（续行先摊平再匹配——第一版断言按行匹配，注入硬编码仍然全绿）。",
-    "check_bot_wecom 偶发判红修复（2026-12-08）：「sameDigest 拒篡改」把末位固定换成 '0'，而 sha1 末位本就是 '0' 时（约 1/16）这串等于原文，sameDigest 正确返回 true、断言反判红；实测 20 次红 2 次。改成末位是 '0' 才换 '1'，并加一条「篡改样本确实不同」的自检。"
+    "check_bot_wecom 偶发判红修复（2026-12-08）：「sameDigest 拒篡改」把末位固定换成 '0'，而 sha1 末位本就是 '0' 时（约 1/16）这串等于原文，sameDigest 正确返回 true、断言反判红；实测 20 次红 2 次。改成末位是 '0' 才换 '1'，并加一条「篡改样本确实不同」的自检。",
+    "发行版正文改用 CHANGELOG 明文（2026-12-08）：1.0.1 起 Release 页只有一行 `**Full Changelog**: .../compare/... `——提交对比链接不是更新日志。新增 tool/release_notes.mjs 抽版本小节，release.yml 改 --notes-file（建与改两条分支都写），gate 钉住「不真传 --generate-notes」「两条分支都用它』『正文里没有 compare 链接」；补 CHANGELOG 的 1.0.1 小节。",
+    "Latest 抢位修复（2026-12-08）：notes job 里把 --latest 写死了，给 v1.0.1 改正文时 Latest 从 v1.0.2 退回 v1.0.1。现在两处（发布 / 改正文）都先按 semver 取最新 tag，只有当前 tag 就是最新才传 --latest；门禁钉住「命令行不许裸传 --latest」（续行先摊平再匹配——第一版断言按行匹配，注入硬编码仍然全绿）。",
+    "check_bot_wecom 偶发判红修复（2026-12-08）：「sameDigest 拒篡改」把末位固定换成 '0'，而 sha1 末位本就是 '0' 时（约 1/16）这串等于原文，sameDigest 正确返回 true、断言反判红；实测 20 次红 2 次。改成末位是 '0' 才换 '1'，并加一条「篡改样本确实不同」的自检。",
+    "聊天历史偶发判红修复（2026-12-08）：_persistTurn 在发送路径上是 unawaited，测试用固定 settle() 次数猜 IO 时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红 (852 通过 / 1 失败 / 21 跳过)。ChatClient 露出 lastPersist，测试等它而非猜次数。"
   ],
   "health": {
     "baseline": {
-      "flutterTest": "863 通过 / 0 失败",
+      "flutterTest": "+869 ~5: All tests passed!",
       "flutterAnalyze": "13 info / 0 error / 0 warning",
-      "gatesMjs": 86,
+      "gatesMjs": 87,
       "gatesPy": 17
     }
   },
