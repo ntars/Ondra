@@ -67,7 +67,8 @@ class PlatformActions {
       probe?.canAutoLaunch ??
       (_isWindows && _executable.isNotEmpty) ||
           (_isMacOS &&
-              (Platform.environment['HOME'] ?? '').startsWith('/') &&
+              (debugLaunchAgentPathOverride != null ||
+                  (Platform.environment['HOME'] ?? '').startsWith('/')) &&
               (debugProcessRunner != null ||
                   File('/bin/launchctl').existsSync()));
 
@@ -85,6 +86,7 @@ class PlatformActions {
   static const _runValueName = 'Ondra';
 
   static Future<bool?> autoLaunchEnabled() async {
+    lastAutoLaunchMismatch = null;
     if (!canAutoLaunch) return null;
     if (probe != null) return probe!.autoLaunchEnabled();
     if (_isWindows) {
@@ -113,7 +115,23 @@ class PlatformActions {
       return true;
     }
     try {
-      return File(_plistPath).existsSync();
+      final file = File(_plistPath);
+      if (!await file.exists()) return false;
+      final result = await _processRun('/usr/bin/plutil', [
+        '-extract',
+        'ProgramArguments.0',
+        'raw',
+        '-n',
+        '-o',
+        '-',
+        file.path,
+      ]);
+      if (result.exitCode != 0) return null;
+      if (result.stdout != _executable) {
+        lastAutoLaunchMismatch = result.stdout as String;
+        return null;
+      }
+      return true;
     } catch (_) {
       return null;
     }
@@ -172,38 +190,55 @@ class PlatformActions {
     }
     try {
       final file = File(_plistPath);
+      final listed = await _processRun('/bin/launchctl', ['list', _label]);
+      final loaded = listed.exitCode == 0;
+      // launchctl distinguishes a missing service from a denied or failed query.
+      if (!loaded && listed.exitCode != 113 && listed.exitCode != 3) {
+        return false;
+      }
+      final original = file.existsSync() ? file.readAsBytesSync() : null;
+      final unchanged =
+          enabled && original != null && await autoLaunchEnabled() == true;
+      if (unchanged) {
+        return loaded || await _run('/bin/launchctl', ['load', file.path]);
+      }
       if (!enabled) {
-        // list 成功表示仍注册着；unload 的非零退出不能当作成功吞掉。
-        final listed = await _processRun('/bin/launchctl', ['list', _label]);
-        if (listed.exitCode == 0) {
-          if (!file.existsSync() ||
-              !await _run('/bin/launchctl', ['unload', file.path])) {
-            return false;
-          }
-        } else if (file.existsSync()) {
-          // 查不到但文件仍在时，尝试卸载；失败保持文件，让调用方知道未完成。
-          if (!await _run('/bin/launchctl', ['unload', file.path])) {
-            return false;
+        if (loaded && !await _run('/bin/launchctl', ['unload', file.path])) {
+          return false;
+        }
+        if (original != null) await file.delete();
+        return true;
+      }
+      await file.parent.create(recursive: true);
+      final draft = File('${file.path}.tmp-$pid');
+      try {
+        await draft.writeAsString(_plist(), flush: true);
+        if (loaded && !await _run('/bin/launchctl', ['unload', file.path])) {
+          return false;
+        }
+        bool installed = false, replaced = false;
+        try {
+          await draft.rename(file.path);
+          replaced = true;
+          installed = await _run('/bin/launchctl', ['load', file.path]);
+          return installed;
+        } finally {
+          if (!installed) {
+            if (replaced) {
+              if (original == null) {
+                await file.delete();
+              } else {
+                await file.writeAsBytes(original, flush: true);
+              }
+            }
+            if (loaded && original != null) {
+              await _run('/bin/launchctl', ['load', file.path]);
+            }
           }
         }
-        if (file.existsSync()) file.deleteSync();
-        return true;
+      } finally {
+        if (await draft.exists()) await draft.delete();
       }
-      final original = file.existsSync() ? file.readAsStringSync() : null;
-      file.parent.createSync(recursive: true);
-      if (original == _plist() &&
-          await _run('/bin/launchctl', ['list', _label])) {
-        return true;
-      }
-      file.writeAsStringSync(_plist(), flush: true);
-      if (await _run('/bin/launchctl', ['load', file.path])) return true;
-      // 恢复原文件；不能以「也许下次登录会好」冒充本次执行成功。
-      if (original == null) {
-        file.deleteSync();
-      } else {
-        file.writeAsStringSync(original, flush: true);
-      }
-      return false;
     } catch (_) {
       return false;
     }

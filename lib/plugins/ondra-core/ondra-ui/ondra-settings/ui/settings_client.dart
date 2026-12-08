@@ -197,7 +197,8 @@ class SettingsClient extends ChangeNotifier {
       // 启动查询绝不能覆盖查询期间用户的新选择。
       if (!_current(key, revision)) return false;
       if (enabled == null) {
-        _fail(key, '无法确认系统登录项状态');
+        final oldPath = PlatformActions.lastAutoLaunchMismatch;
+        _fail(key, oldPath == null ? '无法确认系统登录项状态' : '登录项指向旧位置：$oldPath');
       } else if (!_persist(key, enabled)) {
         _fail(key, '系统登录项已读取，但偏好保存失败');
       } else {

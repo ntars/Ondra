@@ -303,6 +303,26 @@ void main() {
     expect(plist.existsSync(), isFalse);
   });
 
+  test('Mac 自启检查识别已移动程序，并只在确认未加载后清理旧文件', () async {
+    PlatformActions.probe = null;
+    PlatformActions.debugOperatingSystemOverride = 'macos';
+    final plist = File('${tmp.path}/stale-agent.plist')..writeAsStringSync('old');
+    PlatformActions.debugLaunchAgentPathOverride = plist.path;
+    var listed = 1;
+    PlatformActions.debugProcessRunner = (exe, args) async {
+      if (exe == '/usr/bin/plutil') return ProcessResult(1, 0, '/old/Ondra', '');
+      expect(args.first, 'list');
+      return ProcessResult(1, listed, '', '');
+    };
+    expect(await PlatformActions.autoLaunchEnabled(), isNull);
+    expect(PlatformActions.lastAutoLaunchMismatch, '/old/Ondra');
+    expect(await PlatformActions.setAutoLaunch(false), isFalse);
+    expect(plist.existsSync(), isTrue);
+    listed = 113;
+    expect(await PlatformActions.setAutoLaunch(false), isTrue);
+    expect(plist.existsSync(), isFalse);
+  });
+
   test('通知命令失败不能报成功；参数转义不执行用户文本', () async {
     Notifier.probe = null;
     Notifier.debugOperatingSystemOverride = 'macos';

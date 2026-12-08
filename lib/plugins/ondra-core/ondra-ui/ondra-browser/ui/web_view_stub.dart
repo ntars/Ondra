@@ -12,10 +12,12 @@ class OndraWebView extends StatelessWidget {
     super.key,
     required this.url,
     required this.allowedSites,
+    this.reloadTick = 0,
   });
 
   final String url;
   final List<String> allowedSites;
+  final int reloadTick;
 
   @override
   Widget build(BuildContext context) {

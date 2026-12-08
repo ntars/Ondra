@@ -73,6 +73,27 @@ class MainFlutterWindow: NSWindow {
     }
     self.windowChannel = channel
 
+    let picker = FlutterMethodChannel(name: "ondra/file-picker", binaryMessenger: controller.engine.binaryMessenger)
+    picker.setMethodCallHandler { call, reply in
+      let args = call.arguments as? [String: String] ?? [:]
+      switch call.method {
+      case "save":
+        let panel = NSSavePanel()
+        panel.message = args["prompt"] ?? ""
+        panel.nameFieldStringValue = args["defaultName"] ?? ""
+        reply(panel.runModal() == .OK ? panel.url.map { [$0.path] } ?? [] : [])
+      case "file", "files", "directory":
+        let panel = NSOpenPanel()
+        panel.message = args["prompt"] ?? ""
+        panel.canChooseDirectories = call.method == "directory"
+        panel.canChooseFiles = !panel.canChooseDirectories
+        panel.allowsMultipleSelection = call.method == "files"
+        reply(panel.runModal() == .OK ? panel.urls.map { $0.path } : [])
+      default:
+        reply(FlutterMethodNotImplemented)
+      }
+    }
+
     // 头像选择：沿用手感一致的 NSOpenPanel，不引第三方 file picker 插件。
     //
     // 裁切与缩放放在这一侧，是因为 Flutter 没有图像编码器：Dart 侧做就要多一个
@@ -110,7 +131,7 @@ class MainFlutterWindow: NSWindow {
       case "show":
         reply(self.showPetWindow())
       case "hide":
-        self.petWindow?.orderOut(nil)
+        self.hidePetWindow()
         reply(nil)
       case "setImage":
         reply(self.setPetImage(path: call.arguments as? String))
@@ -139,12 +160,11 @@ class MainFlutterWindow: NSWindow {
       OndraBrowserFactory(messenger: registrar.messenger), withId: "ondra/webview"
     )
 
-    applyChrome()
-
     super.awakeFromNib()
 
     // nib 加载完会把 storyboard 里的样式与尺寸再套回来一次，所以 super 之后再校一遍。
     applyChrome()
+    applyFrame()
     logGeometry(stage: "after-super")
 
     // 红绿灯的位置会被 AppKit 在「窗口成为 key / 上屏 / 改变尺寸」时重置，
@@ -161,16 +181,8 @@ class MainFlutterWindow: NSWindow {
       )
     }
 
-    // 1.5 秒后复核一次：只有真的被改过才重新套，用户刚开就拉窗口的话不该被拉回。
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-      guard let self else { return }
-      let expected = self.frameRect(
-        forContentRect: NSRect(origin: .zero, size: self.contentSize)
-      ).size
-      if self.frame.size != expected { self.applyChrome() }
-      // 红绿灯的位移会被 AppKit 在布局后重置，所以这里无条件再放一次。
-      self.moveTrafficLights()
-      self.logGeometry(stage: "after-1.5s")
+    if UserDefaults.standard.bool(forKey: "OndraPetVisible") {
+      _ = showPetWindow()
     }
   }
 
@@ -231,14 +243,46 @@ class MainFlutterWindow: NSWindow {
 
   // MARK: - 桌宠窗
 
+  @IBAction func toggleDesktopPet(_ sender: Any?) {
+    if petWindow?.isVisible == true {
+      hidePetWindow()
+    } else {
+      _ = showPetWindow()
+    }
+  }
+
+  @IBAction func chooseDesktopPetImage(_ sender: Any?) {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.image]
+    panel.allowsMultipleSelection = false
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    if setPetImage(path: url.path) {
+      _ = showPetWindow()
+    } else {
+      let alert = NSAlert()
+      alert.messageText = "无法读取所选图片"
+      alert.runModal()
+    }
+  }
+
+  private func hidePetWindow() {
+    petWindow?.orderOut(nil)
+    UserDefaults.standard.set(false, forKey: "OndraPetVisible")
+  }
+
   /// 建（或复用）桌宠窗并摆到主窗所在屏幕的右下角。
   /// @returns `{"level": …, "desktopIconLevel": …}`，让 Dart 侧可以断言层级。
   private func showPetWindow() -> [String: Any] {
     let pet = petWindow ?? PetWindow()
+    if petWindow == nil {
+      let image = UserDefaults.standard.string(forKey: "OndraPetImage").flatMap { NSImage(contentsOfFile: $0) }
+      pet.setImage(image ?? NSApp.applicationIconImage)
+    }
     petWindow = pet
     pet.configure()  // 换 Space / 唤醒后 AppKit 可能重置属性，每次显示都重设一遍
     pet.placeAtBottomRight(of: screen ?? NSScreen.main)
     pet.orderFront(nil)
+    UserDefaults.standard.set(true, forKey: "OndraPetVisible")
     let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
     return [
       "level": Int(pet.level.rawValue),
@@ -250,12 +294,9 @@ class MainFlutterWindow: NSWindow {
   /// 换图。路径不存在时返回 `false` 而不是抛错——桌宠是装饰，
   /// 一张图丢了不该让调用方走进异常分支。
   private func setPetImage(path: String?) -> Bool {
-    guard let pet = petWindow else { return false }
-    guard let path, let image = NSImage(contentsOfFile: path) else {
-      pet.setImage(nil)
-      return false
-    }
-    pet.setImage(image)
+    guard let path, let image = NSImage(contentsOfFile: path) else { return false }
+    UserDefaults.standard.set(path, forKey: "OndraPetImage")
+    petWindow?.setImage(image)
     return true
   }
 
@@ -274,7 +315,6 @@ class MainFlutterWindow: NSWindow {
     hasShadow = true
 
     installGlass()
-    applyFrame()
     moveTrafficLights()
   }
 
@@ -627,6 +667,9 @@ final class OndraBrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
             self.webView.load(URLRequest(url: url))
           }
         }
+        reply(nil)
+      case "reload":
+        if self.started && !self.stopped { self.webView.reload() }
         reply(nil)
       case "stop":
         self.stopped = true

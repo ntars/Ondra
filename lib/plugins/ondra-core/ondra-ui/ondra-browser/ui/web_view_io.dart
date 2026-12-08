@@ -31,10 +31,12 @@ class OndraWebView extends StatefulWidget {
     super.key,
     required this.url,
     required this.allowedSites,
+    this.reloadTick = 0,
   });
 
   final String url;
   final List<String> allowedSites;
+  final int reloadTick;
 
   @override
   State<OndraWebView> createState() => _OndraWebViewState();
@@ -56,6 +58,24 @@ class _OndraWebViewState extends State<OndraWebView> {
         jsonEncode(oldWidget.allowedSites) != jsonEncode(widget.allowedSites)) {
       _detach();
       _error = null;
+    } else if (oldWidget.reloadTick != widget.reloadTick) {
+      _error = null;
+      final channel = _channel;
+      if (channel != null) unawaited(_reload(channel));
+    }
+  }
+
+  Future<void> _reload(MethodChannel channel) async {
+    try {
+      await channel.invokeMethod<void>('reload');
+    } on PlatformException catch (e) {
+      if (mounted && _channel == channel) {
+        setState(() => _error = e.message ?? '刷新失败');
+      }
+    } on MissingPluginException {
+      if (mounted && _channel == channel) {
+        setState(() => _error = '这个构建不支持刷新');
+      }
     }
   }
 

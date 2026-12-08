@@ -74,7 +74,7 @@ final class PetWindow: NSWindow {
     // 现在是「跟着桌面一起被录」，与壁纸同类。
     sharingType = .none
 
-    if contentView !== imageView {
+    if imageView.superview == nil {
       let host = NSView(frame: NSRect(origin: .zero, size: PetWindow.defaultSize))
       host.wantsLayer = true
       host.layer?.backgroundColor = NSColor.clear.cgColor

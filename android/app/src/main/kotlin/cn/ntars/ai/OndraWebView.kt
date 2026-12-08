@@ -143,6 +143,10 @@ private class OndraWebPlatformView(
                     }
                     result.success(null)
                 }
+                "reload" -> {
+                    if (started && !stopped) webView.reload()
+                    result.success(null)
+                }
                 "stop" -> {
                     stopped = true
                     webView.stopLoading()

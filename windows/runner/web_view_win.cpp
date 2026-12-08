@@ -360,6 +360,16 @@ class OndraWebViewHost::View {
       result->Success();
       return;
     }
+    if (call.method_name() == "reload") {
+#ifdef ONDRA_WEBVIEW2_AVAILABLE
+      if (!stopped_ && web_view_ && FAILED(web_view_->Reload())) {
+        result->Error("reload_failed", "无法刷新当前网页");
+        return;
+      }
+#endif
+      result->Success();
+      return;
+    }
     if (call.method_name() == "stop") {
       stopped_ = true;
       {

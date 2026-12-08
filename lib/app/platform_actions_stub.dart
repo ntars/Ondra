@@ -16,6 +16,7 @@ class PlatformActions {
 
   /// 这个环境能不能改「开机自启动」。
   static bool get canAutoLaunch => false;
+  static String? get lastAutoLaunchMismatch => null;
 
   /// 这个环境能不能阻止系统空闲睡眠。
   static bool get canPreventSleep => false;

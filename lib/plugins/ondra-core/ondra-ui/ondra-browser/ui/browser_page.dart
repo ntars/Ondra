@@ -95,7 +95,8 @@ class _BrowserPageState extends State<BrowserPage> {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(OndraRadius.lg),
                     child: OndraWebView(
-                      key: ValueKey('$active#$_reloadTick'),
+                      key: ValueKey(active),
+                      reloadTick: _reloadTick,
                       url: active,
                       allowedSites: [
                         for (final site in browserClient.sites) site.url,

@@ -38,6 +38,12 @@
                                     <action selector="openSettings:" target="QvC-M9-y7g" id="mh5-9W-J2B"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="显示或隐藏桌宠" id="pet-toggle-item">
+                                <connections><action selector="toggleDesktopPet:" target="QvC-M9-y7g" id="pet-toggle-action"/></connections>
+                            </menuItem>
+                            <menuItem title="更换桌宠图片…" id="pet-image-item">
+                                <connections><action selector="chooseDesktopPetImage:" target="QvC-M9-y7g" id="pet-image-action"/></connections>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="wFC-TO-SCJ"/>
                             <menuItem title="Services" id="NMo-om-nkz">
                                 <modifierMask key="keyEquivalentModifierMask"/>
