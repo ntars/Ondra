@@ -75,7 +75,7 @@ class PluginsClient extends ChangeNotifier {
           OndraPluginInfo(
             id: id,
             name: (e['name'] as String?)?.trim() ?? id,
-            version: (e['version'] as String?)?.trim() ?? '-',
+            version: id == 'dsh-base' ? await readBundledKernelVersion() ?? '-' : (e['version'] as String?)?.trim() ?? '-',
             kind: (e['kind'] as String?)?.trim() ?? 'plugin',
             group: (e['group'] as String?)?.trim() ?? 'core',
             layer: (e['layer'] as String?)?.trim() ?? '插件',
@@ -117,6 +117,7 @@ class PluginsClient extends ChangeNotifier {
           desc: bundled?.desc ?? _brief(p.desc),
           profileBacked: true,
           blockedReason: reason,
+          runtime: p.runtime,
         );
         if (index < 0) {
           out.add(entry);

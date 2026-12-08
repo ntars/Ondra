@@ -365,6 +365,19 @@ void main() {
     expect(patch.readAsStringSync(), source);
   });
 
+  test('打开默认停用的机器人需先开核心，关闭后保留原配置', () async {
+    const source = "- insert:\n    - id: bot-core\n      name: '@ondra/cordis-plugin-ondra-bot-core'\n      disabled: true\n    - id: bot-qq\n      name: '@ondra/cordis-plugin-ondra-bot-qq'\n      disabled: true # manual\n      config:\n        selfId: local\n";
+    patch.writeAsStringSync(source);
+    expect(await setProfilePluginEnabled('bot-qq', true), isFalse);
+    expect(await setProfilePluginEnabled('bot-core', true), isTrue);
+    expect(await setProfilePluginEnabled('bot-qq', true), isTrue);
+    expect((await readProfilePlugins()).every((e) => e.enabled), isTrue);
+    expect(await setProfilePluginEnabled('bot-core', false), isFalse);
+    expect(await setProfilePluginEnabled('bot-qq', false), isTrue);
+    expect(await setProfilePluginEnabled('bot-core', false), isTrue);
+    expect(patch.readAsStringSync(), source);
+  });
+
   test('串行写入不会丢失另一插件的开关', () async {
     final results = await Future.wait([
       updateProfilePluginEnabled('consumer', false),
@@ -375,7 +388,7 @@ void main() {
     expect(entries.firstWhere((e) => e.id == 'consumer').enabled, isFalse);
     expect(entries.firstWhere((e) => e.id == 'nested-child').enabled, isFalse);
     expect(tmp.listSync().whereType<Directory>().map((d) => d.path), [
-      '${tmp.path}/node_modules',
+      '${tmp.path}${Platform.pathSeparator}node_modules',
     ]);
   });
 

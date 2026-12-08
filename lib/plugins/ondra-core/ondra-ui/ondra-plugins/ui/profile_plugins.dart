@@ -161,3 +161,5 @@ Future<ProfilePluginWriteResult> updateProfilePluginEnabled(
 /// 保留已有布尔接口；界面使用上面的详细结果显示拒绝/写盘失败原因。
 Future<bool> setProfilePluginEnabled(String id, bool enabled) async =>
     (await updateProfilePluginEnabled(id, enabled)).ok;
+
+Future<String?> readBundledKernelVersion() => impl.readBundledKernelVersion();

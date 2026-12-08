@@ -7,3 +7,5 @@ Future<ProfilePluginWriteResult> updateProfilePluginEnabled(
   String id,
   bool enabled,
 ) async => const ProfilePluginWriteResult.failure('当前平台无法写入本机装配层');
+
+Future<String?> readBundledKernelVersion() async => null;

@@ -17,7 +17,7 @@
     {
       "id": "dsh-base",
       "name": "DSH 内核",
-      "version": "0.2.2-rc.3",
+      "version": "-",
       "kind": "kernel",
       "layer": "对话内核",
       "builtIn": true,
