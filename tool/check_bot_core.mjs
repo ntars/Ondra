@@ -9,10 +9,11 @@
  * 用法：node tool/check_bot_core.mjs
  */
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ONDRA = join(ROOT, 'plugin-profile', 'node_modules', '@ondra');
 const CORE_DIR = join(ONDRA, 'cordis-plugin-ondra-bot-core');
 
@@ -28,8 +29,8 @@ function check(condition, passText, failText) {
 const {
     BotCore, apply, BOT_CORE_SERVICE_KEY, threadKeyOf, outboxKeyOf,
     backoffDelay, DROP_STATUS, BACKOFF_BASE_MS, BACKOFF_CAP_MS,
-} = await import(`${CORE_DIR}/lib/index.js`);
-const { FakeBotPlatform } = await import(`${ROOT}/test/support/fake_bot_platform.mjs`);
+} = await import(pathToFileURL(join(CORE_DIR, 'lib/index.js')));
+const { FakeBotPlatform } = await import(pathToFileURL(join(ROOT, 'test/support/fake_bot_platform.mjs')));
 
 /** 日志夹具。 */
 function makeLog() {
@@ -51,7 +52,7 @@ function makeDialogue(turn) {
         async *turn(input) {
             calls.push(input);
             if (turn === undefined) {
-                yield { type: 'message', seq: 1, text: `回声:${input.text}` };
+                yield { type: 'text-delta', seq: 1, delta: `回声:${input.text}` };
                 yield { type: 'done', seq: 2, stopReason: 'stop' };
                 return;
             }
@@ -208,6 +209,11 @@ const evidence = {};
     await Promise.all([q1, q2]);
     check(rigB.adapter.sent.length === 2, '两条并行线程各自完成出站', `出站 ${rigB.adapter.sent.length} 次`);
 
+    check(serial.service.calls[0].conversationId === serial.service.calls[1].conversationId &&
+        /^bot-[a-f0-9]{60}$/.test(serial.service.calls[0].conversationId),
+        '同一聊天稳定使用合法的专属对话编号', '专属编号无效或不稳定');
+    check(parallel.service.calls[0].conversationId !== parallel.service.calls[1].conversationId,
+        '不同聊天交给不同模型会话', '两个聊天共用了模型会话');
     evidence.ordering = { serial: serial.trace, parallel: parallel.trace, parallelPeak: parallel.peak };
     await rigA.core.stop();
     await rigB.core.stop();
