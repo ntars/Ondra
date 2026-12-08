@@ -99,6 +99,32 @@ check(
   notesJob !== null && notesJob[1].includes('--notes-file'),
 );
 
+// ── 3c) Latest 只属于最新的那一版 ──────────────────────────────────────
+// 反证过的真实事故：把 `--latest` 写死在「改正文」这一步，给 v1.0.1 改一次
+// 正文，下载页头条就从 v1.0.2 退回 v1.0.1 了。改文字不该改变谁是新的。
+// 续行要先摊平：`gh release edit ... \` 换行后接 `--latest`，
+// 按行匹配会漏——第一版断言就是这么放过去的（注入硬编码仍然全绿）。
+const wfFlat = wf.replace(/\\\n\s*/g, ' ');
+check(
+  '没有命令行裸传 --latest',
+  !/gh release \w+\s[^\n;]*--latest/.test(wfFlat),
+  '必须走 $FLAG',
+);
+const latestAssigns = wfLines
+  .map((line, i) => ({ line: line.trim(), no: i + 1 }))
+  .filter(({ line }) => /^FLAG="--latest"$/.test(line));
+check(
+  'FLAG="--latest" 每次赋值都被版本比较守住',
+  latestAssigns.length > 0 &&
+    latestAssigns.every(({ no }) => wfLines[no - 2].includes('"$TAG" = "$NEWEST"')),
+  latestAssigns.map((x) => `第 ${x.no} 行`).join('、'),
+);
+check(
+  '两处（发布 / 改正文）都按 semver 取最新 tag',
+  (wf.match(/sort -V \| tail -1/g) || []).length === 2,
+  `出现 ${(wf.match(/sort -V \| tail -1/g) || []).length} 次`,
+);
+
 // ── 4) 抽出来的东西真的是明文日志 ───────────────────────────────────────
 function notes(version) {
   return execFileSync(

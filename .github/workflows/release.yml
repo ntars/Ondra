@@ -314,8 +314,20 @@ jobs:
           TAG: ${{ inputs.notes_tag }}
           NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
         run: |
+          # 只有「当前最新的那个版本」才配 Latest。
+          # 写死 `--latest` 会把 Latest 抢过来：给 v1.0.1 改一次正文，
+          # 下载页头条就退回 v1.0.1 了——改文字不该改变谁是新的。
+          NEWEST=$( { gh release list --repo "$GITHUB_REPOSITORY" --limit 200 \
+              --json tagName --jq '.[].tagName'; echo "$TAG"; } \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 )
+          if [ "$TAG" = "$NEWEST" ]; then
+            FLAG="--latest"
+          else
+            FLAG=""
+            echo "$TAG 不是最新版本（最新是 $NEWEST），这次不设 Latest"
+          fi
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --notes-file "$NOTES" --latest
+            --notes-file "$NOTES" $FLAG
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
             --json isDraft,isPrerelease,url
 
@@ -375,9 +387,18 @@ jobs:
           TAG: ${{ github.ref_name }}
           NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
         run: |
-          # 正式版发布：固定写入 Latest。写死 --prerelease 会让正式版
-          # 永远抢不到 Latest（GitHub 不允许预发行版设为 Latest）。
-          FLAG="--latest"
+          # 只有「当前最新的那个版本」才配 Latest。
+          # 写死 `--latest` 会把 Latest 抢过来：给 v1.0.1 改一次正文，
+          # 下载页头条就退回 v1.0.1 了——改文字不该改变谁是新的。
+          NEWEST=$( { gh release list --repo "$GITHUB_REPOSITORY" --limit 200 \
+              --json tagName --jq '.[].tagName'; echo "$TAG"; } \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 )
+          if [ "$TAG" = "$NEWEST" ]; then
+            FLAG="--latest"
+          else
+            FLAG=""
+            echo "$TAG 不是最新版本（最新是 $NEWEST），这次不设 Latest"
+          fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # 已存在也要重写正文：正文来自 CHANGELOG，改了 CHANGELOG 再跑一次
             # 就该同步过去（老版本那行 Full Changelog 也是这么被换掉的）。
