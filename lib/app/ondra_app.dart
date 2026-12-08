@@ -101,6 +101,10 @@ class _OndraAppState extends State<OndraApp> {
   @override
   void initState() {
     super.initState();
+    setWindowSettingsHandler(() {
+      _state.timelineOpen = false;
+      _state.settingsOpen = true;
+    });
     _applyBrowserDebugLaunch();
     // 调试直达：`?timeline=1` 一开机就推开时间线（见 `_debugTimeline`）。
     _state.timelineOpen = _debugTimeline();
@@ -138,6 +142,7 @@ class _OndraAppState extends State<OndraApp> {
 
   @override
   void dispose() {
+    setWindowSettingsHandler(null);
     _state.dispose();
     super.dispose();
   }

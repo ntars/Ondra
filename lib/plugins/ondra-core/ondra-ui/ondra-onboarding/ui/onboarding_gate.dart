@@ -16,9 +16,12 @@
 library;
 
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import '../../../../../design/text_i18n.dart';
 
 import '../../../../../../app/prefs.dart';
+import '../../../../../../app/platform_capabilities.dart';
+import '../../ui/shell_state.dart';
 import '../../../../../../app/version.dart';
 import '../../../../../design/pressable.dart';
 import '../../../../../design/primitives.dart';
@@ -54,16 +57,26 @@ class _OnboardingGateState extends State<OnboardingGate> {
       fit: StackFit.expand,
       children: [
         widget.child,
-        _OnboardingLayer(onFinish: _finish),
+        if (!ShellScope.of(context).settingsOpen)
+          _OnboardingLayer(
+            onFinish: _finish,
+            onConfigure: () {
+              final shell = ShellScope.of(context);
+              _finish();
+              shell.settingsPane = ShellPane.modelApi;
+              shell.settingsOpen = true;
+            },
+          ),
       ],
     );
   }
 }
 
 class _OnboardingLayer extends StatelessWidget {
-  const _OnboardingLayer({required this.onFinish});
+  const _OnboardingLayer({required this.onFinish, required this.onConfigure});
 
   final VoidCallback onFinish;
+  final VoidCallback onConfigure;
 
   @override
   Widget build(BuildContext context) {
@@ -105,14 +118,20 @@ class _OnboardingLayer extends StatelessWidget {
                 style: ondraText(12.5, color: s.ink60, height: 19 / 12.5),
               ),
               const SizedBox(height: 18),
-              const _Point(
-                title: '对话在中栏',
-                body: '应用自带对话内核；右栏一直是状态面板。'
-                    '开始聊天前，模型入口（Magpie）会自动挑一条可用来源，不用手动配置。',
+              _Point(
+                title: '连接聊天模型',
+                body: OndraPlatformCapabilities.current().localModel
+                    ? '使用自己的 API，或开始使用自动模型来源。稍后也可以在设置里更改连接。'
+                    : '聊天使用当前配置的模型来源。',
               ),
               const _Point(title: '记得住', body: '聊过的内容会沉淀成记忆星图，在左栏随时回看。'),
               const _Point(title: '随时可查', body: '历史对话、备份还原、导入导出都收在左侧一列里。'),
               const SizedBox(height: 20),
+              if (OndraPlatformCapabilities.current().localModel)
+                TextButton(
+                  onPressed: onConfigure,
+                  child: const Text('配置模型 API'),
+                ),
               OndraPressable(
                 onTap: onFinish,
                 radius: OndraRadius.md,

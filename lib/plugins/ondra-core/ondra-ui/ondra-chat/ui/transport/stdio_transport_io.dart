@@ -5,6 +5,7 @@ import 'dart:io';
 import '../../../../../../app/bundled_runtime.dart';
 import '../../../../../../app/home_dir.dart';
 import '../../../../../../app/magpie_endpoint.dart';
+import '../../../../../../app/model_api_connection_io.dart';
 import '../../../../../../app/runtime_seed.dart';
 import '../../../../../../app/login_shell_environment.dart';
 import '../chat_client.dart';
@@ -404,6 +405,7 @@ class StdioDshTransport
       // P1 起模型覆盖由 profile 内的 magpie 插件提供；内核用 --profile 与 DSH_HOME
       // 读取同一份 profile。传输层不再解析 provider/密钥，也不写受管段。
       final launch = await _resolveLaunch();
+      final userSource = ModelApiConnection.patchFile(_dshHome);
       _checkConnection(connection);
       _log('launch: $launch');
       final workspace = _workspace;
@@ -431,7 +433,9 @@ class StdioDshTransport
           ],
           // 端点覆盖必须排在安全覆盖之后：它只改 `llm-magpie.providers.magpie.baseURL`，
           // 出现顺序不影响语义，但排在最后便于排障时按序还原。
-          if (launch.endpointPatch != null &&
+          if (userSource.existsSync()) ...[
+            '--patch', userSource.path,
+          ] else if (launch.endpointPatch != null &&
               File(launch.endpointPatch!).existsSync()) ...[
             '--patch',
             launch.endpointPatch!,
