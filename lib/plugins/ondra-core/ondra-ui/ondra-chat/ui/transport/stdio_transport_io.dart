@@ -55,7 +55,7 @@ class _Connection {
 }
 
 class _Turn {
-  final output = StreamController<String>();
+  final output = StreamController<List<String>>();
   final events = StreamController<Map<String, dynamic>>();
   bool done = false;
 
@@ -102,7 +102,8 @@ bool _hasCancelCommandText(Object? value, [int depth = 0]) {
 
 /// 通过自有子进程收发按行分帧的 SDK JSON-RPC。
 class StdioDshTransport
-    implements DshTransport, ResumableDshTransport, WarmableDshTransport {
+    implements DshTransport, SegmentedTransport, ResumableDshTransport,
+        WarmableDshTransport {
   /// 接口保留字段：模型错误由 profile 里的插件上报，Dart 侧不再持有，恒为空。
   @override
   String? get modelConfigError => null;
@@ -575,7 +576,18 @@ class StdioDshTransport
   Stream<String> send(
     String text, {
     List<ChatAttachment> attachments = const [],
-  }) {
+  }) => _sendReplies(text, attachments).map((blocks) => blocks.join());
+
+  @override
+  Stream<ChatChunk> sendChunked(
+    String text, {
+    List<ChatAttachment> attachments = const [],
+  }) => chatChunksFromReplies(_sendReplies(text, attachments));
+
+  Stream<List<String>> _sendReplies(
+    String text,
+    List<ChatAttachment> attachments,
+  ) {
     final turn = _Turn();
     turn.output.onListen = () {
       final settled = _turnSettled;
@@ -704,8 +716,8 @@ class StdioDshTransport
         if (turn.done) return;
         final error = errorOfSessionEvent(payload);
         if (error != null) throw StateError(error);
-        final chunk = textOfSessionEvent(payload);
-        if (chunk != null) turn.output.add(chunk);
+        final blocks = replyBlocksOfSessionEvent(payload);
+        if (blocks.isNotEmpty) turn.output.add(blocks);
         if (isTurnEnd(payload)) break;
       }
       if (turn.done) return;

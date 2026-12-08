@@ -161,6 +161,16 @@ lines.on('line', line => {
   }
   result(id, { accepted: true });
   if (text === 'hang-turn') return;
+  if (text === 'chat-bubbles') {
+    message(sessionId, '先看看。');
+    event(sessionId, 'assistant/message', { message: { content: [
+      { type: 'reasoning', text: 'private reasoning' },
+      { type: 'text', text: '找到了。' },
+      { type: 'text', text: '\n就在窗台上。' },
+    ] } });
+    event(sessionId, 'turn/end', { reason: { kind: 'completed' } });
+    return;
+  }
   if (text === 'partial-hang') {
     message(sessionId, 'partial');
     return;
