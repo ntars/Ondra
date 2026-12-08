@@ -116,7 +116,7 @@
     "P8 剩余：真机安装包与旧资料升级双路回归属排除环节；`plugin-profile` 快照仍缺本机的 cordis-plugin-ondra-llm-gateway（装配按快照打，未擅自 sync）",
     "§16.12 台账 30 项：源码侧已完成 28 项（W01 含窗口分条与历史重开、W02–W11、W13–W27 中的 26 项 + W12 门禁确认），余 2 项（W28–W30 中的 Windows 命令工具三项归并为一条 Windows 沙箱授权线）——需 Windows 正式包与真实装配运行态；按手册 §16.12.7 规则，手册里的「修复状态」只认正式包复测结果"
   ],
-  "updatedAt": "2026-12-09T01:20:00+08:00",
+  "updatedAt": "2026-12-09T01:45:00+08:00",
   "testStatus": "+819 ~4: All tests passed!",
   "recentFixes": [
     "§16.12 W16 情绪单开关：`ondra-emotion` 的 `createApi()` 没暴露 `enable`，`emotion-core`/`express`/`project` 把 `available` 写成**类字段**（`available;`）遮蔽了原型 getter，读到恒为 `undefined` —— 于是 `emotion-diffuse` 永远判「上游不可用」，整条情绪扩散链形同未加载；现 `emotion-core` 改 `get available()` 读 `settings.enable`，express/project 的 `available` 改为「自己开 + 上游不否」，`reason` 区分 `disabled` / `upstream-disabled`；门禁 check_emotion_switch.mjs 30 项",
@@ -209,5 +209,14 @@
       "gatesMjs": 86,
       "gatesPy": 17
     }
-  }
+  },
+  "releases": [
+    {
+      "version": "1.0.2",
+      "build": 26,
+      "tag": "v1.0.2",
+      "at": "2026-12-09T01:45:00+08:00",
+      "note": "手册实测表各项修复收口；门禁 86 JS + 17 PY 全绿，flutter test 869 通过"
+    }
+  ]
 }
