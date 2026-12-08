@@ -56,6 +56,8 @@ class _Connection {
 }
 
 class _Turn {
+  Future<RpcFrame>? receipt;
+  String? sessionId;
   final output = StreamController<List<String>>();
   final events = StreamController<Map<String, dynamic>>();
   bool done = false;
@@ -85,20 +87,6 @@ class _WarmupTurn {
       done.completeError(error, stack);
     }
   }
-}
-
-/// 事件里是否带着 `/cancel-turn` 命令原文。深度不大，但 user/message
-/// 可能套在 data/context 里，逐层找字符串而不是猜固定结构。
-bool _hasCancelCommandText(Object? value, [int depth = 0]) {
-  if (depth > 6) return false;
-  if (value is String) return value.contains('/cancel-turn');
-  if (value is Map) {
-    return value.values.any((v) => _hasCancelCommandText(v, depth + 1));
-  }
-  if (value is Iterable) {
-    return value.any((v) => _hasCancelCommandText(v, depth + 1));
-  }
-  return false;
 }
 
 /// 通过自有子进程收发按行分帧的 SDK JSON-RPC。
@@ -182,14 +170,13 @@ class StdioDshTransport
       await _retired;
       return;
     }
-    // 正在生成时先走 stop 的中断逻辑；只有空闲的健康连接能在关闭前要求
-    // 内核自行落盘退出。直接调用 stop() 会把空闲连接标成失败，随后清理
-    // 路径只能硬杀，这正是快速换模型丢最后一句的窗口。
-    if (_active != null || connection.opening || connection.failure != null) {
-      stop();
-      await _retired;
+    if (connection.opening || connection.failure != null) {
+      _disconnect(connection, StateError('连接已关闭'));
+      await connection.closed.future;
       return;
     }
+    _active?.finish(StateError('连接已关闭'));
+    _active = null;
     // Keep the connection visible to `_call(connection, 'shutdown')`; the
     // response handler checks that it still belongs to the live transport.
     await _close(connection, graceful: true);
@@ -211,10 +198,6 @@ class StdioDshTransport
   static int _nextSession = 1;
   String? _sessionId;
   String? _lastError;
-  // stop 后的下一轮要排掉旧队列里的 /cancel-turn 命令收尾；成功/超时/失败
-  // 都可能留下它，所以标志在取消流程入口无条件置位。
-  bool _cancelPendingDrain = false;
-
   @override
   Stream<StepUsage> get usage => _usage.stream;
   String? get lastError => _lastError;
@@ -445,6 +428,11 @@ class StdioDshTransport
         environment: {
           ...childEnvironment,
           'DSH_HOME': _dshHome,
+          'ONDRA_ACTIVE_PROFILE': '$_dshHome/profiles/$ondraRuntimeProfileName',
+          if (launch.bundledRoot != null)
+            'ONDRA_RUNTIME_ROOT': Directory(launch.bundledRoot!).parent.path,
+          if ((childEnvironment['MAGPIE_API_KEY'] ?? '').isEmpty)
+            'MAGPIE_API_KEY': 'ondra-local',
           // 与 cellPatch 里的 baseURL 同源：插件按这个端口监听，Dart 按这个端口写 patch。
           if (launch.magpiePort != null) 'ONDRA_MAGPIE_PORT': '${launch.magpiePort}',
           'ONDRA_WORKSPACE_ROOT': workspace,
@@ -537,6 +525,7 @@ class StdioDshTransport
         _checkConnection(connection);
       }
       _lastError = null;
+      _turnSettled = null;
       connection.ready.complete();
       _log('initialize ok');
     } catch (error, stack) {
@@ -600,14 +589,14 @@ class StdioDshTransport
         // 期间不占 _active——兜底断连的 finish 不能误伤这条还没开始的轮次；
         // settle 后要么 idle（消息立即执行），要么走重启后的新连接。
         unawaited(
-          settled.whenComplete(() {
+          settled.then<void>((_) {
             if (_active != null || turn.done) {
               turn.finish(StateError('已有一轮对话正在生成'));
               return;
             }
             _active = turn;
             unawaited(_send(turn, text, attachments));
-          }),
+          }, onError: (Object error, StackTrace stack) => turn.finish(error, stack)),
         );
         return;
       }
@@ -669,36 +658,11 @@ class StdioDshTransport
       final sessionId = _sessionId ??=
           'ondra-${DateTime.now().microsecondsSinceEpoch}-${_nextSession++}';
       _stepStart = null;
-      final mustDrainCancel = _cancelPendingDrain;
-      // 只作用于紧邻 stop 的下一轮；之后到达的回执已无归属，直接丢弃。
-      _cancelPendingDrain = false;
-      // prompt 应答前的 turn/end 属于上一轮的取消收尾（stop() 经
-      // /cancel-turn 中断的那一轮），不是本轮的——同一会话的事件流不区分
-      // 轮次，不过滤的话取消收尾会被紧随其后的新轮消费掉，表现为「新消息
-      // 立刻空结束」。frames 广播流只放行 notification（response 走
-      // pending 分发），所以「prompt 已受理」不能在 sub 里判断，改由
-      // _call 返回后置位：事件先缓冲在 turn.events，await for 开始时按序
-      // 读取，顺序不失真。
-      var promptSettled = false;
-      var drainingCancelTurn = false;
+      turn.sessionId = sessionId;
       sub = connection.frames.stream.listen((frame) {
         if (turn.done || frame.method != 'session.event') return;
         final payload = frame.params;
         if (payload == null || payload['sessionId'] != sessionId) return;
-        // 旧命令的回执可能在 prompt 应答之后才到。按命令原文识别
-        // /cancel-turn 那一轮，连同它紧随的 turn/end 一起丢。
-        if (mustDrainCancel) {
-          final isCancel = _hasCancelCommandText(payload);
-          if (drainingCancelTurn) {
-            if (isTurnEnd(payload)) drainingCancelTurn = false;
-            return;
-          }
-          if (isCancel) {
-            drainingCancelTurn = true;
-            return;
-          }
-        }
-        if (!promptSettled && isTurnEnd(payload)) return;
         turn.events.add(payload);
       });
       timer = Timer(turnTimeout, () {
@@ -709,15 +673,18 @@ class StdioDshTransport
           );
         }
       });
-      await _call(connection, 'session/prompt', {
+      final receipt = await (turn.receipt = _call(connection, 'session/prompt', {
         'sessionId': sessionId,
         'contentBlocks': blocks,
-      });
-      // prompt 被 kernel 受理（RPC 应答已回），此后的事件都是本轮的。
-      promptSettled = true;
+      }));
       if (turn.done) return;
       await for (final payload in turn.events.stream) {
         if (turn.done) return;
+        final event = payload['event'];
+        if (isTurnEnd(payload) && event is Map && event['data'] is Map) {
+          final endedId = event['data']['messageId'];
+          if (endedId != null && endedId != receipt.result?['messageId']) continue;
+        }
         final error = errorOfSessionEvent(payload);
         if (error != null) throw StateError(error);
         final blocks = replyBlocksOfSessionEvent(payload);
@@ -858,76 +825,40 @@ class StdioDshTransport
   void stop() {
     final turn = _active;
     final connection = _connection;
-    // 没有活动轮次时（如握手未完成被叫停），stop 就是「把当前连接断开」，
-    // 与旧语义一致——没有可取消的轮次，命令无从执行。
-    if (turn == null) {
-      if (connection != null && connection.failure == null) {
-        _disconnect(connection, StateError('生成已停止'));
-      }
+    // A handshake has no live conversations or admitted prompts.
+    if (connection?.opening == true) {
+      _disconnect(connection!, StateError('生成已停止'));
       return;
     }
+    if (turn == null) return;
     _active = null;
     turn.finish(StateError('生成已停止'));
-    // 健康连接走内核命令 /cancel-turn（ondra-turn-control 插件提供，处理
-    // 器走官方 sessionController 的 cancel 语义：cause={kind:'user'} +
-    // keepInbox）：agent.abort 中断本轮，内核以 aborted turn/end 收尾，
-    // 连接与进程保持，下一句在同一会话里继续（alpha.2 审查第 9 项——旧
-    // 实现直接杀进程）。命令失败时兜底退回杀进程，保证 stop 永远真的停。
-    if (connection == null || connection.failure != null) return;
-    final sessionId = _sessionId;
-    if (sessionId == null) {
-      // 还没有会话（握手阶段被打断）：没有可取消的轮次，直接断开。
-      _disconnect(connection, StateError('生成已停止'));
-      return;
-    }
-    // settle 期间（取消命令往返 + idle 等待）新的 send 必须等它结束：
-    // 提前发出的 prompt 会作为 followup 排队，若兜底杀进程则被误杀。
-    _turnSettled = _cancelTurn(connection, sessionId);
-    unawaited(_turnSettled!);
+    final receipt = turn.receipt;
+    if (connection == null || receipt == null) return;
+    _turnSettled = _cancelTurn(connection, turn.sessionId!, receipt);
+    _turnSettled!.ignore();
   }
 
-  /// 最近一次 stop 的取消流程完成信号；send 前等待它，避免把新消息排进
-  /// 一个即将被杀死的内核的 inbox 里。
   Future<void>? _turnSettled;
 
   @override
-  bool get isConnected => _connection?.failure == null;
+  bool get isConnected => _connection?.ready.isCompleted == true && _connection?.failure == null;
 
-  /// 发 `session/query` 执行内核命令 `/cancel-turn`（白名单内——stdio
-  /// 协议没有 session/cancel 方法，命令系统是唯一的 agent 级中断通道）。
-  ///
-  /// 两段超时兜底，保证 stop 永远真的停：
-  /// 1. 命令应答 10 秒——超时/失败（插件缺席/不支持/管道断）退回杀进程；
-  /// 2. session/wait 等 idle 10 秒——正常生成中 cancel 立刻 idle、连接
-  ///    保持；agent 卡死在无法中断的调用里永不 idle 时杀进程保下一轮。
-  Future<void> _cancelTurn(_Connection connection, String sessionId) async {
-    _cancelPendingDrain = true;
+  Future<void> _cancelTurn(_Connection connection, String sessionId, Future<RpcFrame> receipt) async {
     try {
-      await _call(connection, 'session/query', {
-        'sessionId': sessionId,
-        'contentBlocks': [
-          {'type': 'text', 'text': '/cancel-turn'},
-        ],
-      }).timeout(const Duration(seconds: 10));
-    } catch (_) {
-      if (_active == null || _connection != connection) {
-        _disconnect(connection, StateError('生成已停止'));
+      final id = (await receipt).result?['messageId'];
+      if (id is! String || id.isEmpty) throw StateError('内核未返回本轮消息编号');
+      await _call(connection, 'session/cancel', {'sessionId': sessionId, 'messageId': id},
+          disconnectOnTimeout: false);
+    } catch (error) {
+      _lastError = '未确认本轮停止：$error';
+      _log(_lastError!);
+      // A legacy kernel can still finish its own turn. Wait before allowing
+      // another subscription to consume events from that same session.
+      if (identical(_connection, connection)) {
+        await _call(connection, 'session/wait', {'sessionId': sessionId}, timeout: turnTimeout,
+            disconnectOnTimeout: false);
       }
-      return;
-    }
-    // 等内核回到 idle：agent.cancel 的 abort 在下一个事件边界生效（turn
-    // 驱动循环的每个 chunk 都过 signal.throwIfAborted()），正常生成中
-    // 立刻 idle；内核不把取消收敛进 turn/end 事件，所以这里用白名单内的
-    // session/wait（等 idle + 子代理收敛）做权威判定。超时（agent 卡死
-    // 在无法中断的调用里，永不 idle）退回杀进程——排队的新 prompt 也
-    // 永远执行不到，重启内核是唯一生路。
-    try {
-      await _call(connection, 'session/wait', {
-        'sessionId': sessionId,
-      }).timeout(const Duration(seconds: 10));
-    } catch (_) {
-      // turn 没收尾：退回杀进程，排队的新 prompt 也永远执行不到。
-      _disconnect(connection, StateError('生成已停止（内核未响应取消）'));
     }
   }
 
@@ -1013,11 +944,22 @@ class StdioDshTransport
     }
   }
 
+  Future<Map<String, dynamic>?> readPluginStatus() async {
+    final connection = _connection;
+    if (!isConnected || connection == null) return null;
+    try {
+      final response = await _call(connection, 'ondra/plugins/status', const {},
+          timeout: const Duration(seconds: 2), disconnectOnTimeout: false);
+      return response.result;
+    } on Object { return null; }
+  }
+
   Future<RpcFrame> _call(
     _Connection connection,
     String method,
     Map<String, dynamic> params, {
     Duration? timeout,
+    bool disconnectOnTimeout = true,
   }) async {
     _checkConnection(connection);
     final process = connection.process;
@@ -1047,7 +989,7 @@ class StdioDshTransport
       }
       return frame;
     } on TimeoutException catch (error, stack) {
-      _disconnect(connection, error, stack);
+      if (disconnectOnTimeout) _disconnect(connection, error, stack);
       rethrow;
     } finally {
       connection.pending.remove(id);

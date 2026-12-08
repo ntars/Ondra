@@ -197,10 +197,9 @@ void main() {
       prompts.map((request) => (request['params'] as Map)['sessionId']).toSet(),
       hasLength(1),
     );
-    expect(fixture.requests('session/resume'), hasLength(1));
-    fixture.expectRetiredBeforeRestart();
-    // 新语义：stop 走 session/query 的 /cancel-turn（杀进程是兜底）。
-    expect(fixture.requests('session/cancel'), isEmpty);
+    expect(fixture.requests('session/resume'), isEmpty);
+    expect(fixture.requests('session/query'), isEmpty);
+    expect((fixture.requests('session/cancel').single['params'] as Map)['messageId'], 'msg-2');
   });
 
   test('stop 结清未返回的 prompt 请求，不必等 requestTimeout', () async {
@@ -216,85 +215,6 @@ void main() {
     expect(await next, ['hang-prompt']);
     expect(fixture.requests('session/resume'), hasLength(1));
     fixture.expectRetiredBeforeRestart();
-  });
-
-  test('慢速取消的旧回执不会冒充 resume 后新问题的回答', () async {
-    final script = File('${fixture.home.path}/stale_cancel_fixture.mjs');
-    await script.writeAsString(r'''import fs from 'node:fs';
-import path from 'node:path';
-import readline from 'node:readline';
-const root = process.env.FIXTURE_HOME;
-const tracePath = path.join(root, 'protocol.jsonl');
-const sessionsPath = path.join(root, 'sessions.json');
-let pending = null;
-const trace = (event, fields = {}) => fs.appendFileSync(tracePath, JSON.stringify({ event, pid: process.pid, ...fields }) + '\n');
-const write = (frame) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...frame }) + '\n');
-const result = (id, value = {}) => write({ id, result: value });
-const event = (sessionId, type, data = {}) => write({ method: 'session.event', params: { sessionId, event: { type, time: '2026-01-01T00:00:00Z', data } } });
-const message = (sessionId, text) => event(sessionId, 'assistant/message', { message: { content: [{ type: 'text', text }] } });
-const sessions = () => fs.existsSync(sessionsPath) ? JSON.parse(fs.readFileSync(sessionsPath)) : {};
-trace('start', { home: root });
-process.on('exit', (code) => trace('exit', { code }));
-process.on('SIGTERM', () => setTimeout(() => process.exit(0), 0));
-const lines = readline.createInterface({ input: process.stdin });
-lines.on('line', (line) => {
-  const { id, method, params } = JSON.parse(line);
-  trace('request', { id, method, params });
-  if (method === 'session/query') {
-    pending = () => {
-      event(params.sessionId, 'user/message', { message: { content: [{ type: 'text', text: '/cancel-turn' }] } });
-      message(params.sessionId, 'cancel-turn receipt must not answer the new question');
-      event(params.sessionId, 'turn/end', { reason: { kind: 'completed' } });
-      result(id, { kind: 'command', execution: { text: 'interrupted' } });
-    };
-    return;
-  }
-  if (method === 'session/wait') return;
-  if (method === 'initialize') { result(id, { protocolVersion: 1 }); return; }
-  if (method === 'session/resume') { result(id, { sessionId: params.sessionId }); return; }
-  if (method !== 'session/prompt') { result(id, {}); return; }
-  const sid = params.sessionId;
-  const text = params.contentBlocks.find((b) => b.type === 'text').text;
-  const saved = sessions();
-  const history = [...(saved[sid] ?? []), text];
-  saved[sid] = history;
-  fs.writeFileSync(sessionsPath, JSON.stringify(saved));
-  result(id, { accepted: true });
-  if (text === 'slow-cancel') { message(sid, 'partial'); return; }
-  if (text === 'fresh-question') {
-    message(sid, 'reply:fresh-question');
-    event(sid, 'turn/end', { reason: { kind: 'completed' } });
-    if (pending) { const replay = pending; pending = null; setTimeout(replay, 20); }
-    return;
-  }
-  message(sid, text === 'history' ? history.slice(0, -1).join('|') : 'reply:' + text);
-  event(sid, 'turn/end', { reason: { kind: 'completed' } });
-});
-''');
-    final transport = fixture.transport(binaryArgs: [script.path]);
-    await transport.send('first').drain<void>();
-    await fixture.waitForPrompt('first');
-    final finished = Completer<void>();
-    final received = Completer<void>();
-    final errors = <Object>[];
-    transport.send('slow-cancel').listen(
-      (chunk) {
-        if (chunk == 'partial') received.complete();
-      },
-      onError: errors.add,
-      onDone: finished.complete,
-    );
-    await received.future.timeout(const Duration(seconds: 3));
-    await fixture.waitForPrompt('slow-cancel');
-    transport.stop();
-    await fixture.waitForRequest('session/query');
-    await finished.future.timeout(const Duration(milliseconds: 250));
-    expect(errors.single, stateError('已停止'));
-    final next = transport.send('fresh-question').toList();
-    await fixture.waitForPrompt('fresh-question');
-    expect(await next, ['reply:fresh-question']);
-    expect(fixture.requests('session/query'), hasLength(1));
-    expect(fixture.requests('session/resume'), hasLength(1));
   });
 
   test('初始化中 stop 结清 connect 和 send，下次发送可自动握手', () async {
@@ -331,23 +251,15 @@ lines.on('line', (line) => {
     expect(fixture.requests('initialize'), hasLength(1));
   });
 
-  test('多次 stop/connect 交错不会让旧 exit 回调破坏新连接', () async {
-    final transport = fixture.transport(exitDelayMs: 100);
+  test('空闲时反复停止保留健康连接', () async {
+    final transport = fixture.transport();
     await transport.connect();
     transport.stop();
-    final abandoned = expectLater(
-      transport.connect(),
-      throwsA(stateError('已停止')),
-    );
+    await transport.connect();
     transport.stop();
-    await abandoned;
-    expect(await transport.send('next').toList(), ['reply:next']);
-    expect(await transport.send('still-connected').toList(), [
-      'reply:still-connected',
-    ]);
-    expect(transport.lastError, isNull);
-    expect(fixture.requests('initialize'), hasLength(2));
-    fixture.expectRetiredBeforeRestart();
+    expect(await transport.send('still-connected').toList(), ['reply:still-connected']);
+    expect(fixture.requests('initialize'), hasLength(1));
+    expect(fixture.requests('session/cancel'), isEmpty);
   });
 
   test('resetSession 在同一进程明确创建新上下文', () async {
@@ -377,8 +289,8 @@ lines.on('line', (line) => {
 
     final start = fixture.records.singleWhere((r) => r['event'] == 'start');
     final childWorkspace = start['cwd'] as String;
-    expect(realPath(childWorkspace), envWorkspace);
-    expect(realPath(start['workspaceRoot'] as String), envWorkspace);
+    expect(realPath(childWorkspace), realPath(envWorkspace));
+    expect(realPath(start['workspaceRoot'] as String), realPath(envWorkspace));
     expect(
       fixture.requests('initialize').single['params']['cwd'],
       envWorkspace,
@@ -394,8 +306,8 @@ lines.on('line', (line) => {
 
     final start = fixture.records.singleWhere((r) => r['event'] == 'start');
     final childWorkspace = start['cwd'] as String;
-    expect(realPath(childWorkspace), explicitWorkspace);
-    expect(realPath(start['workspaceRoot'] as String), explicitWorkspace);
+    expect(realPath(childWorkspace), realPath(explicitWorkspace));
+    expect(realPath(start['workspaceRoot'] as String), realPath(explicitWorkspace));
     expect(
       fixture.requests('initialize').single['params']['cwd'],
       explicitWorkspace,
@@ -410,9 +322,9 @@ lines.on('line', (line) => {
     final expected = '${fixture.home.path}/.ondra/workspace';
     final start = fixture.records.singleWhere((r) => r['event'] == 'start');
     final childWorkspace = start['cwd'] as String;
-    expect(realPath(childWorkspace), expected);
-    expect(realPath(start['workspaceRoot'] as String), expected);
-    expect(fixture.requests('initialize').single['params']['cwd'], expected);
+    expect(realPath(childWorkspace), realPath(expected));
+    expect(realPath(start['workspaceRoot'] as String), realPath(expected));
+    expect(realPath(fixture.requests('initialize').single['params']['cwd'] as String), realPath(expected));
   });
 
   test('resetSession 会结束活动流，下一次发送建立全新上下文', () async {
@@ -436,7 +348,7 @@ lines.on('line', (line) => {
     await fixture.waitForRequest('session/prompt');
     await subscription.cancel();
     expect(await transport.send('history').toList(), ['hang-turn']);
-    expect(fixture.requests('session/resume'), hasLength(1));
+    expect(fixture.requests('session/resume'), isEmpty);
   });
 
   test('空闲进程异常退出也清除连接，下次发送自动 resume', () async {
@@ -462,7 +374,7 @@ lines.on('line', (line) => {
   test('resume 失败明确报错，下一次连接仍恢复原 sessionId', () async {
     final transport = fixture.transport(scenario: 'reject-resume-once');
     await transport.send('old').drain<void>();
-    transport.stop();
+    await transport.close();
     await expectLater(
       transport.send('not-sent').toList(),
       throwsA(stateError('resume rejected')),
@@ -819,12 +731,22 @@ class _Fixture {
     }
   }
 
+  // On Windows TerminateProcess skips Node's exit handlers. The OS owns
+  // process liveness when the child could not append its final trace record.
+  bool _aliveOnWindows(int pid) {
+    final result = Process.runSync('tasklist.exe', ['/fi', 'PID eq $pid', '/fo', 'csv', '/nh']);
+    if (result.exitCode != 0) throw StateError('无法核对测试子进程 $pid');
+    return result.stdout.toString().contains(',"$pid",');
+  }
+
   void expectRetiredBeforeRestart() {
     final trace = records;
     int? previous;
     for (var i = 0; i < trace.length; i++) {
       if (trace[i]['event'] != 'start') continue;
-      if (previous != null) {
+      if (previous != null && Platform.isWindows) {
+        expect(_aliveOnWindows(previous), false);
+      } else if (previous != null) {
         expect(
           trace
               .take(i)
@@ -849,23 +771,13 @@ class _Fixture {
         .where((record) => record['event'] == 'exit')
         .map((record) => record['pid'] as int)
         .toSet();
-    return started.difference(exited);
+    final missing = started.difference(exited);
+    return Platform.isWindows ? missing.where(_aliveOnWindows).toSet() : missing;
   }
 
   Future<void> dispose() async {
-    _transport?.stop();
-    await waitFor(() {
-      final trace = records;
-      final started = trace
-          .where((record) => record['event'] == 'start')
-          .map((record) => record['pid'])
-          .toSet();
-      final exited = trace
-          .where((record) => record['event'] == 'exit')
-          .map((record) => record['pid'])
-          .toSet();
-      return started.difference(exited).isEmpty;
-    });
+    await _transport?.close();
+    await waitFor(() => liveProcesses.isEmpty);
     await home.delete(recursive: true);
   }
 }
