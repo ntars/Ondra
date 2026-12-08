@@ -128,7 +128,7 @@
     "check_bot_wecom 偶发判红已修复（sameDigest 拒篡改末位固定换 '0'，sha1 末位本就是 '0' 时约 1/16 等于原文导致判红；改成末位是 '0' 才换 '1'，加「篡改样本确实不同」自检）。",
     "chat_history_test.dart 偶发判红已修复（_persistTurn unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红；ChatClient 露出 lastPersist，测试等它）。"
   ],
-  "updatedAt": "2026-12-08T21:51:49+08:00",
+  "updatedAt": "2026-12-08T22:25:11+08:00",
   "testStatus": "+869 ~5: All tests passed!",
   "recentFixes": [
     "§16.12 W16 情绪单开关：`ondra-emotion` 的 `createApi()` 没暴露 `enable`，`emotion-core`/`express`/`project` 把 `available` 写成**类字段**（`available;`）遮蔽了原型 getter，读到恒为 `undefined` —— 于是 `emotion-diffuse` 永远判「上游不可用」，整条情绪扩散链形同未加载；现 `emotion-core` 改 `get available()` 读 `settings.enable`，express/project 的 `available` 改为「自己开 + 上游不否」，`reason` 区分 `disabled` / `upstream-disabled`；门禁 check_emotion_switch.mjs 30 项",
