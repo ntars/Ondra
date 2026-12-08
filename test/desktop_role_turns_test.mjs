@@ -83,6 +83,12 @@ test('desktop completion belongs to the role at admission and stays idempotent a
     runtime.begin(first, 2, 'different-message', text);
     runtime.finish(first, 2);
     assert.equal(runtime.get('ondra-lexicon').stats().samples, 2);
+    assert.equal(runtime.get('ondra-first-meet').snapshot().position, 2);
+    for (let turn = 3; turn <= 5; turn++) {
+        runtime.begin(first, turn, 'distinct-' + turn, text);
+        runtime.finish(first, turn);
+    }
+    assert.equal(runtime.get('ondra-first-meet').snapshot().done, true);
     runtime.switchTo('second-role');
     assert.equal(runtime.get('ondra-first-meet').snapshot().position, 1);
     assert.equal(runtime.get('ondra-lexicon').stats().samples, 1);
