@@ -34,10 +34,15 @@ const sentAt = client.indexOf('_persistTurn(trimmed, bubbles.values.toList())');
 const speakAt = client.indexOf('unawaited(_maybeSpeak(reply))');
 check('落盘调用真的存在', sentAt > 0, '没调');
 check('落盘在「真的有一句话」之后（朗读之后、返回 sent 之前）', sentAt > speakAt && sentAt < client.indexOf('return SendOutcome.sent;', speakAt), '位置不对');
-check('用 unawaited：写盘不拖住发送结果', /unawaited\(_persistTurn\(/.test(client), '没包');
+// 落盘不拖住发送：`unawaited` 可以包在调用上，也可以包在取过名字的 future 上
+// （后者是为了让测试能确定性地 await 落盘，见 lastPersist）。两种形状都不阻塞发送。
+const persistNamed = /lastPersist = _persistTurn\(trimmed, bubbles\.values\.toList\(\)\)/.test(client);
+check('用 unawaited：写盘不拖住发送结果',
+  /unawaited\(_persistTurn\(/.test(client) || (persistNamed && /unawaited\(lastPersist\)/.test(client)),
+  '没包');
 // 只数调用点：定义行 `Future<void> _persistTurn(` 不算。
-check('流式中途不落盘（只在结尾那一次）',
-  (client.match(/unawaited\(_persistTurn\(/g) || []).length === 1, '调了不止一处');
+const persistCalls = (client.match(/_persistTurn\(trimmed/g) || []).length;
+check('流式中途不落盘（只在结尾那一次）', persistCalls === 1, `调了 ${persistCalls} 处`);
 
 // ── §2 失败与空回答不记 ─────────────────────────────────────────────────
 check('空回答分支不落盘', !/if \(totalChars == 0\)[\s\S]{0,400}_persistTurn/.test(client), '空回答也记了');

@@ -551,7 +551,7 @@ class ChatClient extends ChangeNotifier {
       // 落盘放在「真的有一句话」之后：空回答与报错各有自己的分支，
       // 走到这里才是事实。写失败不影响这一轮的返回。
       lastPersist = _persistTurn(trimmed, bubbles.values.toList());
-      unawaited(lastPersist!);
+      unawaited(lastPersist);
       return SendOutcome.sent;
     } catch (e) {
       if (stale()) return SendOutcome.superseded;
