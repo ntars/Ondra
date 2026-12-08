@@ -80,6 +80,25 @@ check(
     !wf.includes('--out RELEASE_NOTES.md'),
 );
 
+// ── 3b) 老发行版要能只改正文，不重跑三端构建 ────────────────────────────
+// 正文来源换掉之后，已经发出去的页面还挂着那行 Full Changelog。走完整流程
+// 要重建三端（半小时），而这件事只需要一次 gh release edit。
+check(
+  '有「只改正文」的手动入口（notes_tag）',
+  /notes_tag:/.test(wf) && /inputs\.notes_tag != ''/.test(wf),
+);
+check(
+  '只改正文时三个构建 job 不跑',
+  (wf.match(/inputs\.notes_tag == ''/g) || []).length === 3,
+  `守卫 ${(wf.match(/inputs\.notes_tag == ''/g) || []).length} 处，应为 3`,
+);
+const notesJob = /\n  notes:\n([\s\S]*?)(?=\n  [a-z#])/.exec(wf);
+check('notes job 存在', notesJob !== null);
+check(
+  'notes job 写回时用 --notes-file',
+  notesJob !== null && notesJob[1].includes('--notes-file'),
+);
+
 // ── 4) 抽出来的东西真的是明文日志 ───────────────────────────────────────
 function notes(version) {
   return execFileSync(
