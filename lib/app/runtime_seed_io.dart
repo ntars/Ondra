@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import 'profile_order_merge.dart';
+import 'profile_patch_merge.dart';
 
 import 'bundled_runtime.dart';
 import 'home_dir.dart';
@@ -80,6 +81,7 @@ RuntimeSeedResult seedRuntimeProfile({String? dshHome}) {
       changed.addAll(
         _upgradeOwnedFiles(Directory(runtime.profileDir), Directory(target)),
       );
+      changed.addAll(_mergeLaunchPatch(Directory(runtime.profileDir), Directory(target)));
       // W24：插件文件补进来了，还得登记进启用清单——文件在、清单里没有，
       // 内核就不加载，界面上看不出任何异常。
       changed.addAll(
@@ -205,6 +207,28 @@ List<String>? _snapshotOrderOf(File file) {
 ///
 /// 写入走「临时文件 → 解析回验 → 原子替换」：清单被写坏一次，内核就起不来，
 /// 而用户手里没有第二份可回滚的清单。
+List<String> _mergeLaunchPatch(Directory source, Directory target) {
+  const name = 'cordis.patch.yml';
+  final file = File('${target.path}/$name');
+  final seed = File('${source.path}/$name');
+  final previous = _snapshotOrderOf(File('${target.path}/package.json'));
+  if (!file.existsSync() || !seed.existsSync() || previous == null) return const [];
+  final current = file.readAsStringSync();
+  final updated = mergeLaunchPatch(seed.readAsStringSync(), current, previous.toSet());
+  if (updated == current) return const [];
+  final scratch = target.createTempSync('.ondra-seed-');
+  try {
+    final next = File('${scratch.path}/patch')..writeAsStringSync(updated, flush: true);
+    if (file.readAsStringSync() != current) return const [];
+    final backup = File('${file.path}.pre-upgrade');
+    if (!backup.existsSync()) file.copySync(backup.path);
+    next.renameSync(file.path);
+    return const [name];
+  } finally {
+    scratch.deleteSync(recursive: true);
+  }
+}
+
 List<String> _mergePluginOrder(Directory source, Directory target) {
   final sep = Platform.pathSeparator;
   const rel = 'package.json';
