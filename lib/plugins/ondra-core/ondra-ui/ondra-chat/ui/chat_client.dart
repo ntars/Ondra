@@ -1035,4 +1035,12 @@ class UnavailableTransport implements DshTransport {
 }
 
 /// 全局客户端。装配时由 `ondra-dsh` 插件换掉传输层。
-final ChatClient chatClient = ChatClient();
+final ChatClient chatClient = _desktopChatClient();
+
+ChatClient _desktopChatClient() {
+  final client = ChatClient(speakReplies: settingsClient.boolean('voice.tts'));
+  settingsClient.addListener(() {
+    client.speakReplies = settingsClient.boolean('voice.tts');
+  });
+  return client;
+}
