@@ -26,7 +26,7 @@ class MainFlutterWindow: NSWindow {
   private var glass: NSView?
   /// 玻璃之上、Flutter 之下的一层可调深色遮罩：深色模式的「深色玻璃」靠它。
   private var dimmer: NSView?
-  private var appearanceChannel: FlutterMethodChannel?
+  private var windowChannel: FlutterMethodChannel?
   private var avatarChannel: FlutterMethodChannel?
   /// 桌宠窗的强引用：`NSWindow` 是 `isReleasedWhenClosed` 语义，不留引用会被 ARC 立刻回收。
   private var petWindow: PetWindow?
@@ -34,6 +34,12 @@ class MainFlutterWindow: NSWindow {
   /// 零成本 TTS 桥（系统 AVSpeechSynthesizer）。持有强引用：代理是 weak 的。
   private var speechBridge: SpeechBridge?
   private var lastLightDelta = NSPoint.zero
+
+  @IBAction func openSettings(_ sender: Any?) {
+    if isMiniaturized { deminiaturize(sender) }
+    makeKeyAndOrderFront(sender)
+    windowChannel?.invokeMethod("openSettings", arguments: nil)
+  }
 
   override func awakeFromNib() {
     let controller = FlutterViewController()
@@ -65,7 +71,7 @@ class MainFlutterWindow: NSWindow {
       self.applyAppearance(dark: (call.arguments as? Bool) ?? false)
       reply(nil)
     }
-    self.appearanceChannel = channel
+    self.windowChannel = channel
 
     // 头像选择：沿用手感一致的 NSOpenPanel，不引第三方 file picker 插件。
     //

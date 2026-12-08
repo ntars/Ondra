@@ -1,6 +1,9 @@
 import 'dart:io';
 
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/services.dart'
+    show MethodChannel, MissingPluginException;
 
 /// 把 Flutter 当前是深还是浅告诉 AppKit。
 ///
@@ -14,6 +17,18 @@ import 'package:flutter/services.dart' show MethodChannel;
 const MethodChannel _channel = MethodChannel('ondra/window');
 
 bool? _lastDark;
+
+void setWindowSettingsHandler(void Function()? openSettings) {
+  if (defaultTargetPlatform != TargetPlatform.macOS) return;
+  if (openSettings == null) {
+    _channel.setMethodCallHandler(null);
+    return;
+  }
+  _channel.setMethodCallHandler((call) async {
+    if (call.method != 'openSettings') throw MissingPluginException();
+    openSettings();
+  });
+}
 
 void applyWindowBrightness({required bool dark}) {
   // 安卓的深浅色完全由系统主题管理，应用没有窗口级的外观控制——

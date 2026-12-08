@@ -1,6 +1,7 @@
 import 'package:ondra/app/platform_actions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart' show MethodCall, StandardMethodCodec;
 import 'package:ondra/app/i18n.dart';
 import 'package:ondra/app/keychain.dart';
 import 'package:ondra/app/ondra_app.dart';
@@ -24,6 +25,29 @@ void main() {
     // 测试跑一遍就在用户机器上留下一个开机启动项，比测试失败糟糕得多。
     PlatformActions.probe = const PlatformActionsProbe();
   });
+
+  testWidgets('macOS 菜单可以打开设置并配置模型 API', (tester) async {
+    tester.view.physicalSize = const Size(2400, 1560);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const OndraApp());
+    await tester.pump(const Duration(milliseconds: 900));
+    final messenger = tester.binding.defaultBinaryMessenger;
+    await messenger.handlePlatformMessage(
+      'ondra/window',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('openSettings'),
+      ),
+      null,
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('模型连接'));
+    await tester.pump();
+    await tester.tap(find.text('配置'));
+    await tester.pumpAndSettle();
+    expect(find.text('API 基础地址'), findsOneWidget);
+    expect(find.text('API Key'), findsOneWidget);
+  }, variant: desktopFormFactor);
 
   testWidgets('设置 → 主题三段控件可渲染、不溢出', (tester) async {
     tester.view.physicalSize = const Size(2400, 1560);

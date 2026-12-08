@@ -16,6 +16,7 @@
 library;
 
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import '../../../../../design/text_i18n.dart';
 
 import '../../../../../../app/prefs.dart';
@@ -56,15 +57,16 @@ class _OnboardingGateState extends State<OnboardingGate> {
       fit: StackFit.expand,
       children: [
         widget.child,
-        _OnboardingLayer(
-          onFinish: _finish,
-          onConfigure: () {
-            final shell = ShellScope.of(context);
-            _finish();
-            shell.settingsPane = ShellPane.modelApi;
-            shell.settingsOpen = true;
-          },
-        ),
+        if (!ShellScope.of(context).settingsOpen)
+          _OnboardingLayer(
+            onFinish: _finish,
+            onConfigure: () {
+              final shell = ShellScope.of(context);
+              _finish();
+              shell.settingsPane = ShellPane.modelApi;
+              shell.settingsOpen = true;
+            },
+          ),
       ],
     );
   }
@@ -126,7 +128,10 @@ class _OnboardingLayer extends StatelessWidget {
               const _Point(title: '随时可查', body: '历史对话、备份还原、导入导出都收在左侧一列里。'),
               const SizedBox(height: 20),
               if (OndraPlatformCapabilities.current().localModel)
-                TextButton(onPressed: onConfigure, child: const Text('配置模型 API')),
+                TextButton(
+                  onPressed: onConfigure,
+                  child: const Text('配置模型 API'),
+                ),
               OndraPressable(
                 onTap: onFinish,
                 radius: OndraRadius.md,
