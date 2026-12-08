@@ -167,16 +167,16 @@ void main() {
         RuntimeSeedOutcome.seeded,
       );
       final installed = File(
-        '${tempHome.path}/profiles/$ondraRuntimeProfileName/package.json',
+        '${tempHome.path}/profiles/$ondraRuntimeProfileName/README.md',
       );
-      final generated = File('${runtime!.profileDir}/package.json');
+      final generated = File('${runtime!.profileDir}/README.md');
       // 模拟旧发行包留下的、用户没改过的同名文件。
       installed.writeAsStringSync('{"old":true}\n');
       final target = '${tempHome.path}/profiles/$ondraRuntimeProfileName';
       final manifestFile = File('$target/.ondra-seed.json');
       final manifest =
           jsonDecode(manifestFile.readAsStringSync()) as Map<String, dynamic>;
-      (manifest['files'] as Map<String, dynamic>)['package.json'] = sha256
+      (manifest['files'] as Map<String, dynamic>)['README.md'] = sha256
           .convert(installed.readAsBytesSync())
           .toString();
       manifestFile.writeAsStringSync(jsonEncode(manifest));
@@ -209,21 +209,15 @@ void main() {
       );
     });
 
-    test('无清单老安装：白名单插件代码升级并补写清单', () {
+    test('无清单老安装：手改过的内置插件代码保留并补写清单', () {
       if (runtime == null) {
         markTestSkipped('没有 runtime/ 产物');
         return;
       }
-      final r = runtime!;
       const rel =
           'node_modules/@ondra/cordis-plugin-ondra-persona-loader/lib/settings.js';
       final target = '${tempHome.path}/profiles/$ondraRuntimeProfileName';
-      final bundled = File(
-        '${r.profileDir}/${rel.replaceAll('/', Platform.pathSeparator)}',
-      );
-
-      // 先铺一份完整安装，再抹掉清单模拟老用户；白名单里的那份插件代码
-      // 留成「旧版本」（与随包字节不同），应被当前快照替换。
+      // 无摘要基线时，只接受内容仍匹配已知发行包的文件。
       expect(
         seedRuntimeProfile(dshHome: tempHome.path).outcome,
         RuntimeSeedOutcome.seeded,
@@ -237,17 +231,17 @@ void main() {
       final result = seedRuntimeProfile(dshHome: tempHome.path);
 
       expect(result.outcome, RuntimeSeedOutcome.seeded);
-      expect(installed.readAsStringSync(), bundled.readAsStringSync());
+      expect(installed.readAsStringSync(), '// 老版本插件代码\n');
       final manifestFile = File('$target/.ondra-seed.json');
       expect(manifestFile.existsSync(), isTrue, reason: '迁移后应写出清单');
       final manifest =
           jsonDecode(manifestFile.readAsStringSync()) as Map<String, dynamic>;
       expect(
-        (manifest['files'] as Map<String, dynamic>)[rel],
-        sha256.convert(bundled.readAsBytesSync()).toString(),
+        (manifest['files'] as Map<String, dynamic>).containsKey(rel),
+        isFalse,
       );
 
-      // 写进清单后，用户再手改这份文件也不能被下一次升级覆盖。
+      // 下次启动后，用户再手改这份文件也不能被下一次升级覆盖。
       installed.writeAsStringSync('// 用户改动\n');
       expect(
         seedRuntimeProfile(dshHome: tempHome.path).outcome,

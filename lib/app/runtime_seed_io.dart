@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import 'legacy_plugin_hashes.dart';
 import 'profile_order_merge.dart';
 import 'profile_patch_merge.dart';
 
@@ -142,18 +143,7 @@ const String _ownedManifestName = '.ondra-seed.json';
 const Set<String> _userOwnedProfileFiles = {
   'compatibility.json',
   'cordis.patch.yml',
-};
-
-/// 老安装（alpha.10 之前）没有归属清单。这里只认这几份必然由应用铺开的
-/// 插件代码：人设/轮次控制的旧版本曾导致「升级后没有人设」，而它们不是用户配置。
-/// 因为拿不到全部旧版本摘要，迁移时按路径直接刷新这几份；别的相对路径
-/// 一律当作用户所有，绝不因为一次升级被覆盖。
-const Set<String> _legacyUpgradeAllowlist = {
-  'node_modules/@ondra/cordis-plugin-ondra-persona-loader/lib/settings.js',
-  'node_modules/@ondra/cordis-plugin-ondra-persona-core/lib/service.js',
-  'node_modules/@ondra/cordis-plugin-ondra-persona-core/lib/index.js',
-  'node_modules/@ondra/cordis-plugin-ondra-persona-loader/lib/index.js',
-  'node_modules/@ondra/cordis-plugin-ondra-turn-control/lib/index.js',
+  'package.json',
 };
 
 String _ownedManifestPath(String profileTarget) =>
@@ -253,6 +243,17 @@ List<String> _mergePluginOrder(Directory source, Directory target) {
     oldDefaults = const [];
   }
 
+  // Old installations may predate the ownership manifest. Recognize
+  // untouched factory order, while keeping hand-edited lists authoritative.
+  const knownOrderHashes = {
+    'ae369718c3056c15bd8f93ad89f0ee0b65e01e00b4982bdb45fba71e0ce86c0f',
+    'ce657604b47304797516a3ca1011ac1ee40fc5dfa8e69460848640d1f2dc2008',
+  };
+  if (oldDefaults.isEmpty &&
+      knownOrderHashes.contains(sha256.convert(utf8.encode(currentOrder.join('\n'))).toString())) {
+    oldDefaults = currentOrder;
+  }
+
   final merge = mergePluginOrder(
     oldDefaults: oldDefaults,
     newDefaults: sourceOrder,
@@ -286,8 +287,7 @@ List<String> _mergePluginOrder(Directory source, Directory target) {
 
 /// 只替换仍与上次随包种子逐字节一致、且新快照确实不同的文件。
 ///
-/// 清单缺失时只刷新 [_legacyUpgradeAllowlist] 里的随包代码（按路径视为应用
-/// 所有）；其余文件一律保留，绝不猜测归属。
+/// 清单缺失时按官方旧版文件摘要识别，保留用户改过的脚本。
 List<String> _upgradeOwnedFiles(Directory source, Directory target) {
   final manifest = File(_ownedManifestPath(target.path));
   Map<String, Object?> parsed;
@@ -345,28 +345,33 @@ List<String> _upgradeOwnedFiles(Directory source, Directory target) {
   }
 
   walk(source);
-  if (migrateLegacyManifest) {
+  if (migrateLegacyManifest && manifest.existsSync()) {
     _updateOwnedSnapshot(target.path, source.path, const <String>{});
   }
   return replaced;
 }
 
-/// 无清单老安装的最小归属表：用目标文件的当前摘要当作「上次随包摘要」，
-/// 好让白名单里的旧版本在本次被刷新（没有完整旧快照摘要可用）。
+/// 当前种子或已知旧发行包中可以逐字核实的文件才记为随包所有。
 Map<String, String> _legacyOwnedHashes(Directory source, Directory target) {
   final files = <String, String>{};
-  for (final rel in _legacyUpgradeAllowlist) {
-    final bundled = File(
-      '${source.path}${Platform.pathSeparator}${rel.replaceAll('/', Platform.pathSeparator)}',
-    );
-    final installed = File(
-      '${target.path}${Platform.pathSeparator}${rel.replaceAll('/', Platform.pathSeparator)}',
-    );
-    if (!bundled.existsSync() || !installed.existsSync()) continue;
-    files[rel] = _sha256OfFile(installed);
-  }
-  for (final rel in _userOwnedProfileFiles) {
-    files.remove(rel);
+  for (final bundled in source.listSync(recursive: true, followLinks: false).whereType<File>()) {
+    final rel = _normalize(bundled.path.substring(source.path.length + 1));
+    if (_userOwnedProfileFiles.contains(rel)) continue;
+    final installed = File('${target.path}/$rel');
+    if (!installed.existsSync()) continue;
+    final installedHash = _sha256OfFile(installed);
+    if (_sha256OfFile(bundled) == installedHash) {
+      files[rel] = installedHash;
+      continue;
+    }
+    final known = legacyPluginHashes[rel];
+    if (known == null) continue;
+    try {
+      final normalized = installed.readAsStringSync().replaceAll('\r\n', '\n');
+      if (known.contains(sha256.convert(utf8.encode(normalized)).toString())) {
+        files[rel] = installedHash;
+      }
+    } on FormatException { /* a non-text or user-edited file is user-owned */ }
   }
   return files;
 }
@@ -462,11 +467,8 @@ void _writeOwnedManifest(
   String source,
   Map<String, String> files,
 ) {
-  // `order` 是「这一份的出厂状态」，下次升级判定「用户删了什么」的唯一基准。
-  // 记**目标**的而不是源的：目标里可能已经合进了新插件，那份才是下次的起点。
-  final order = _snapshotOrderOf(
-    File('$target${Platform.pathSeparator}package.json'),
-  );
+  // 记录出厂清单，才能在下次升级区分用户移除的插件和后来新增的插件。
+  final order = _snapshotOrderOf(File('$source${Platform.pathSeparator}package.json'));
   File(_ownedManifestPath(target)).writeAsStringSync(
     '${const JsonEncoder.withIndent('  ').convert({'seededBy': 'Ondra', 'appVersion': '$ondraVersion+$ondraBuild', 'source': _normalize(source), 'snapshot': _snapshotPackageCount(source), 'order': ?order, 'files': files})}\n',
     flush: true,
