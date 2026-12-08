@@ -126,10 +126,11 @@
     "§17 P1–P8：方案已完整推演（含 4 条硬边界 B1–B4、服务键总表、5 个必须复用的既有服务），但 P1–P7 实现与 P8 出包回归均需真实装配环境；静态预检已就绪",
     "v1.0.2 发行版已发布（7 资产），正文取自 CHANGELOG 明文；v1.0.1 正文已改写为 CHANGELOG 明文（均无 Full Changelog 链接）；notes-only 工作流实跑验证通过。",
     "check_bot_wecom 偶发判红已修复（sameDigest 拒篡改末位固定换 '0'，sha1 末位本就是 '0' 时约 1/16 等于原文导致判红；改成末位是 '0' 才换 '1'，加「篡改样本确实不同」自检）。",
-    "chat_history_test.dart 偶发判红已修复（_persistTurn unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红；ChatClient 露出 lastPersist，测试等它）。"
+    "chat_history_test.dart 偶发判红已修复（_persistTurn unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红；ChatClient 露出 lastPersist，测试等它）。",
+    "最新提交 feat(magpie) 在桌面设置中配置自定义模型 API（model_api_connection_io.dart + console_sheet.dart + check_model_hub.mjs）；fix(persona) 以 v4 消息内容块回传人设附件（persona_text_tool.js）——均通过门禁验证。"
   ],
-  "updatedAt": "2026-12-08T22:25:11+08:00",
-  "testStatus": "+869 ~5: All tests passed!",
+  "updatedAt": "2026-12-08T23:54:04+08:00",
+  "testStatus": "+871 ~5: All tests passed!",
   "recentFixes": [
     "§16.12 W16 情绪单开关：`ondra-emotion` 的 `createApi()` 没暴露 `enable`，`emotion-core`/`express`/`project` 把 `available` 写成**类字段**（`available;`）遮蔽了原型 getter，读到恒为 `undefined` —— 于是 `emotion-diffuse` 永远判「上游不可用」，整条情绪扩散链形同未加载；现 `emotion-core` 改 `get available()` 读 `settings.enable`，express/project 的 `available` 改为「自己开 + 上游不否」，`reason` 区分 `disabled` / `upstream-disabled`；门禁 check_emotion_switch.mjs 30 项",
     "§16.12 W19 梦境阈值与重试：`dream-scheduler` 用的是**自己**的浅睡/深睡阈值（与 `memory-dream` 的配置各说各话），且 `wake()` 失败后 `fired` 标记不回滚、下一次要等一整个空闲周期；现 `memory-dream` 暴露 `thresholds()`，调度器每 tick 读上游并带校验回退，失败走指数退避重试（最多 3 次，退避上限是浅睡阈值），超过上限则本轮放弃但不清账；门禁 check_dream_threshold.mjs 27 项",
@@ -223,7 +224,7 @@
   ],
   "health": {
     "baseline": {
-      "flutterTest": "+869 ~5: All tests passed!",
+      "flutterTest": "+871 ~5: All tests passed!",
       "flutterAnalyze": "13 info / 0 error / 0 warning",
       "gatesMjs": 87,
       "gatesPy": 17
