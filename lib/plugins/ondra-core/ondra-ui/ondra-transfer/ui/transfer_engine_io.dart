@@ -10,9 +10,11 @@ import '../../../../../app/sqlite_cli.dart';
 import '../../ondra-backup/ui/backup_actions.dart'
     show backupCreate, backupExport, backupImport, backupOverviewLoader;
 import 'transfer_model.dart';
+import 'shared_memory_file.dart';
 import '../../ondra-settings/ui/maintenance_io.dart'
-    show maintenanceDataIsOffline, maintenanceOfflineHint;
+    show OndraMaintenance, maintenanceDataIsOffline, maintenanceOfflineHint;
 import '../../../../../app/home_dir.dart';
+import '../../../../../app/full_export.dart';
 import '../../../../../app/data_maintenance.dart';
 import '../../../../../app/runtime_seed.dart';
 
@@ -146,6 +148,48 @@ class TransferEngine {
   }
 
   // ── 导出 ────────────────────────────────────────────────────────────────
+
+  Future<TransferResult> exportPersonalMove(String dir) async {
+    final result = await OndraMaintenance(home: dataRoot, dataIsOffline: () => _offline)
+        .exportAll(dir);
+    return TransferResult(ok: result.ok, message: result.message, path: result.path);
+  }
+
+  Future<List<ShareableMemory>> shareableMemories() async {
+    if (!await File(dbPath).exists()) return const [];
+    final rows = await _query('select id, text from v_memory_active order by created_at desc, id');
+    return [
+      for (final row in rows)
+        if (row case {'id': final String id, 'text': final String text})
+          (id: id, text: text),
+    ];
+  }
+
+  Future<TransferResult> exportSharedMemory(
+    String dir, TransferFormat format, List<ShareableMemory> selected,
+  ) async {
+    if (selected.isEmpty) return const TransferResult.fail('请先选择要分享的记忆。');
+    try {
+      final current = (await shareableMemories()).toSet();
+      if (!selected.every(current.contains)) {
+        return const TransferResult.fail('所选记忆已变更，请重新选择。');
+      }
+      final contents = SharedMemoryFile.encode(format, [for (final fact in selected) fact.text]);
+      final folder = await Directory(dir).createTemp('空谷分享记忆-');
+      final file = File('${folder.path}/记忆.${format.extension}');
+      await file.writeAsString(contents, flush: true);
+      return TransferResult(ok: true, count: selected.length, path: file.path,
+          message: '已导出所选的 ${selected.length} 条当前记忆。');
+    } catch (error) {
+      return TransferResult.fail('分享导出失败：${_clean(error)}');
+    }
+  }
+
+  Future<TransferResult> _importShared(List<String> texts, String path) =>
+      _importFacts([
+        for (final text in texts) TransferFact(id: _factId(text), category: 'misc',
+            text: text, salience: 50, createdAt: _now()),
+      ], source: path);
 
   /// 导出记忆。返回的文件名带时间戳，写完后回读一次确认不是空文件。
   Future<TransferResult> exportMemory(String dir, TransferFormat format) async {
@@ -293,7 +337,7 @@ class TransferEngine {
       return TransferResult(
         ok: r.ok,
         message: r.ok ? '整包已导出：${r.message}' : r.message,
-        path: dir,
+        path: r.path ?? dir,
         count: r.ok ? 1 : 0,
       );
     } catch (e) {
@@ -355,9 +399,11 @@ class TransferEngine {
     final staged = await Directory.systemTemp.createTemp('ondra-full-import-');
     final targets = <String>[];
     try {
-      final trees = ['user', 'sessions', 'dsh/sessions', 'personas', 'storages'];
-      final files = ['prefs.json', 'models.json', 'avatar.png'];
-      for (final name in trees) {
+      final manifest = jsonDecode(await File('$path/ondra-export.json').readAsString());
+      if (manifest is! Map || manifest['version'] != 1) {
+        return const TransferResult.fail('无法识别这份资料的版本。');
+      }
+      for (final name in fullExportTrees) {
         final src = Directory('$path/$name');
         if (!src.existsSync()) continue;
         if (src.listSync(recursive: true, followLinks: false).any((e) => e is Link)) {
@@ -366,7 +412,7 @@ class TransferEngine {
         await _copyTree(src, Directory('${staged.path}/$name'));
         targets.add(name);
       }
-      for (final name in files) {
+      for (final name in fullExportFiles) {
         final src = File('$path/$name');
         if (!src.existsSync()) continue;
         if (FileSystemEntity.isLinkSync(src.path)) {
@@ -381,13 +427,34 @@ class TransferEngine {
       for (final relative in targets) {
         _checkTarget(relative);
       }
-      final guard = await backupCreate();
-      if (!guard.ok) return TransferResult.fail('写前备份失败，未导入：${guard.message}');
+      // Preserve every old attachment and database sidecar before changing any
+      // live path. Ordinary incremental backups intentionally filter by suffix.
+      String? recovery;
+      if (fullExportEntries.any((name) =>
+          FileSystemEntity.typeSync('$dataRoot/$name', followLinks: false) !=
+              FileSystemEntityType.notFound)) {
+        final parent = Directory('$dataRoot-recovery');
+        if (FileSystemEntity.isLinkSync(parent.path)) {
+          throw const FileSystemException('恢复目录不能是符号链接。');
+        }
+        await parent.create(recursive: true);
+        final saved = await OndraMaintenance(
+          home: dataRoot,
+          dataIsOffline: () => _offline,
+        ).exportAll(parent.path);
+        if (!saved.ok) return TransferResult.fail('本机旧资料保存失败，未导入：${saved.message}');
+        recovery = saved.path;
+      }
+      if (!targets.contains('storages') && Directory('$dataRoot/storages').existsSync()) {
+        await Directory('${staged.path}/storages').create();
+        targets.add('storages');
+      }
       await _commitBundle(staged, targets);
       return TransferResult(
         ok: true,
-        message: '已还原 ${targets.length} 项用户数据，重启内核后生效。',
-        path: path,
+        message: '已还原 ${targets.length} 项用户数据，重启内核后生效。'
+            '${recovery == null ? "" : " 本机完整旧资料保存在 $recovery，可自行清理。"}',
+        path: recovery ?? path,
         count: targets.length,
       );
     } catch (e) {
@@ -687,6 +754,9 @@ class TransferEngine {
     }
 
     if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
+      if (text.startsWith(SharedMemoryFile.markdownTitle)) {
+        return _importShared(SharedMemoryFile.readMarkdown(text), file.path);
+      }
       return _importFacts(
         _parseMarkdown(text),
         links: _markdownLinks(text),
@@ -700,6 +770,9 @@ class TransferEngine {
         decoded = jsonDecode(text);
       } catch (e) {
         return TransferResult.fail('这不是合法的 JSON：${_clean(e)}');
+      }
+      if (decoded is Map && decoded['format'] == SharedMemoryFile.format) {
+        return _importShared(SharedMemoryFile.readJson(decoded), file.path);
       }
       if (decoded is List ||
           decoded is Map &&

@@ -106,9 +106,57 @@ class _TransferPageState extends State<TransferPage> {
   Future<void> _exportMemories(TransferFormat format) => !_pickerAvailable()
       ? _noticeNoPicker()
       : _run(() async {
-          final dir = await transferPickDirectory('选择要把记忆导出到哪里');
-          return dir == null ? null : await transferExportMemory(dir, format);
+          final choices = await transferShareableMemories();
+          if (!mounted) return null;
+          if (choices.isEmpty) return const TransferResult.fail('当前没有可分享的记忆。');
+          final selected = await _chooseSharedMemories(choices);
+          if (selected == null || !mounted) return null;
+          final dir = await transferPickDirectory('选择保存这份分享的目录');
+          return dir == null ? null : await transferExportSharedMemory(dir, format, selected);
         });
+
+  Future<List<ShareableMemory>?> _chooseSharedMemories(List<ShareableMemory> choices) {
+    final selected = <ShareableMemory>{};
+    return OndraDialog.show<List<ShareableMemory>>(
+      context,
+      StatefulBuilder(
+        builder: (context, setSelection) => OndraDialog(
+          title: '选择要分享的记忆',
+          body: '对方会看到勾选的正文。',
+          content: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: choices.length,
+              itemBuilder: (_, i) {
+                final fact = choices[i];
+                return CheckboxListTile(
+                  title: Text(fact.text),
+                  value: selected.contains(fact),
+                  onChanged: (value) => setSelection(() {
+                    if (value == true) {
+                      selected.add(fact);
+                    } else {
+                      selected.remove(fact);
+                    }
+                  }),
+                );
+              },
+            ),
+          ),
+          actions: [
+            const OndraDialogButton(label: '取消'),
+            TextButton(
+              onPressed: selected.isEmpty ? null : () => OndraDialog.close(
+                context, choices.where(selected.contains).toList(),
+              ),
+              child: Text('分享所选（${selected.length}）'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<void> _exportBundle() => !_pickerAvailable()
       ? _noticeNoPicker()
@@ -121,7 +169,7 @@ class _TransferPageState extends State<TransferPage> {
       ? _noticeNoPicker()
       : _run(() async {
           final dir = await transferPickDirectory('选择要把全部数据导出到哪里');
-          return dir == null ? null : await transferExportArchive(dir);
+          return dir == null ? null : await transferPersonalMove(dir);
         });
 
   Future<void> _importFile(List<String> extensions) => !_pickerAvailable()
@@ -134,7 +182,7 @@ class _TransferPageState extends State<TransferPage> {
   Future<void> _importDir() => !_pickerAvailable()
       ? _noticeNoPicker()
       : _run(() async {
-          final path = await transferPickDirectory('选择要导入的人设包目录');
+          final path = await transferPickDirectory('选择人设包或换机资料目录');
           return path == null ? null : await transferImport(path);
         });
 
@@ -179,7 +227,7 @@ class _TransferPageState extends State<TransferPage> {
                   showDivider: true,
                 ),
                 OndraSettingRow(
-                  title: '人设包',
+                  title: '人设包或换机资料',
                   desc: '导出时生成的那个目录，原样搬回来即可',
                   value: '目录',
                   chevron: true,
@@ -205,8 +253,8 @@ class _TransferPageState extends State<TransferPage> {
             child: Column(
               children: [
                 OndraSettingRow(
-                  title: '记忆明文',
-                  desc: snap == null ? '读取中…' : '一条一段，带时间与类别；用任何编辑器都能读',
+                  title: '分享记忆（Markdown）',
+                  desc: snap == null ? '读取中…' : '勾选要分享的当前事实，对方只会看到这些正文',
                   value: snap == null ? '' : '${snap.facts} 条',
                   chevron: true,
                   disabled: _busy,
@@ -214,8 +262,8 @@ class _TransferPageState extends State<TransferPage> {
                   showDivider: true,
                 ),
                 OndraSettingRow(
-                  title: '记忆数据',
-                  desc: '保留编号、显著度与证据链，可以再导回空谷',
+                  title: '分享记忆（JSON）',
+                  desc: '只带勾选的事实正文，可导入另一份资料',
                   value: 'JSON',
                   chevron: true,
                   disabled: _busy,
@@ -236,8 +284,8 @@ class _TransferPageState extends State<TransferPage> {
                   showDivider: true,
                 ),
                 OndraSettingRow(
-                  title: '全部数据',
-                  desc: '当前对话、记忆、偏好与人设；不含内核装配层和密钥',
+                  title: '自己换机（完整资料）',
+                  desc: '包含聊天原话、修订与撤回记录、附件、人设和设置，请本人保管',
                   value: snap == null ? '' : '${snap.snapshotCount} 份备份',
                   chevron: true,
                   disabled: _busy,

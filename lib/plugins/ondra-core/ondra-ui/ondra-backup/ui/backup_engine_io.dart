@@ -282,15 +282,21 @@ class BackupEngine {
 
   Future<BackupOpResult> exportTo(String id, String targetDir) {
     return _serial(() async {
+      Directory? partial;
       try {
         final boundary = await _repository();
         final manifest = await _readManifest(boundary, id);
         final files = await _preflightObjects(boundary, manifest);
-        final target = await _Boundary.open(targetDir);
-        if (_within(boundary.path, target.path) ||
-            _within(target.path, boundary.path)) {
+        final parent = await _Boundary.open(targetDir);
+        if (_within(boundary.path, parent.path) ||
+            _within(parent.path, boundary.path)) {
           throw StateError('导出目录不能与用户数据目录重叠');
         }
+        final destination = Directory(parent.path);
+        await destination.create(recursive: true);
+        final output = await destination.createTemp('ondra-snapshot-');
+        partial = output;
+        final target = await _Boundary.open(output.path);
         await _checkTargets(target, files);
         await target.check('ondra-snapshot.json');
         // 所有对象都已在内存中验证；缺最后一个也不能先导出前面的文件。
@@ -302,11 +308,20 @@ class BackupEngine {
           'ondra-snapshot.json',
           utf8.encode(jsonEncode(_manifestJson(manifest))),
         );
+        partial = null;
         return BackupOpResult(
           ok: true,
-          message: '已导出 ${files.length} 个文件到 $targetDir。',
+          path: output.path,
+          message: '已导出 ${files.length} 个文件到 ${output.path}。',
         );
       } catch (e) {
+        if (partial != null) {
+          try {
+            await partial.delete(recursive: true);
+          } on FileSystemException {
+            return BackupOpResult.failure('导出失败：$e。未完成的资料保存在 ${partial.path}。');
+          }
+        }
         return BackupOpResult.failure('导出失败：$e');
       }
     });

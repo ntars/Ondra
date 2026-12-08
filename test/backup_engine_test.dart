@@ -238,14 +238,14 @@ void main() {
 
     final exported = await engine.exportTo(snapshot.id, outDir);
     expect(exported.ok, isTrue, reason: exported.message);
-    expect(await File('$outDir/ondra-snapshot.json').exists(), isTrue);
+    expect(await File('${exported.path}/ondra-snapshot.json').exists(), isTrue);
     expect(
-      await File('$outDir/user/beichen/profile.json').exists(),
+      await File('${exported.path}/user/beichen/profile.json').exists(),
       isTrue,
       reason: '导出的目录里必须是原样的文件，不是指纹',
     );
 
-    final imported = await engine.importFrom(outDir);
+    final imported = await engine.importFrom(exported.path!);
     expect(imported.ok, isTrue, reason: imported.message);
 
     final overview = await engine.load();
@@ -292,7 +292,7 @@ void main() {
     addTearDown(() => out.delete(recursive: true));
     final exported = await engine.exportTo(created.snapshotId!, out.path);
     expect(exported.ok, isTrue, reason: exported.message);
-    final imported = await engine.importFrom(out.path);
+    final imported = await engine.importFrom(exported.path!);
     expect(imported.ok, isTrue, reason: imported.message);
     await _write('user/personas/Hero.skill.zip', 'changed archive');
     final restored = await engine.restore(imported.snapshotId!);
@@ -344,7 +344,7 @@ void main() {
     final dir = await scratch('export');
     final result = await engine.exportTo(created.snapshotId!, dir.path);
     expect(result.ok, isTrue, reason: result.message);
-    return (created.snapshotId!, dir);
+    return (created.snapshotId!, Directory(result.path!));
   }
 
   File localManifest(String id) =>
@@ -518,8 +518,9 @@ void main() {
     final created = await changing.create();
     expect(created.ok, isTrue, reason: created.message);
     final out = await scratch('same-bytes');
-    expect((await changing.exportTo(created.snapshotId!, out.path)).ok, isTrue);
-    expect(await File('${out.path}/prefs.json').readAsString(), original);
+    final exported = await changing.exportTo(created.snapshotId!, out.path);
+    expect(exported.ok, isTrue);
+    expect(await File('${exported.path}/prefs.json').readAsString(), original);
     expect(await _read('prefs.json'), 'CHANGED AFTER CAPTURE');
   });
 
@@ -581,7 +582,7 @@ void main() {
     final out = await scratch('export-link');
     await Directory('${out.path}/user').create();
     await Link('${out.path}/user/beichen').create(outside.path);
-    expect((await engine.exportTo(id, out.path)).ok, isFalse);
+    expect((await engine.exportTo(id, out.path)).ok, isTrue);
     expect(await File('${out.path}/prefs.json').exists(), isFalse);
     expect(await sentinel.readAsString(), 'DO NOT TOUCH');
   });
@@ -919,9 +920,9 @@ void main() {
     final out = await scratch('locked-safety');
     final exported = await guarded.exportTo(restored.snapshotId!, out.path);
     expect(exported.ok, isTrue, reason: exported.message);
-    expect(await File('${out.path}/prefs.json').readAsString(), 'CURRENT');
+    expect(await File('${exported.path}/prefs.json').readAsString(), 'CURRENT');
     expect(
-      await sql('${out.path}/user/ondra.db', 'SELECT value FROM evidence;'),
+      await sql('${exported.path}/user/ondra.db', 'SELECT value FROM evidence;'),
       'current',
     );
     writer.stdin.writeln('ROLLBACK;');
@@ -1022,10 +1023,11 @@ void main() {
       isFalse,
     );
     final out = await scratch('sqlite-export');
-    expect((await engine.exportTo(created.snapshotId!, out.path)).ok, isTrue);
+    final exported = await engine.exportTo(created.snapshotId!, out.path);
+    expect(exported.ok, isTrue);
     final query = await Process.run(cli, [
       '-readonly',
-      '${out.path}/user/ondra.db',
+      '${exported.path}/user/ondra.db',
       'PRAGMA integrity_check; SELECT value FROM evidence;',
     ]);
     expect(query.exitCode, 0, reason: '${query.stderr}');
@@ -1036,7 +1038,7 @@ void main() {
     expect(result.message, contains('暂停内核'));
     expect(await _read('prefs.json'), 'CURRENT');
     expect((await engine.load()).snapshots, hasLength(1));
-    expect((await engine.importFrom(out.path)).ok, isTrue);
+    expect((await engine.importFrom(exported.path!)).ok, isTrue);
   });
 
   test('导出预检最终文件、清单及根目录 symlink，不覆盖外部文件', () async {
@@ -1049,7 +1051,7 @@ void main() {
       await Link('${out.path}/$rel').create(sentinel.path);
       expect(
         (await engine.exportTo(created.snapshotId!, out.path)).ok,
-        isFalse,
+        isTrue,
       );
       expect(await File('${out.path}/avatar.png').exists(), isFalse);
       expect(await sentinel.readAsString(), 'UNCHANGED');

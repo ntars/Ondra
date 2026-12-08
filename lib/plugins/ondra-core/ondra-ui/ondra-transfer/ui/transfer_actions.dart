@@ -34,6 +34,14 @@ typedef TransferReveal = Future<TransferResult> Function(String path);
 TransferLoader transferLoader = transferEngine.load;
 TransferExportMemory transferExportMemory = (dir, format) =>
     dataMaintenance.run(() => transferEngine.exportMemory(dir, format));
+Future<List<ShareableMemory>> Function() transferShareableMemories =
+    transferEngine.shareableMemories;
+Future<TransferResult> Function(String, TransferFormat, List<ShareableMemory>)
+    transferExportSharedMemory = (dir, format, selected) => dataMaintenance.run(
+      () => transferEngine.exportSharedMemory(dir, format, selected),
+    );
+TransferExportBundle transferPersonalMove = (dir) =>
+    dataMaintenance.run(() => transferEngine.exportPersonalMove(dir));
 TransferExportBundle transferExportBundle = (dir) =>
     dataMaintenance.run(() => transferEngine.exportBundle(dir));
 TransferExportArchive transferExportArchive = (dir) =>

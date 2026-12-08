@@ -42,6 +42,13 @@ class TransferEngine {
     TransferFormat format,
   ) async => const TransferResult.fail('浏览器预览不能写本机文件，请在桌面版导出。');
 
+  Future<List<ShareableMemory>> shareableMemories() async => const [];
+  Future<TransferResult> exportSharedMemory(
+    String dir, TransferFormat format, List<ShareableMemory> selected,
+  ) async => const TransferResult.fail('请在桌面版分享记忆。');
+  Future<TransferResult> exportPersonalMove(String dir) async =>
+      const TransferResult.fail('请在桌面版导出换机资料。');
+
   Future<TransferResult> exportBundle(String dir) async =>
       const TransferResult.fail('浏览器预览不能写本机文件，请在桌面版导出。');
 

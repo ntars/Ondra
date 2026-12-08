@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 
 import '../../../../../app/desktop_picker.dart';
 import '../../../../../app/home_dir.dart';
+import '../../../../../app/full_export.dart';
 import '../../../../../app/platform_capabilities.dart';
 import 'profile_config.dart';
 
@@ -47,20 +48,6 @@ class OndraMaintenance {
   ///
   /// `cache/`、`tmp/`、`logs/` 不导出：前两个是可重建的临时物，日志是排障材料
   /// 而不是用户资产，一起打包只会让「我的数据」这件事变模糊。
-  static const List<String> _exportTrees = [
-    'user',
-    'sessions',
-    'dsh/sessions',
-    'personas',
-    'storages',
-  ];
-
-  static const List<String> _exportFiles = [
-    'prefs.json',
-    'models.json',
-    'avatar.png',
-  ];
-
   /// 清空范围。比导出范围大：用户说「清空全部数据」就是要它真的空，
   /// 留着 sessions 或 storages 会让「清空」这个词变成假的。
   ///
@@ -147,13 +134,6 @@ class OndraMaintenance {
     }
     Directory? partial;
     try {
-      final out = Directory('$targetDir/ondra-export');
-      if (await out.exists()) {
-        return const MaintenanceResult(
-          ok: false,
-          message: '这个目录里已经有 ondra-export 了，换一个位置或先挪走它。',
-        );
-      }
       final destination = Directory(targetDir);
       if (!destination.existsSync()) {
         return const MaintenanceResult(ok: false, message: '目标目录不存在。');
@@ -165,7 +145,7 @@ class OndraMaintenance {
       if ('${destination.resolveSymbolicLinksSync()}/'.startsWith('$root/')) {
         return const MaintenanceResult(ok: false, message: '不能导出到数据目录内部。');
       }
-      for (final name in [..._exportTrees, ..._exportFiles]) {
+      for (final name in [...fullExportTrees, ...fullExportFiles]) {
         var source = home;
         for (final part in name.split('/')) {
           source = '$source/$part';
@@ -180,12 +160,12 @@ class OndraMaintenance {
           throw FileSystemException('目录含符号链接，未导出', source);
         }
       }
-      await out.create(recursive: true);
+      final out = await destination.createTemp('ondra-export-');
       partial = out;
 
       var files = 0;
       var bytes = 0;
-      for (final name in _exportTrees) {
+      for (final name in fullExportTrees) {
         final src = Directory('$home/$name');
         if (!await src.exists()) continue;
         final dest = Directory('${out.path}/$name');
@@ -215,7 +195,7 @@ class OndraMaintenance {
           }
         }
       }
-      for (final name in _exportFiles) {
+      for (final name in fullExportFiles) {
         final src = File('$home/$name');
         if (!await src.exists()) continue;
         final dest = File('${out.path}/$name');
@@ -229,7 +209,7 @@ class OndraMaintenance {
         const JsonEncoder.withIndent('  ').convert({
           'version': 1,
           'exportedAt': DateTime.now().toIso8601String(),
-          'included': {'trees': _exportTrees, 'files': _exportFiles},
+          'included': {'trees': fullExportTrees, 'files': fullExportFiles},
           'excluded': {
             'logs': '排障材料，不是用户数据',
             'cache': '可随时重建',
@@ -242,9 +222,8 @@ class OndraMaintenance {
           // 清单只声明形状，导入端据此逐项还原。
           'manifest': 'ondra-snapshot.json',
           'note':
-              '这是明文导出，可以直接读、直接改；它不含模型密钥'
-              '（密钥在 profiles/.credentials.yaml 里，未随本包导出）。'
-              '把整个 ondra-export 目录交给迁移页即可恢复。',
+              '这份个人资料包含私聊、记忆和模型配置，请妥善保存。'
+              '把这次生成的整个目录交给迁移页即可恢复。',
         }),
       );
 

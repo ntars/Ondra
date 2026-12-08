@@ -9,6 +9,8 @@ import '../../ondra-backup/ui/backup_model.dart' show backupBytes;
 
 export '../../ondra-backup/ui/backup_model.dart' show backupBytes;
 
+typedef ShareableMemory = ({String id, String text});
+
 /// 一次导出的格式。名字只用来决定扩展名与写法，不是另一套数据模型。
 enum TransferFormat {
   /// 给人读的 Markdown：一条记忆一段，带时间与类别。

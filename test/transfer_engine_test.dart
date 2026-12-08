@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/memory_views.dart';
+import 'package:ondra/app/sqlite_cli.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ui/maintenance_io.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_actions.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_engine_io.dart';
@@ -54,6 +56,41 @@ void main() {
     expect(snap.dbBytes, greaterThan(0));
     expect(snap.lastFactAt, isNotNull);
     expect(snap.note, isEmpty);
+  });
+
+  test('分享只写出选中时的当前正文，换机保留数据库与完整旧附件', () async {
+    final out = await Directory('${tmp.path}/out').create();
+    final choices = await engine.shareableMemories();
+    final selected = choices.first;
+    for (final format in [TransferFormat.json, TransferFormat.markdown]) {
+      final shared = await engine.exportSharedMemory(out.path, format, [selected]);
+      expect(shared.ok, isTrue, reason: shared.message);
+      final contents = await File(shared.path!).readAsString();
+      expect(contents, contains(selected.text));
+      expect(contents, isNot(contains(choices.last.text)));
+      expect(contents, isNot(contains('原话：')));
+      expect(contents, isNot(contains('<!--')));
+      expect(contents, isNot(contains('source_raw')));
+    }
+    await File('${engine.dataRoot}/browser-sites.json').writeAsString('[]');
+    final moved = await engine.exportPersonalMove(out.path);
+    expect(moved.ok, isTrue, reason: moved.message);
+    final dest = TransferEngine(home: '${tmp.path}/dest');
+    final clean = await dest.importPath(moved.path!);
+    expect(clean.ok, isTrue, reason: clean.message);
+    expect(await File('${dest.dataRoot}/browser-sites.json').readAsString(), '[]');
+    expect(await File(dest.dbPath).readAsBytes(), await File(engine.dbPath).readAsBytes());
+    final pdf = File('${dest.dataRoot}/user/旧附件.pdf');
+    await pdf.writeAsBytes([0, 1, 254, 255]);
+    await File('${dest.dataRoot}/user/旧附件.txt').writeAsString('旧原文');
+    final reused = await dest.importPath(moved.path!);
+    expect(reused.ok, isTrue, reason: reused.message);
+    expect(await pdf.exists(), isFalse);
+    expect(await File('${reused.path}/user/旧附件.pdf').readAsBytes(), [0, 1, 254, 255]);
+    expect(await File('${reused.path}/user/旧附件.txt').readAsString(), '旧原文');
+    final another = await OndraMaintenance(home: engine.dataRoot).exportAll(out.path);
+    expect(another.ok, isTrue, reason: another.message);
+    expect(another.path, isNot(moved.path));
   });
 
   test('导出 Markdown：文件真的写出来，正文与注释都在', () async {
@@ -904,7 +941,7 @@ void main() {
 /// 不抄完整的 `ondra.db`（25 张表）：这里要验的是「导入导出能不能对上」，
 /// 多建二十张空表只会让失败时的排查变难。
 Future<String> _sql(String path, String sql) async {
-  final result = await Process.run('/usr/bin/sqlite3', ['-bail', path, sql]);
+  final result = await Process.run(ondraSqliteCli!, ['-bail', path, sql], stdoutEncoding: utf8, stderrEncoding: utf8);
   if (result.exitCode != 0) throw StateError('${result.stderr}');
   return result.stdout as String;
 }
@@ -974,8 +1011,8 @@ create table memory_link (
       );
   }
 
-  final p = await Process.start('/usr/bin/sqlite3', [dbPath]);
-  p.stdin.write(b.toString());
+  final p = await Process.start(ondraSqliteCli!, ['-bail', dbPath]);
+  p.stdin.add(utf8.encode(b.toString()));
   await p.stdin.close();
   final code = await p.exitCode;
   if (code != 0) {
