@@ -2,7 +2,7 @@
 /**
  * bot-core 门禁（手册 §17.6.1 五个必须 / §17.10 P5 退出标准①–⑤）。
  *
- * 全程只跑假平台与假 dialogue：不建 Session、不写真实记忆、不发真实模型请求。
+ * 平台和模型服务使用隔离替身；另用实际 Dialogue 验证多轮消息送达与历史归属。
  * 假平台只负责把平台原值推进来、把出站记下来；事件归一、threadKey、双侧幂等、
  * 分平台令牌桶与重连骨架都由 bot-core 自己完成，所以这里测的是契约本身。
  *
@@ -381,6 +381,37 @@ const evidence = {};
         'threadKey 构造：群聊追加 sender.id', '群聊构造不符');
     check(threadKeyOf({ platform: 'feishu', botId: 'b', chatType: 'channel', chatId: 'c', sender: { id: 'u' } }) === 'feishu:b:channel:c',
         'threadKey 构造：channel 不追加', 'channel 构造不符');
+}
+
+// Two peers reuse platform message IDs. Exercise the real conversation
+// history and inspect precisely what is sent to the model on their next turn.
+{
+    const { Dialogue } = await import(pathToFileURL(join(ONDRA, 'cordis-plugin-ondra-dialogue/lib/service.js')));
+    const { DEFAULT_CONFIG } = await import(pathToFileURL(join(ONDRA, 'cordis-plugin-ondra-dialogue/lib/settings.js')));
+    const requests = [];
+    let firstMeetChecks = 0;
+    const gateway = { available: true, async *stream({ messages }) {
+        requests.push(messages.map(m => m.content));
+        yield { type: 'text-delta', text: 'reply-' + messages.at(-1).content };
+        yield { type: 'finish', reason: { kind: 'stop' } };
+    } };
+    const dialogue = new Dialogue({ settings: { ...DEFAULT_CONFIG, includePersona: false, includeWorldbook: false },
+        now: Date.now, log: makeLog(), gateway: () => gateway, protocol: () => undefined,
+        firstMeet: () => { firstMeetChecks++; return undefined; } });
+    dialogue.begin({ id: 'desktop' });
+    const rig = makeRig({ dialogue });
+    rig.core.registerAdapter(rig.adapter);
+    await rig.core.start();
+    for (const [peer, n] of [['alice', 1], ['bob', 1], ['alice', 2], ['bob', 2]]) {
+        await rig.adapter.emit(inbound(String(n), peer, peer, { text: peer + n }));
+    }
+    if (!requests.length) console.error(rig.log.lines, dialogue.lastError);
+    const expected = [['alice1'], ['bob1'], ['alice1', 'reply-alice1', 'alice2'], ['bob1', 'reply-bob1', 'bob2']];
+    check(JSON.stringify(requests) === JSON.stringify(expected), '真实 Dialogue 中两人的第二轮只带各自第一轮的历史', JSON.stringify(requests));
+    check(rig.adapter.sent.map(row => row.text).join() === 'reply-alice1,reply-bob1,reply-alice2,reply-bob2', '四轮真实回复帧均送达对应平台', JSON.stringify(rig.adapter.sent));
+    check(dialogue.defaultId === 'desktop' && !dialogue.historyOf('desktop').length && firstMeetChecks === 0,
+        '机器人不会改桌面默认聊天、填入历史或推进主人的初见', JSON.stringify({ defaultId: dialogue.defaultId, firstMeetChecks }));
+    await rig.core.stop();
 }
 
 // ── 汇总 ────────────────────────────────────────────────────────────────
