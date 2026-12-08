@@ -32,7 +32,9 @@ jobs:
           channel: stable
       - run: flutter pub get
       - name: Check desktop controls
-        run: flutter test --no-pub test/macos_desktop_controls_test.dart test/settings_client_test.dart test/pet_window_test.dart test/desktop_font_draft_test.dart test/stdio_transport_test.dart
+        run: flutter test --no-pub test/macos_desktop_controls_test.dart test/settings_client_test.dart test/pet_window_test.dart test/desktop_font_draft_test.dart test/stdio_transport_test.dart test/scheduled_notifications_test.dart
+      - name: Check recovery and migration on macOS
+        run: flutter test --no-pub test/backup_engine_test.dart test/full_restore_test.dart test/transfer_engine_test.dart test/timeline_test.dart
       - name: Check the local MCP transport
         run: node tool/check_macos_desktop_mcp.mjs
       - name: Assemble and start the bundled kernel
