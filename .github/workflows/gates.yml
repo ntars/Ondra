@@ -166,7 +166,19 @@ jobs:
         run: dart tool/check_version.dart
 
       - name: flutter tests
-        run: flutter test
+        run: |
+          set -o pipefail
+          flutter test --reporter expanded 2>&1 | tee /tmp/flutter-tests.log
+
+      # 失败时把用例名写成 annotation：Actions 日志要认证才能读，
+      # annotation 是匿名可读的，定位 CI 专属失败只靠它。
+      - name: flutter test 失败定位
+        if: failure()
+        run: |
+          FILES=$(grep -oE "test/[A-Za-z0-9_]+\.dart" /tmp/flutter-tests.log | sort -u | tr '\n' ' ')
+          DETAIL=$(grep -A5 "\[E\]" /tmp/flutter-tests.log | head -30 | tr '\n' '|')
+          echo "::error title=flutter-failed-files::${FILES}"
+          echo "::error title=flutter-failed-detail::${DETAIL}"
 
       # §6.16.5 体积回退告警：不阻断门禁，只报 warning。
       - name: volume regression alert
