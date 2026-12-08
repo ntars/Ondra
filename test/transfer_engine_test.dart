@@ -75,7 +75,10 @@ void main() {
     await File('${engine.dataRoot}/browser-sites.json').writeAsString('[]');
     final moved = await engine.exportPersonalMove(out.path);
     expect(moved.ok, isTrue, reason: moved.message);
-    final dest = TransferEngine(home: '${tmp.path}/dest');
+    final dest = TransferEngine(home: '${tmp.path}/dest', receiptTool:(
+        node:Platform.environment['ONDRA_TEST_NODE'] ?? 'node',
+        script:File('plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-core/lib/transfer-withdrawals.js').absolute.path,
+    ));
     final clean = await dest.importPath(moved.path!);
     expect(clean.ok, isTrue, reason: clean.message);
     expect(await File('${dest.dataRoot}/browser-sites.json').readAsString(), '[]');

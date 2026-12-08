@@ -7,6 +7,9 @@ import 'package:flutter/foundation.dart'
 import '../../../../../app/desktop_picker.dart';
 import '../../../../../app/home_dir.dart';
 import '../../../../../app/full_export.dart';
+import '../../../../../app/model_api_connection_io.dart';
+import '../../../../../app/active_session_directory_io.dart';
+import '../../../../../app/directory_boundary_io.dart';
 import '../../../../../app/platform_capabilities.dart';
 import 'profile_config.dart';
 
@@ -22,10 +25,12 @@ import 'profile_config.dart';
 class OndraMaintenance {
   OndraMaintenance({
     String? home,
+    String? dshHome,
     this.dataIsOffline,
     String? personaSubdir,
     String? Function(String section, String key)? profileConfigReader,
   }) : home = home ?? _defaultHome(),
+       kernel = dshHome ?? (home == null ? Platform.environment['ONDRA_DSH_HOME'] : null) ?? '${home ?? _defaultHome()}/dsh',
        _personaSubdirOverride = personaSubdir,
        // 注入 home 的离线工具与测试不应顺手读真实用户目录的 profile；
        // 生产环境不传 home，按内核实际配置解析自定义 user-subdir。
@@ -34,6 +39,7 @@ class OndraMaintenance {
            (home == null ? readProfileConfigField : _noConfig);
 
   final String home;
+  final String kernel;
   final bool Function()? dataIsOffline;
   final String? _personaSubdirOverride;
   final String? Function(String section, String key) _readConfig;
@@ -142,12 +148,16 @@ class OndraMaintenance {
       final root = data.existsSync()
           ? data.resolveSymbolicLinksSync()
           : data.absolute.path;
-      if ('${destination.resolveSymbolicLinksSync()}/'.startsWith('$root/')) {
+      final external = checkedExternalSessionHome(home, kernel);
+      final destPath = destination.resolveSymbolicLinksSync();
+      if (directoryContains(root, destPath) ||
+          external != null && directoryContains(external, destPath)) {
         return const MaintenanceResult(ok: false, message: '不能导出到数据目录内部。');
       }
       for (final name in [...fullExportTrees, ...fullExportFiles]) {
-        var source = home;
-        for (final part in name.split('/')) {
+        final kernelSession = external != null && name == 'dsh/sessions';
+        var source = kernelSession ? external : home;
+        for (final part in kernelSession ? ['sessions'] : name.split('/')) {
           source = '$source/$part';
           if (FileSystemEntity.isLinkSync(source)) {
             throw FileSystemException('不导出符号链接', source);
@@ -166,9 +176,11 @@ class OndraMaintenance {
       var files = 0;
       var bytes = 0;
       for (final name in fullExportTrees) {
-        final src = Directory('$home/$name');
+        final src = Directory(external != null && name == 'dsh/sessions'
+            ? '$external/sessions' : '$home/$name');
         if (!await src.exists()) continue;
         final dest = Directory('${out.path}/$name');
+        await dest.parent.create(recursive: true);
         // macOS 用 ditto（保留时间戳与权限、--norsrc 不生成 ._*)；
         // Windows 没有 ditto，走 Dart 递归拷贝（上方已拒绝符号链接，
         // 纯文件拷贝在这里是等价的）。
@@ -205,9 +217,14 @@ class OndraMaintenance {
         bytes += await dest.length();
       }
 
+      final route = ModelApiConnection.load(kernel);
+      final persona = _readConfig('persona-loader','active-persona') ??
+          _readConfig('persona-loader','activePersona');
       await File('${out.path}/ondra-export.json').writeAsString(
         const JsonEncoder.withIndent('  ').convert({
           'version': 1,
+          if (route != null) 'modelConnection': {'baseUrl':route.baseUrl,'modelId':route.modelId},
+          if (persona != null && persona.trim().isNotEmpty) 'activePersonaId':persona,
           'exportedAt': DateTime.now().toIso8601String(),
           'included': {'trees': fullExportTrees, 'files': fullExportFiles},
           'excluded': {

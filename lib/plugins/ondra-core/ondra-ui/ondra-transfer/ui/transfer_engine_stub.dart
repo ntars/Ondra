@@ -1,3 +1,4 @@
+import '../../../../../app/full_export.dart';
 import '../../../../../app/demo_flag.dart';
 import 'transfer_model.dart';
 
@@ -11,7 +12,19 @@ class TransferEngine {
     String? home,
     DateTime Function()? now,
     bool Function()? dataIsOffline,
+    ({String node,String script})? receiptTool,
   });
+
+  Future<RestoreState?> startupRestore() async => null;
+  String? get restartMessage => null;
+  Future<void> personaConfirmed() async {}
+  Future<RestoreState> inspectPending() async => const RestoreState('');
+  bool get restorePending => false;
+  void closeProfile() {}
+  Future<TransferResult> chooseEdition(String id, RestoreEdition side,{bool? sameOwner}) async =>
+      const TransferResult.fail('请在桌面版还原。');
+  Future<TransferResult> coordinatedImport(String path,
+      Future<TransferResult> Function(Future<TransferResult> Function()) pause) => importPath(path);
 
   String get home => '';
   String get dataRoot => '';

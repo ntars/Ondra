@@ -17,6 +17,8 @@ namespace {
 #endif
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
+// Updated windows coordinate shell and kernel usage through profile locks.
+constexpr wchar_t kProfileGateProperty[] = L"cn.ondra.ProfileWindowGate.v1";
 
 /// Registry key for app theme preference.
 ///
@@ -164,6 +166,7 @@ LRESULT CALLBACK Win32Window::WndProc(HWND const window,
                      reinterpret_cast<LONG_PTR>(window_struct->lpCreateParams));
 
     auto that = static_cast<Win32Window*>(window_struct->lpCreateParams);
+    SetPropW(window, kProfileGateProperty, reinterpret_cast<HANDLE>(1));
     EnableFullDpiSupportIfAvailable(window);
     that->window_handle_ = window;
   } else if (Win32Window* that = GetThisFromHandle(window)) {
@@ -180,6 +183,7 @@ Win32Window::MessageHandler(HWND hwnd,
                             LPARAM const lparam) noexcept {
   switch (message) {
     case WM_DESTROY:
+      RemovePropW(hwnd, kProfileGateProperty);
       window_handle_ = nullptr;
       Destroy();
       if (quit_on_close_) {

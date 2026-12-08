@@ -11,10 +11,15 @@ import '../../ondra-backup/ui/backup_actions.dart'
     show backupCreate, backupExport, backupImport, backupOverviewLoader;
 import 'transfer_model.dart';
 import 'shared_memory_file.dart';
+import 'full_restore_io.dart';
+import 'legacy_restore_window_io.dart';
+import '../../../../../app/directory_boundary_io.dart';
 import '../../ondra-settings/ui/maintenance_io.dart'
     show OndraMaintenance, maintenanceDataIsOffline, maintenanceOfflineHint;
 import '../../../../../app/home_dir.dart';
 import '../../../../../app/full_export.dart';
+import '../../../../../app/model_api_connection_io.dart';
+import '../../ondra-settings/ui/profile_config_io.dart' show readProfileConfigField;
 import '../../../../../app/data_maintenance.dart';
 import '../../../../../app/runtime_seed.dart';
 
@@ -53,7 +58,9 @@ class TransferEngine {
     String? dshHome,
     DateTime Function()? now,
     this.dataIsOffline,
-  }) : _home = home ?? ondraUserHome,
+    this.receiptTool,
+  }) : _checkLegacy = home == null ? checkLegacyRestoreWindows : null,
+       _home = home ?? ondraUserHome,
        _dshHome =
            dshHome ??
            (home != null
@@ -61,6 +68,39 @@ class TransferEngine {
                : Platform.environment['ONDRA_DSH_HOME'] ??
                      '$ondraUserHome/.ondra/dsh'),
        _now = now ?? DateTime.now;
+
+  final ({String node,String script})? receiptTool;
+  final Future<void> Function()? _checkLegacy;
+  late final _restore = FullRestore(dataRoot, _dshHome, checkLegacy: _checkLegacy,receiptTool:receiptTool);
+  String? restartMessage;
+  Future<void> personaConfirmed() async { await _restore.personaChoice.delete(); }
+  Future<RestoreState?> startupRestore() async {
+    if (!Platform.isWindows && !Platform.isMacOS && !Platform.isLinux) return null;
+    return _restore.startup();
+  }
+  Future<RestoreState> inspectPending() => _restore.inspect();
+  bool get restorePending => FileSystemEntity.typeSync(_restore.pending.path, followLinks:false) != FileSystemEntityType.notFound;
+  void closeProfile() => _restore.close();
+
+  Future<TransferResult> chooseEdition(String id, RestoreEdition side,{bool? sameOwner}) async {
+    try {
+      final path = await _restore.exclusive(() => _restore.apply(id,side,sameOwner:sameOwner));
+      return TransferResult(ok:true, message:'已恢复所选资料。${_restore.routeNotice(id)} 请关闭并重新打开空谷。', path:path);
+    } catch (e) {
+      return TransferResult.fail('恢复失败，两份资料仍保留：$e');
+    }
+  }
+
+  Future<TransferResult> coordinatedImport(String path,
+    Future<TransferResult> Function(Future<TransferResult> Function()) pause) async {
+    if (!await File('$path/ondra-export.json').exists()) return pause(() => importPath(path));
+    try {
+      // Acquire both writer gates before stopping either conversation.
+      return await _restore.exclusive(() => pause(() => _importFullExport(path)));
+    } catch (e) {
+      return TransferResult.fail('未开始还原：$e');
+    }
+  }
 
   final bool Function()? dataIsOffline;
   bool get _offline =>
@@ -150,7 +190,8 @@ class TransferEngine {
   // ── 导出 ────────────────────────────────────────────────────────────────
 
   Future<TransferResult> exportPersonalMove(String dir) async {
-    final result = await OndraMaintenance(home: dataRoot, dataIsOffline: () => _offline)
+    final result = await OndraMaintenance(home: dataRoot, dshHome: _dshHome, dataIsOffline: () => _offline,
+      profileConfigReader:_checkLegacy == null ? null : readProfileConfigField)
         .exportAll(dir);
     return TransferResult(ok: result.ok, message: result.message, path: result.path);
   }
@@ -375,7 +416,7 @@ class TransferEngine {
     // 先按说明文件认出它，再把树下的 user/、sessions/ 等按相对路径还原。
     final description = File('$path/ondra-export.json');
     if (description.existsSync()) {
-      return _importFullExport(path);
+      return _restore.exclusive(() => _importFullExport(path));
     }
     // 备份目录与「人设包目录」长得不一样：一个有 manifest，一个有偏好/人设文件。
     if (File('$path/ondra-snapshot.json').existsSync()) {
@@ -396,75 +437,30 @@ class TransferEngine {
   /// 覆盖用户数据。导入前照例要求离线并先做一份备份，失败时逐项回滚。
   Future<TransferResult> _importFullExport(String path) async {
     if (!_offline) return const TransferResult.fail(maintenanceOfflineHint);
-    final staged = await Directory.systemTemp.createTemp('ondra-full-import-');
-    final targets = <String>[];
     try {
-      final manifest = jsonDecode(await File('$path/ondra-export.json').readAsString());
-      if (manifest is! Map || manifest['version'] != 1) {
-        return const TransferResult.fail('无法识别这份资料的版本。');
-      }
-      for (final name in fullExportTrees) {
-        final src = Directory('$path/$name');
-        if (!src.existsSync()) continue;
-        if (src.listSync(recursive: true, followLinks: false).any((e) => e is Link)) {
-          throw const FormatException('导出目录含符号链接，拒绝导入');
-        }
-        await _copyTree(src, Directory('${staged.path}/$name'));
-        targets.add(name);
-      }
-      for (final name in fullExportFiles) {
-        final src = File('$path/$name');
-        if (!src.existsSync()) continue;
-        if (FileSystemEntity.isLinkSync(src.path)) {
-          throw const FormatException('导出文件是符号链接，拒绝导入');
-        }
-        await src.copy('${staged.path}/$name');
-        targets.add(name);
-      }
-      if (targets.isEmpty) {
-        return const TransferResult.fail('这份导出里没有可还原的用户数据。');
-      }
-      for (final relative in targets) {
-        _checkTarget(relative);
-      }
-      // Preserve every old attachment and database sidecar before changing any
-      // live path. Ordinary incremental backups intentionally filter by suffix.
-      String? recovery;
-      if (fullExportEntries.any((name) =>
-          FileSystemEntity.typeSync('$dataRoot/$name', followLinks: false) !=
-              FileSystemEntityType.notFound)) {
-        final parent = Directory('$dataRoot-recovery');
-        if (FileSystemEntity.isLinkSync(parent.path)) {
-          throw const FileSystemException('恢复目录不能是符号链接。');
-        }
-        await parent.create(recursive: true);
-        final saved = await OndraMaintenance(
-          home: dataRoot,
-          dataIsOffline: () => _offline,
-        ).exportAll(parent.path);
-        if (!saved.ok) return TransferResult.fail('本机旧资料保存失败，未导入：${saved.message}');
-        recovery = saved.path;
-      }
-      if (!targets.contains('storages') && Directory('$dataRoot/storages').existsSync()) {
-        await Directory('${staged.path}/storages').create();
-        targets.add('storages');
-      }
-      await _commitBundle(staged, targets);
-      return TransferResult(
-        ok: true,
-        message: '已还原 ${targets.length} 项用户数据，重启内核后生效。'
-            '${recovery == null ? "" : " 本机完整旧资料保存在 $recovery，可自行清理。"}',
-        path: recovery ?? path,
-        count: targets.length,
-      );
+      final source = Directory(path).resolveSymbolicLinksSync();
+      if (directoryContains(dataRoot, source) || directoryContains(_dshHome,source) ||
+          directoryContains(source,dataRoot)) { return const TransferResult.fail('导入目录与本机资料目录重叠。'); }
+      final manifestFile = File('$source/ondra-export.json');
+      if (FileSystemEntity.isLinkSync(manifestFile.path)) throw const FormatException('说明文件为符号链接');
+      final manifest = jsonDecode(await manifestFile.readAsString());
+      if (manifest is! Map || manifest['version'] != 1) throw const FormatException('无法识别这份资料的版本');
+      final incoming = manifest['modelConnection'];
+      final remote = incoming is Map && incoming['baseUrl'] is String && incoming['modelId'] is String
+          ? ModelApiConnection(incoming['baseUrl'] as String,incoming['modelId'] as String) : null;
+      final local = ModelApiConnection.load(_dshHome);
+      final routes = '当前继续使用本机模型服务：${local?.baseUrl ?? "自动来源"}。'
+          '来源机服务：${remote?.baseUrl ?? "导出中未记录"}。'
+          '需要切换时，请在设置 → 模型连接中填写来源机地址和对应凭据。';
+      final id = await _restore.prepare(source, routes:routes,
+          persona:manifest['activePersonaId'] is String ? manifest['activePersonaId'] as String : null);
+      final recovery = await _restore.apply(id,RestoreEdition.incoming);
+      restartMessage = '换机资料已还原。本机完整旧资料保存在 $recovery，可自行清理。\n$routes\n请关闭并重新打开空谷。';
+      return TransferResult(ok:true,
+          message:restartMessage!,
+          path:recovery);
     } catch (e) {
-      return TransferResult.fail('还原失败（未提交半份）：${_clean(e)}');
-    } finally {
-      if (staged.existsSync()) {
-        try {
-          staged.deleteSync(recursive: true);
-        } catch (_) {}
-      }
+      return TransferResult.fail('还原未完成：${_clean(e)}');
     }
   }
 

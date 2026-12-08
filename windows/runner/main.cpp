@@ -1,6 +1,7 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <string>
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -12,6 +13,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
     CreateAndAttachConsole();
   }
+
+  // Other desktops cannot enumerate this window. The process lifetime marker
+  // tells them this runner participates in the per-profile writer locks.
+  const std::wstring marker_name =
+      L"Global\\cn.ondra.ProfileWindowGate.v1." +
+      std::to_wstring(GetCurrentProcessId());
+  const HANDLE profile_gate_marker =
+      CreateEventW(nullptr, TRUE, FALSE, marker_name.c_str());
 
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
@@ -36,6 +45,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // 标题用产品名，不是包名。模板的 `L"ondra"` 是工程名，出现在任务栏和
   // Alt+Tab 里；macOS 那边窗口标题是「空谷」。
   if (!window.Create(L"空谷 Ondra", origin, size)) {
+    if (profile_gate_marker) CloseHandle(profile_gate_marker);
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
@@ -47,5 +57,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   ::CoUninitialize();
+  if (profile_gate_marker) CloseHandle(profile_gate_marker);
   return EXIT_SUCCESS;
 }

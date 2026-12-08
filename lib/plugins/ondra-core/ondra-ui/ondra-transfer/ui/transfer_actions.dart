@@ -47,7 +47,7 @@ TransferExportBundle transferExportBundle = (dir) =>
 TransferExportArchive transferExportArchive = (dir) =>
     dataMaintenance.run(() => transferEngine.exportArchive(dir));
 TransferImport transferImport = (path) =>
-    dataMaintenance.run(() => transferEngine.importPath(path), refresh: true);
+    transferEngine.coordinatedImport(path, (action) => dataMaintenance.run(action, refresh:true));
 TransferPickDirectory transferPickDirectory = transferEngine.pickDirectory;
 TransferPickFile transferPickFile = transferEngine.pickFile;
 TransferReveal transferReveal = transferEngine.reveal;

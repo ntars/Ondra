@@ -9,8 +9,8 @@ import { DatabaseSync } from 'node:sqlite';
 
 const [dsh, profile] = process.argv.slice(2).map(value => path.resolve(value));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ondra-withdrawal-'));
-const dbPath = path.join(root, 'memory.db');
-const sessionRoot = path.join(root, 'history');
+let dbPath = path.join(root, 'memory.db');
+let sessionRoot = path.join(root, 'history');
 const original = '兰纸工作坊约定使用紫藤票根。';
 const revised = '兰纸工作坊改用青岩票根。';
 const latest = '兰纸工作坊最终定为银叶票根。';
@@ -93,7 +93,7 @@ async function start() {
         projectRequest: req => ctx.get('ondra-memory-core').projectModelRequest(req),
     }));
     await ctx.plugin(await plugin('memory-extract'), {});
-    ctx.provide('ondra-path-layout', { fileIn: (_, file) => path.join(root, file) });
+    ctx.provide('ondra-path-layout', { fileIn: (_, file) => path.join(path.dirname(dbPath), file) });
     await ctx.plugin(await plugin('memory-intake'), { batchSize: 12, idleMinutes: 20 });
     const events = [];
     const server = new HarnessSdkJsonRpcServer(ctx, {
@@ -148,6 +148,13 @@ try {
     const before = wire.length;
     await host.send(session, '继续上一轮的公开话题。');
     check(wire.slice(before), 'chat');
+    // Restoring the fact in the recycle bin changes local visibility without
+    // granting a second permission to disclose the original utterance.
+    assert.equal(core.restore(fact.id, Date.now(), {confirm:'restore'}), true);
+    assert.equal(core.getFact(fact.id).status, 'active');
+    const afterUndo = wire.length;
+    await host.send(session, '再看看公开的活动。');
+    check(wire.slice(afterUndo),'chat');
     const history = host.ctx.sessions.get(session).deriveMessages();
     assert.ok(history.some(row => has(row, original)));
     const intake = host.ctx.get('ondra-memory-intake');
@@ -175,7 +182,21 @@ try {
     const after = wire.slice(first);
     assert.ok(after.some(call => call.route === 'extract' && has(call.body, another)));
     assert.ok(after.some(call => call.route === 'fallback' && !has(call.body, another) && has(call.body, allowed)));
-    console.log('Owner history, foreground chat, queued extraction, fallback and restart verified.');
+    host.db.prepare("insert into memory_tombstone(id,fact_id,digest,deleted_at) values('legacy','missing-fact','old-hash',0)").run();
+    const beforeUncertain = wire.length;
+    await assert.rejects(host.send('completely-new-chat-in-old-profile', '继续。'));
+    assert.ok(!wire.slice(beforeUncertain).some(call => call.route === 'chat'));
+    await host.close();
+    host = undefined;
+    delete globalThis.__ondraIntakeQueue;
+    const clean = fs.mkdtempSync(path.join(root, 'fresh-profile-'));
+    dbPath = path.join(clean,'memory.db');
+    sessionRoot = path.join(clean,'history');
+    host = await start();
+    const cleanCalls = wire.length;
+    await host.send('fresh-history','独立用户的全新聊天。');
+    assert.ok(wire.slice(cleanCalls).some(call=>call.route==='chat' && !has(call.body,original)));
+    console.log('Verified owner-visible restoration, active history and fallback projection, restart, old-profile block and fresh-profile chat.');
 } finally {
     await host?.close();
     try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }); }

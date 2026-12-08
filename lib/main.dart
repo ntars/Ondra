@@ -7,6 +7,9 @@ import 'design/text_i18n.dart';
 import 'app/crash_log.dart';
 import 'app/background_startup.dart';
 import 'app/data_maintenance.dart';
+import 'app/full_export.dart';
+import 'plugins/ondra-core/ondra-ui/ondra-transfer/ui/restore_startup_page.dart';
+import 'plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_engine.dart';
 import 'app/bundled_runtime.dart';
 import 'app/home_dir.dart';
 import 'app/magpie_endpoint.dart';
@@ -77,6 +80,11 @@ Future<void> main() async {
 
   // 偏好在首帧之前读回来：字号与语言一旦晚一步，界面会先按默认值排一次版
   // 再重排，肉眼能看见一次抖。文件只有几百字节，同步读不会拖慢启动。
+  final blocked = await transferEngine.startupRestore();
+  if (blocked != null) {
+    runApp(RestoreStartupPage(blocked, retry:main));
+    return;
+  }
   settingsClient.load();
 
   // 模型来源由 profile 里的 magpie 插件提供；Dart 侧不再持有模型配置，
@@ -86,8 +94,17 @@ Future<void> main() async {
   dataMaintenance
     ..pause = chatClient.pauseKernel
     ..closeTransport = chatClient.closeTransport
-    ..resume = chatClient.resumeKernel
-    ..reload = () async => pluginsClient.load();
+    ..resume = () async {
+      final completed = transferEngine.restartMessage;
+      if (completed == null && !transferEngine.restorePending) return chatClient.resumeKernel();
+      backupScheduler.stop();
+      final state = completed != null ? RestoreState(completed) :
+          await transferEngine.inspectPending();
+      runApp(RestoreStartupPage(state, retry:main));
+    }
+    ..reload = () async {
+      if (transferEngine.restartMessage == null && !transferEngine.restorePending) await pluginsClient.load();
+    };
 
   runApp(const OndraApp());
 
