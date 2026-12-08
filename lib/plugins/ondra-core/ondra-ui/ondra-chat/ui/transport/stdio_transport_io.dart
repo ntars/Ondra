@@ -7,6 +7,7 @@ import '../../../../../../app/home_dir.dart';
 import '../../../../../../app/magpie_endpoint.dart';
 import '../../../../../../app/model_api_connection_io.dart';
 import '../../../../../../app/runtime_seed.dart';
+import '../../../../../../app/scheduled_notifications_io.dart';
 import '../../../../../../app/login_shell_environment.dart';
 import '../chat_client.dart';
 import 'rpc_frames.dart';
@@ -52,11 +53,15 @@ class _Connection {
   final stderrTail = <String>[];
   Object? failure;
   bool opening = true;
+  bool identifiedTurns = false;
+  Timer? reminders;
+  bool readingReminders = false;
   bool closing = false;
 }
 
 class _Turn {
   Future<RpcFrame>? receipt;
+  bool waitingForPreviousTurn = false;
   String? sessionId;
   final output = StreamController<List<String>>();
   final events = StreamController<Map<String, dynamic>>();
@@ -511,13 +516,15 @@ class StdioDshTransport
         }),
       );
       _log('process started, pid=${process.pid}; sending initialize');
-      await _call(connection, 'initialize', {
+      final handshake = await _call(connection, 'initialize', {
         'cwd': workspace,
         'provider': provider,
         'model': modelId,
         // 推理能力/默认档位由受管 profile 提供。SDK 的 adapterDefaults 投影
         // 会在 resume 时重新解析，不能给非推理模型硬传 reasoningEffort: off。
       }, timeout: startupTimeout);
+      final capabilities = handshake.result?['capabilities'];
+      connection.identifiedTurns = capabilities is Map && capabilities['identifiedTurns'] == true;
       _checkConnection(connection);
       final sessionId = _sessionId;
       if (sessionId != null) {
@@ -528,6 +535,13 @@ class StdioDshTransport
       _turnSettled = null;
       connection.ready.complete();
       _log('initialize ok');
+      if ((Platform.isMacOS || Platform.isWindows) &&
+          capabilities is Map && capabilities['scheduledReceipts'] == true) {
+        final reminders = ScheduledNotifications(Directory('$_dshHome/desktop-receipts'));
+        unawaited(_readReminders(connection, reminders));
+        connection.reminders = Timer.periodic(const Duration(seconds: 10),
+            (_) => unawaited(_readReminders(connection, reminders)));
+      }
     } catch (error, stack) {
       _disconnect(connection, error, stack);
     } finally {
@@ -583,29 +597,25 @@ class StdioDshTransport
   ) {
     final turn = _Turn();
     turn.output.onListen = () {
-      final settled = _turnSettled;
-      if (settled != null) {
-        // 上一次 stop 的取消流程（命令往返 + idle 等待/兜底重启）还没走完：
-        // 期间不占 _active——兜底断连的 finish 不能误伤这条还没开始的轮次；
-        // settle 后要么 idle（消息立即执行），要么走重启后的新连接。
-        unawaited(
-          settled.then<void>((_) {
-            if (_active != null || turn.done) {
-              turn.finish(StateError('已有一轮对话正在生成'));
-              return;
-            }
-            _active = turn;
-            unawaited(_send(turn, text, attachments));
-          }, onError: (Object error, StackTrace stack) => turn.finish(error, stack)),
-        );
-        return;
-      }
       if (_active != null) {
         turn.finish(StateError('已有一轮对话正在生成'));
         return;
       }
       _active = turn;
-      unawaited(_send(turn, text, attachments));
+      final settled = _turnSettled;
+      if (settled == null) {
+        unawaited(_send(turn, text, attachments));
+      } else {
+        turn.waitingForPreviousTurn = true;
+        unawaited(settled.then<void>((_) {
+          turn.waitingForPreviousTurn = false;
+          if (identical(_turnSettled, settled)) _turnSettled = null;
+          if (!turn.done) unawaited(_send(turn, text, attachments));
+        }, onError: (Object error, StackTrace stack) {
+          if (identical(_active, turn)) _active = null;
+          turn.finish(error, stack);
+        }));
+      }
     };
     turn.output.onCancel = () {
       if (!turn.done && identical(_active, turn)) stop();
@@ -678,13 +688,19 @@ class StdioDshTransport
         'contentBlocks': blocks,
       }));
       if (turn.done) return;
+      final messageId = receipt.result?['messageId'];
+      var belongsToPrompt = !connection.identifiedTurns;
       await for (final payload in turn.events.stream) {
         if (turn.done) return;
         final event = payload['event'];
-        if (isTurnEnd(payload) && event is Map && event['data'] is Map) {
-          final endedId = event['data']['messageId'];
-          if (endedId != null && endedId != receipt.result?['messageId']) continue;
+        if (event is Map && event['data'] is Map) {
+          final id = event['data']['messageId'];
+          if (event['type'] == 'turn/start' && id != null) {
+            belongsToPrompt = id == messageId;
+          }
+          if (isTurnEnd(payload) && id != null && id != messageId) continue;
         }
+        if (!belongsToPrompt) continue;
         final error = errorOfSessionEvent(payload);
         if (error != null) throw StateError(error);
         final blocks = replyBlocksOfSessionEvent(payload);
@@ -862,6 +878,23 @@ class StdioDshTransport
     }
   }
 
+  Future<void> _readReminders(_Connection connection, ScheduledNotifications reminders) async {
+    if (connection.closing || connection.failure != null || connection.readingReminders) return;
+    connection.readingReminders = true;
+    try {
+      final response = await _call(connection, 'ondra/reminders/receipts', {'seen': reminders.seen},
+          disconnectOnTimeout: false);
+      final receipts = response.result?['receipts'];
+      if (receipts is List && !connection.closing && identical(_connection, connection)) {
+        await reminders.consume(receipts);
+      }
+    } catch (error) {
+      if (!connection.closing) _log('提醒送达状态读取失败：$error');
+    } finally {
+      connection.readingReminders = false;
+    }
+  }
+
   void _disconnect(_Connection connection, Object error, [StackTrace? stack]) {
     if (connection.failure != null) return;
     if (_redact('$error') != '$error') error = StateError(_redact('$error'));
@@ -871,8 +904,10 @@ class StdioDshTransport
       _retired = connection.closed.future;
       _lastError = '$error';
       _stepStart = null;
-      _active?.finish(error, stack);
-      _active = null;
+      if (_active?.waitingForPreviousTurn != true) {
+        _active?.finish(error, stack);
+        _active = null;
+      }
       _warming?.finish(error, stack);
       _warming = null;
       _log('disconnected: $error');
@@ -890,6 +925,7 @@ class StdioDshTransport
   Future<void> _close(_Connection connection, {bool graceful = false}) async {
     if (connection.closing) return connection.closed.future;
     connection.closing = true;
+    connection.reminders?.cancel();
     try {
       final process = connection.process;
       if (process != null) {

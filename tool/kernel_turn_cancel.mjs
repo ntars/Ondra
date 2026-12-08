@@ -31,12 +31,15 @@ export function installTurnCancellation(nodeModules) {
 		return true;
 	}
 	runMaintenance(job) {`],
+    ['this.session.append("turn/start", { turn });',
+     'this.session.append("turn/start", { turn, messageId: this.inbox.nextTurn[0]?.id });'],
     ['const claimed = this.inbox.claim(target, position.turn);',
      'if (target === "next-turn") this.phase.promptId = this.inbox.nextTurn[0]?.id;\n\t\tconst claimed = this.inbox.claim(target, position.turn);'],
     ['reason: turnEnds\n', 'reason: turnEnds,\n\t\t\t\t\tmessageId: phase.promptId\n'],
     ['this.throwError(error);\n\t\t\t}\n\t\t}\n\t\tif (!this.inbox.hasPending)', 'this.throwError(error);\n\t\t\t} finally {\n\t\t\t\tphase.promptId = undefined;\n\t\t\t\tphase.cancelledTurn?.resolve();\n\t\t\t\tphase.cancelledTurn = undefined;\n\t\t\t}\n\t\t}\n\t\tif (!this.inbox.hasPending)'],
   ]);
   edit(moduleFile('dsh-sdk-jsonrpc-server'), [
+    ['return { serverInfo: {', 'return { capabilities: { identifiedTurns: true, scheduledReceipts: true }, serverInfo: {'],
     ['case "session/prompt": return this.prompt(params);', `case "session/cancel": {
 				const { sessionId, messageId } = params ?? {};
 				if (!this.initialized || typeof sessionId !== "string" || typeof messageId !== "string" || !messageId) throw new TypeError("session/cancel requires sessionId and messageId");

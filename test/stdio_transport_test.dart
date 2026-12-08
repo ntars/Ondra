@@ -168,6 +168,11 @@ void main() {
     expect(await failed.send('仍能聊').toList(), ['reply:仍能聊']);
   });
 
+  test('同一会话先送达的定时提醒不混入用户这次提问', () async {
+    final transport = fixture.transport();
+    expect(await transport.send('after-reminder').toList(), ['reply:after-reminder']);
+  });
+
   test('stop 立即结束活动流；下次发送等待旧进程退出并 resume 上下文', () async {
     final transport = fixture.transport(exitDelayMs: 450);
     expect(await transport.send('first').toList(), ['reply:first']);

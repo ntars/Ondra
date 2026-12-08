@@ -73,7 +73,7 @@ lines.on('line', line => {
       initialized = true;
       process.stdout.write('not-json\n{"method":42}\n');
       process.stderr.write('(node:1) ExperimentalWarning: fixture warning\n');
-      result(id, { protocolVersion: 1 });
+      result(id, { protocolVersion: 1, capabilities: {identifiedTurns: true} });
     };
     if (scenario === 'delay-initialize') setTimeout(initialize, 120);
     else initialize();
@@ -158,7 +158,15 @@ lines.on('line', line => {
     process.exit(17);
   }
   result(id, { messageId: 'msg-' + history.length });
+  if (text !== 'after-reminder') event(sessionId, 'turn/start', {messageId: 'msg-' + history.length});
   if (text === 'hang-turn') return;
+  if (text === 'after-reminder') {
+    message(sessionId, 'unmatched tail of an already running reminder');
+    event(sessionId, 'turn/start', {messageId: 'scheduled'});
+    message(sessionId, 'scheduled answer belongs to the reminder');
+    event(sessionId, 'turn/end', {messageId: 'scheduled', reason: {kind: 'completed'}});
+    event(sessionId, 'turn/start', {messageId: 'msg-' + history.length});
+  }
   if (text === 'chat-bubbles') {
     message(sessionId, '先看看。');
     event(sessionId, 'assistant/message', { message: { content: [
