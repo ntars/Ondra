@@ -19,7 +19,8 @@
  */
 import { readFileSync } from 'node:fs';
 
-const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ONDRA = `${ROOT}/plugin-profile/node_modules/@ondra`;
 
 const fail = [];
@@ -60,16 +61,16 @@ check(mcpPkg.name === '@ondra/cordis-plugin-ondra-desktop-mcp', 'desktop-mcp 包
 check(mcpPkg.ondra?.transport === 'stdio', 'desktop-mcp 元数据声明 stdio', 'desktop-mcp 没有声明 stdio');
 
 // ── 1. 装载既有沙箱 / 隐私 / 假适配器 ────────────────────────────────
-const { Sandbox, completeConfig: completeSandboxConfig } = await import(`${ONDRA}/cordis-plugin-ondra-sandbox/lib/index.js`);
+const { Sandbox, completeConfig: completeSandboxConfig } = await import(pathToFileURL(`${ONDRA}/cordis-plugin-ondra-sandbox/lib/index.js`));
 const {
     PrivacyGate, ConsentStore, completeConfig: completePrivacyConfig,
-} = await import(`${ONDRA}/cordis-plugin-ondra-privacy/lib/index.js`);
+} = await import(pathToFileURL(`${ONDRA}/cordis-plugin-ondra-privacy/lib/index.js`));
 const {
     apply: applyComputerUse, createFakeAdapter, createPlatformAdapter, PLATFORM_ADAPTERS,
-} = await import(`${ONDRA}/cordis-plugin-ondra-computer-use/lib/index.js`);
+} = await import(pathToFileURL(`${ONDRA}/cordis-plugin-ondra-computer-use/lib/index.js`));
 const {
     apply: applyDesktopMcp, StdioTransport, listTools, readMcpToken, assertLoopbackHost, TOOL_LEVELS, TOOL_NAMES,
-} = await import(`${ONDRA}/cordis-plugin-ondra-desktop-mcp/lib/index.js`);
+} = await import(pathToFileURL(`${ONDRA}/cordis-plugin-ondra-desktop-mcp/lib/index.js`));
 
 check(PLATFORM_ADAPTERS.darwin.capture === 'screencapture -x' && PLATFORM_ADAPTERS.win32.input === 'SendInput' && PLATFORM_ADAPTERS.linux.windows === 'wmctrl', '三平台适配命令形状与手册一致（macOS/Windows/Linux）', '平台适配描述与手册不一致');
 const dryPlatform = createPlatformAdapter('darwin');
@@ -327,7 +328,7 @@ const badMode = expectThrow(() => readMcpToken({
 check(badMode?.code === 'bad-token-mode', 'token 权限不是 0600 时拒绝读取', `权限检查错误：${badMode?.code}`);
 
 // ── 11. 与既有实现的契约：两套工具表一致 ────────────────────────────
-const cuTypes = await import(`${ONDRA}/cordis-plugin-ondra-computer-use/lib/types.js`);
+const cuTypes = await import(pathToFileURL(`${ONDRA}/cordis-plugin-ondra-computer-use/lib/types.js`));
 check(Object.keys(cuTypes.MCP_TOOL_LEVELS).sort().join(',') === Object.keys(TOOL_LEVELS).sort().join(','), 'computer-use 的 MCP 工具表与 desktop-mcp 的权限表逐项对齐', '两个包的工具表不一致');
 check(Object.entries(cuTypes.MCP_TOOL_LEVELS).every(([tool, level]) => TOOL_LEVELS[tool] === level), '两张表不仅工具名一致，级别也一致', '两张表的级别不一致');
 check(near(cuTypes.DEFAULT_INPUT_LIMIT, 20), '默认输入上限是 20（手册 §17.7.1）', `默认上限是 ${cuTypes.DEFAULT_INPUT_LIMIT}`);
