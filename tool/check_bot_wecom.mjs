@@ -249,7 +249,12 @@ const SILENT = { lines: [], info(...a) { this.lines.push(['info', a.join(' ')]);
         signatureOf(CALLBACK_TOKEN, '1700000000', 'n0nce', encrypt) === sign(encrypt));
     eq('sameDigest 认大小写差异', sameDigest(independent.toUpperCase(), independent), true);
     eq('sameDigest 拒空串', sameDigest('', independent), false);
-    eq('sameDigest 拒篡改', sameDigest(`${independent.slice(0, -1)}0`, independent), false);
+    // 篡改位要真的不一样：原先固定把末位换成 '0'，而末位本身就是 '0' 时
+    // （sha1 十六进制末位，约 1/16）这串等于原文，sameDigest 正确地返回 true，
+    // 断言反倒判红——实测 20 次红 2 次，CI 上就是同一个提交时红时绿。
+    const tampered = independent.slice(0, -1) + (independent.endsWith('0') ? '1' : '0');
+    check('篡改样本确实与原摘要不同', tampered !== independent, tampered);
+    eq('sameDigest 拒篡改', sameDigest(tampered, independent), false);
 }
 
 // ── §4 真密文的解密 ─────────────────────────────────────────────────────
