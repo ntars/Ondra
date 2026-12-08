@@ -133,6 +133,7 @@ Future<void> main() async {
         // ignore: prefer_const_constructors
         final transport = StdioDshTransport();
         chatClient.useTransport(transport);
+        pluginsClient.readRuntime = transport.readPluginStatus;
         final bootConfiguration = settingsClient.captureKernelConfiguration();
         await chatClient.connect().timeout(
           const Duration(seconds: 8),
@@ -140,6 +141,7 @@ Future<void> main() async {
         );
         if (chatClient.connected) {
           settingsClient.markKernelApplied(bootConfiguration);
+          await pluginsClient.load();
         }
       }),
       // 预热排在内核接通之后、且只在内核真的连上时跑：内核没起来时

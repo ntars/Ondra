@@ -59,4 +59,6 @@ class StdioDshTransport
 
   @override
   bool get isConnected => false;
+
+  Future<Map<String, dynamic>?> readPluginStatus() async => null;
 }
