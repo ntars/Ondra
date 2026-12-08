@@ -1,7 +1,7 @@
 /// 产品标识与版本。
 ///
 /// 版本标记为 1.0.0：随包运行时就位，装上不用再另装 Node 与内核。
-/// pubspec 里的 `version: 1.0.1+25` 与此处保持一致（+25 是构建号）。
+/// pubspec 里的 `version: 1.0.2+26` 与此处保持一致（+26 是构建号）。
 ///
 /// 为什么从 3.0.0-alpha 改成 1.0.0（2026-12-02，按发行方决定）：此前的 `3` 记的是
 /// **交付形态代际**（2.x = 纯前端骨架、3.x = 双击就能说话），不是成熟度；手册 §4008
@@ -22,8 +22,8 @@ const String ondraProductName = '空谷';
 /// 这五个字说的是空谷的两个本事——记住你说过的话，并且能替你动手。
 const String ondraSlogan = '记得住，也帮得上';
 
-const String ondraVersion = '1.0.1';
-const String ondraBuild = '25';
+const String ondraVersion = '1.0.2';
+const String ondraBuild = '26';
 
 /// 「关于」里的一句话阶段说明。
 ///
