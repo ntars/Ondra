@@ -37,8 +37,9 @@ class ScheduledNotifications {
             !RegExp(r'^[a-f0-9-]{36}$').hasMatch(message) ||
             retry.contains(task) ||
             _handled[task] == message ||
-            DateTime.tryParse(at) == null)
+            DateTime.tryParse(at) == null) {
           continue;
+        }
         await directory.create(recursive: true);
         final marker = File('${directory.path}/$task');
         final file = await marker.open(mode: FileMode.append);
