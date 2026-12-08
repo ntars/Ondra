@@ -3,7 +3,8 @@ import '../chat_client.dart';
 /// 浏览器预览不启动本机进程，也没有配置远程 dsh 的宿主入口。
 ///
 /// 这是如实的能力边界，不是假装“稍后支持”：调用方会拿到明确原因。
-class RemoteDshTransport implements DshTransport, ResumableDshTransport {
+class RemoteDshTransport
+    implements DshTransport, ResumableDshTransport {
   const RemoteDshTransport({
     required this.baseUrl,
     this.launchToken = '',

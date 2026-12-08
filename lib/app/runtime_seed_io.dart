@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import 'profile_order_merge.dart';
+
 import 'bundled_runtime.dart';
 import 'home_dir.dart';
 import 'version.dart';
@@ -77,6 +79,11 @@ RuntimeSeedResult seedRuntimeProfile({String? dshHome}) {
       );
       changed.addAll(
         _upgradeOwnedFiles(Directory(runtime.profileDir), Directory(target)),
+      );
+      // W24：插件文件补进来了，还得登记进启用清单——文件在、清单里没有，
+      // 内核就不加载，界面上看不出任何异常。
+      changed.addAll(
+        _mergePluginOrder(Directory(runtime.profileDir), Directory(target)),
       );
     } on FileSystemException {
       // 单个文件失败不覆盖已有内容；已经完成的补缺/升级仍按 seeded 返回，
@@ -167,6 +174,90 @@ String? _snapshotPackageCount(String profileDir) {
     }
   } catch (_) {}
   return null;
+}
+
+/// 读一份 `package.json` 里的快照清单。
+///
+/// 返回 `null` 表示**这份文件不可信**（不存在、不是 JSON、没有快照段）——
+/// 与「清单是空的」是两回事，前者要问用户，后者就是没有插件。
+List<String>? _snapshotOrderOf(File file) {
+  if (!file.existsSync()) return null;
+  try {
+    final parsed = jsonDecode(file.readAsStringSync());
+    if (parsed is! Map) return null;
+    final snapshot = parsed['x-ondra-snapshot'];
+    if (snapshot is! Map) return null;
+    final order = snapshot['order'];
+    if (order is! List) return null;
+    return <String>[
+      for (final id in order)
+        if (id is String && id.trim().isNotEmpty) id,
+    ];
+  } catch (_) {
+    return null;
+  }
+}
+
+/// 把新插件补进用户清单（W24）。返回被改动的相对路径。
+///
+/// 三份清单：旧版默认（上次记录的 `order`）、新版默认（源快照）、
+/// 用户当前（目标 `package.json`）。判定规则见 [mergePluginOrder]。
+///
+/// 写入走「临时文件 → 解析回验 → 原子替换」：清单被写坏一次，内核就起不来，
+/// 而用户手里没有第二份可回滚的清单。
+List<String> _mergePluginOrder(Directory source, Directory target) {
+  final sep = Platform.pathSeparator;
+  const rel = 'package.json';
+  final targetFile = File('${target.path}$sep$rel');
+  final sourceOrder = _snapshotOrderOf(File('${source.path}$sep$rel'));
+  final currentOrder = _snapshotOrderOf(targetFile);
+  // 任何一边读不出来就不动：宁可新插件晚一轮生效，也不要把清单写坏。
+  if (sourceOrder == null || currentOrder == null) return const [];
+
+  List<String> oldDefaults = const [];
+  try {
+    final manifest = jsonDecode(
+      File(_ownedManifestPath(target.path)).readAsStringSync(),
+    );
+    if (manifest is Map && manifest['order'] is List) {
+      oldDefaults = <String>[
+        for (final id in manifest['order'] as List)
+          if (id is String && id.trim().isNotEmpty) id,
+      ];
+    }
+  } catch (_) {
+    oldDefaults = const [];
+  }
+
+  final merge = mergePluginOrder(
+    oldDefaults: oldDefaults,
+    newDefaults: sourceOrder,
+    current: currentOrder,
+  );
+  if (!merge.changed) return const [];
+
+  try {
+    final raw = jsonDecode(targetFile.readAsStringSync());
+    if (raw is! Map) return const [];
+    final snapshot = raw['x-ondra-snapshot'];
+    if (snapshot is! Map) return const [];
+    snapshot['order'] = merge.order;
+    snapshot['packages'] = merge.order.length;
+    final text = '${const JsonEncoder.withIndent('  ').convert(raw)}\n';
+    final temp = File('${target.path}$sep.ondra-package.json.tmp');
+    temp.writeAsStringSync(text, flush: true);
+    // 回验：写坏了的清单比没写的清单危险得多（内核直接起不来）。
+    final check = jsonDecode(temp.readAsStringSync());
+    final after = (check is Map ? check['x-ondra-snapshot'] : null);
+    if (after is! Map || (after['order'] as List?)?.length != merge.order.length) {
+      temp.deleteSync();
+      return const [];
+    }
+    temp.renameSync(targetFile.path);
+    return const [rel];
+  } on FileSystemException {
+    return const [];
+  }
 }
 
 /// 只替换仍与上次随包种子逐字节一致、且新快照确实不同的文件。
@@ -347,8 +438,13 @@ void _writeOwnedManifest(
   String source,
   Map<String, String> files,
 ) {
+  // `order` 是「这一份的出厂状态」，下次升级判定「用户删了什么」的唯一基准。
+  // 记**目标**的而不是源的：目标里可能已经合进了新插件，那份才是下次的起点。
+  final order = _snapshotOrderOf(
+    File('$target${Platform.pathSeparator}package.json'),
+  );
   File(_ownedManifestPath(target)).writeAsStringSync(
-    '${const JsonEncoder.withIndent('  ').convert({'seededBy': 'Ondra', 'appVersion': '$ondraVersion+$ondraBuild', 'source': _normalize(source), 'snapshot': _snapshotPackageCount(source), 'files': files})}\n',
+    '${const JsonEncoder.withIndent('  ').convert({'seededBy': 'Ondra', 'appVersion': '$ondraVersion+$ondraBuild', 'source': _normalize(source), 'snapshot': _snapshotPackageCount(source), 'order': ?order, 'files': files})}\n',
     flush: true,
   );
 }

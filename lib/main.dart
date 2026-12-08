@@ -104,6 +104,10 @@ Future<void> main() async {
       // 的插件不会被包里的旧快照盖掉（见 lib/app/runtime_seed.dart）。
       StartupStep('seedRuntimeProfile', () async => seedRuntimeProfile()),
       StartupStep('pluginsClient.load', pluginsClient.load),
+      // 历史比内核更早可用：它在本机磁盘上，不依赖连上内核。
+      // 放在 runtime.start 之前，用户打开右栏时看到的是上次的对话，
+      // 而不是一片空白——「重开就没」是上一版最容易被当成丢数据的地方。
+      StartupStep('chatClient.restoreHistory', chatClient.restoreHistory),
       StartupStep('runtime.start', () async {
         // P1 后模型来源由 profile 里的 magpie 插件决定，Dart 侧只负责接上传输层。
         // 与旧的启动绑定一样放在首帧之后，8 秒超时不挡界面。

@@ -1,0 +1,8 @@
+{
+  "name": "@deepseek-ai/dsh",
+  "version": "0.0.0-fixture",
+  "private": true,
+  "description": "静态装配预检用的最小 dsh 包骨架；只给 dry-run 用，不含运行时代码",
+  "bin": { "dsh": "lib/bin.js" },
+  "dependencies": {}
+}

@@ -8,6 +8,7 @@ import '../../../../../app/home_dir.dart';
 import '../../../../../app/data_maintenance.dart';
 import '../../../../../app/sqlite_cli.dart';
 import 'backup_model.dart';
+import 'restore_consistency.dart';
 import '../../../../../../app/file_perms_io.dart';
 
 /// 内容寻址的本机数据快照。先完整预检和捕获字节，最后发布清单。
@@ -181,6 +182,27 @@ class BackupEngine {
         }
         final current = await _scan(boundary, capture: true);
         if (sources.isNotEmpty) _requireDataOffline();
+        /*
+         * 手册实测表第 3 项：逐文件写都对，合起来却是个从未存在过的状态。
+         * 标题甲 + 接标题乙续写——两个文件各自合法，凑在一起不可能。
+         * 切换之前先核对跨文件引用，冲突就直接停住，不做半截恢复。
+         */
+        final conflicts = checkRestoreConsistency(
+          restoredTexts: {
+            for (final file in files)
+              file.entry.path: utf8.decode(file.bytes, allowMalformed: true),
+          },
+          keptTexts: {
+            for (final file in current)
+              file.entry.path: utf8.decode(file.bytes, allowMalformed: true),
+          },
+        );
+        if (conflicts.isNotEmpty) {
+          return BackupOpResult.failure(
+            '恢复前核对失败：${conflicts.map((c) => c.toString()).join('；')}。'
+            '清单外文件仍指向快照里没有的版本，先处理它再恢复。',
+          );
+        }
         // 恢复前不能裁剪快照；尤其不能把正在恢复的那份删掉。
         if (current.isNotEmpty) {
           safetyId = (await _publish(

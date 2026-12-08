@@ -195,15 +195,65 @@ String? writeMagpieEndpointPatch(
   return file.path;
 }
 
+/// 从环境变量读用户指定的端口（`ONDRA_MAGPIE_PORT`）。
+///
+/// 为什么要有这条：默认端口 3425 被别的进程占住时，第一版的做法是「让系统随便给一个」
+/// ——端口每次启动都可能变。用户若在路由器 / 防火墙 / 别的工具里放行过一个固定端口，
+/// 这个「随机」就等于每次都失效，而他没有任何地方能指定。
+///
+/// 只认 1..65535 的十进制整数；坏值当作没写（不抛、不猜）。
+int? preferredPortFromEnv(Map<String, String>? env) {
+  final raw = env?['ONDRA_MAGPIE_PORT'];
+  if (raw == null) return null;
+  final text = raw.trim();
+  if (text.isEmpty) return null;
+  final port = int.tryParse(text);
+  if (port == null || port < 1 || port > 65535) return null;
+  return port;
+}
+
+/// 读用户手写的端口文件（`~/.ondra/magpie-port`，单行十进制）。
+///
+/// 环境变量是给脚本与排障用的，普通用户不会去动；而「端口被占想换个固定的」
+/// 是界面上一句话就能想到的事，得有个不用重启终端就能改的地方。一个单行文本
+/// 文件最合适：没有格式、没有键名、改错了就当没写。
+///
+/// **文件存在但内容坏掉时不退回随机端口**——那会让「我明明写了 3426」变成
+/// 「她每次都在别的端口上」，比不写更难受。坏文件按「没写」处理并留空，
+/// 由调用方决定要不要提示。
+int? readPreferredPortFile({String? directory}) {
+  final home = directory ?? _homeDir();
+  if (home.isEmpty) return null;
+  final file = File(_join(home, ['magpie-port']));
+  if (!file.existsSync()) return null;
+  try {
+    final text = file.readAsStringSync().trim();
+    if (text.isEmpty) return null;
+    final port = int.tryParse(text.split(RegExp(r'\s+')).first);
+    if (port == null || port < 1 || port > 65535) return null;
+    return port;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// 一次算清启动要用的端口与 patch。**永不抛**。
 ///
 /// `directory` 通常是 `~/.ondra`；`canBind` 仅供测试注入。
+/// `env` 用来读用户指定的端口（`ONDRA_MAGPIE_PORT`），优先级高于默认值：
+/// 「用户说了算，用户没说才用默认，默认被占才随机」。
 Future<MagpieLaunchPlan> planMagpieLaunch({
   String? directory,
   int preferred = MagpieEndpoint.defaultPort,
   Future<bool> Function(int port)? canBind,
+  Map<String, String>? env,
 }) async {
-  final port = await pickMagpiePort(preferred: preferred, canBind: canBind);
+  // 优先级：环境变量（脚本/排障）> 用户端口文件 > 调用方给的默认值。
+  // 三个来源都只给「首选」，被占时仍然退回系统空闲端口——否则用户写了个占用中
+  // 的端口，内核就永远起不来了。
+  final requested = preferredPortFromEnv(env) ??
+      readPreferredPortFile(directory: directory ?? _homeDir());
+  final port = await pickMagpiePort(preferred: requested ?? preferred, canBind: canBind);
   final endpoint = MagpieEndpoint.ofPort(port);
   try {
     final home = directory ?? _homeDir();

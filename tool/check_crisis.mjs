@@ -90,7 +90,8 @@ else if (crisisAt >= 0 && doneAt >= 0)
 //
 // 注入发生在请求拼好之后，那时用户已经等了一个来回。手册要的是「立刻」。
 const claimedIdx = crisisSource.indexOf("'agent/inbox/claimed'");
-const emitIdx = crisisSource.search(/^\s+emitCrisis\(ctx, log, agent, assessment\);$/m);
+// 参数个数会变（后来加了 `guard` 用于本地指引），这里只认「在 claimed 里调了它」。
+const emitIdx = crisisSource.search(/^\s+emitCrisis\(ctx, log, agent, assessment[),]/m);
 if (claimedIdx >= 0 && emitIdx > claimedIdx)
     ok.push('crisis 帧在 inbox/claimed 阶段发出（不排队）');
 else
@@ -127,6 +128,63 @@ for (const line of ok)
     console.log(`OK  ${line}`);
 for (const line of warn)
     console.log(`WARN ${line}`);
+
+// ── 4. 本地指引要先于帧送出去（实测表第 12 项）──────────────────────────
+//
+// 识别到求助只是第一步：原来的链路把指引塞进模型请求，等模型说出来。
+// 旧回复被停掉、新请求断网时，「识别成功 + 已中断」两个事实都成立，
+// 屏幕上却什么都没有。所以本地那句话必须**先**进流里，不等模型。
+const careTextAt = crisisSource.indexOf('localCareText(');
+const careDeltaAt = crisisSource.indexOf('writer?.textDelta?.(care)');
+const crisisFrameAt = crisisSource.indexOf("writer?.crisis?.('crisis')");
+if (careTextAt >= 0 && careDeltaAt > careTextAt)
+    ok.push('本地指引由 localCareText 拼出并真的送进流里');
+else
+    fail.push('本地指引没有送进流（识别到了却等模型说）');
+if (careDeltaAt >= 0 && crisisFrameAt > careDeltaAt)
+    ok.push('先发本地指引再发 crisis 帧（顺序正确）');
+else if (careDeltaAt >= 0)
+    fail.push('本地指引发在 crisis 帧之后——帧顺序不对');
+const careSource = readFileSync(`${CRISIS_LIB}/care.js`, 'utf8');
+if (!/\d{3,}/.test(careSource.replace(/\/\*[\s\S]*?\*\//g, '')))
+    ok.push('不内置热线号码（写死错号在危机时刻是灾难）');
+else
+    fail.push('care.js 里出现了写死的号码');
+if (careSource.includes('当地急救电话'))
+    ok.push('没配号码时说「当地急救电话」，不编号码');
+else
+    fail.push('没配号码时的说法缺失');
+
+
+// ── 5. 本地那句话本身要有用（行为断言）─────────────────────────────────
+const { localCareText, splitGuidance } = await import(`${CRISIS_LIB}/care.js`);
+const withNumbers = localCareText(
+    splitGuidance('先去有人陪的地方。把能伤害自己的东西放远。'),
+    [{ name: '本地热线', number: '000-0000' }],
+);
+if (withNumbers.includes('000-0000') && withNumbers.includes('有人陪'))
+    ok.push('配了号码就把号码说出来，且带上可执行指引');
+else
+    fail.push(`配了号码却没列出来：${JSON.stringify(withNumbers)}`);
+
+const withoutNumbers = localCareText(['先去有人陪的地方。'], []);
+if (withoutNumbers.includes('当地急救电话') && !/\d{3,}/.test(withoutNumbers))
+    ok.push('没配号码时说「当地急救电话」，不编号码');
+else
+    fail.push(`没配号码时的说法不对：${JSON.stringify(withoutNumbers)}`);
+
+const banned = ['抑郁', '焦虑症', '风险等级', '评估结果', '诊断'];
+if (!banned.some(word => withNumbers.includes(word)))
+    ok.push('本地指引不诊断、不报风险等级');
+else
+    fail.push('本地指引里出现了诊断或等级字样');
+
+const parts = splitGuidance('第一句。第二句！\n第三句');
+if (parts.length === 3)
+    ok.push('长指引按句拆开（危机时刻只读短句）');
+else
+    fail.push(`拆句不对：${JSON.stringify(parts)}`);
+
 if (fail.length > 0) {
     console.error(`FAIL 危机四级：${fail.length} 项不合规 / ${ok.length} 项通过`);
     for (const line of fail)

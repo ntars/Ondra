@@ -261,8 +261,19 @@ function findDshPkg(nodeBin) {
     }
   }
 
-  // dry-run 不启动 npm：即使 npm root 也可能写日志/缓存。非常规前缀请显式指定。
-  if (dryRun) return null;
+  /*
+   * dry-run 不启动 npm：即使 npm root 也可能写日志/缓存。非常规前缀请显式指定。
+   * 本机没装 906MB 的官方包时，回退到仓库里的静态骨架——它只让预检把
+   * 「缺哪些上游依赖」列清楚，绝不假装能装配出可运行产物。
+   */
+  if (dryRun) {
+    const fixture = path.join(REPO, 'tool', 'fixtures', 'dsh-pkg');
+    if (fs.existsSync(path.join(fixture, 'lib', 'bin.js'))) {
+      say('dsh 包   : 本机未装官方包，改用静态骨架（只做依赖预检，不能装配产物）');
+      return fixture;
+    }
+    return null;
+  }
   // 最后问一次 npm：非常规前缀（自定义 prefix、pnpm 的怪路径）只有它知道。
   const npmCmd = IS_WIN ? 'npm.cmd' : 'npm';
   const probe = spawnSync(npmCmd, ['root', '-g'], { encoding: 'utf8', shell: IS_WIN });
@@ -275,6 +286,80 @@ function findDshPkg(nodeBin) {
 
 const NODE_BIN = findNode();
 const DSH_PKG = findDshPkg(NODE_BIN);
+/**
+ * 这个 node 是不是**自包含**的（拷进去就能单独跑）。
+ *
+ * 实测踩到的坑：Homebrew / nix / 发行版打包的 node 往往是个 132KB 的薄壳，
+ * 真正的东西在 `@rpath/libnode.147.dylib`（61MB）和一堆 `/opt/homebrew/opt/*`
+ * 里。只 `copyFileSync` 那个壳，产出会在自检第一步 `node --version` 就报
+ * `Library not loaded: @rpath/libnode.147.dylib`——而那一步的错误信息长得像
+ * 「裁剪失败」，很容易被当成 strip 的锅。
+ *
+ * 判据：`otool -L` 里只要有一条依赖既不在 `/usr/lib` 也不在 `/System`，
+ * 就不是自包含。官方发行版（nodejs.org 的 tar.gz）是单文件静态链接，全过。
+ */
+function isSelfContainedNode(bin) {
+  if (IS_WIN) return true;
+  const probe = spawnSync('otool', ['-L', bin], { encoding: 'utf8' });
+  // 没有 otool（Linux / 精简 macOS 工具链）：无从判断，按自包含处理。
+  if (probe.status !== 0) return true;
+  const lines = String(probe.stdout || '').split('\n').slice(1);
+  for (const line of lines) {
+    const dep = line.trim().split(' ')[0];
+    if (!dep) continue;
+    if (dep.startsWith('@rpath/') || dep.startsWith('@loader_path/')) return false;
+    if (dep.startsWith('/') && !dep.startsWith('/usr/lib/') && !dep.startsWith('/System/')) return false;
+  }
+  return true;
+}
+
+/**
+ * 拿一个自包含的 node：自带的能用就用，不能用就取**官方发行包**（只下 node 本体，
+ * 不碰 npm）。
+ *
+ * 为什么不干脆把 libnode 一起拷：那还要拷 llhttp / libuv / abseil / icu 一整条
+ * 依赖链（实测 100MB+ 且版本互相咬住），而官方 tar.gz 只有一个二进制。包体积
+ * 省下来的这几十 MB 是要留给 plugins 的（`tool/check_volume.sh` 卡 175MB）。
+ * @param nodeBin 当前 node。
+ * @returns 可用于拷进包的 node 路径。
+ */
+function ensureSelfContainedNode(nodeBin) {
+  if (IS_WIN || isSelfContainedNode(nodeBin)) return nodeBin;
+
+  const version = process.versions.node;
+  const distTag = PLATFORM === 'macos'
+    ? `node-v${version}-darwin-${ARCH}`
+    : `node-v${version}-linux-${ARCH === 'x64' ? 'x64' : ARCH}`;
+  const cacheRoot = path.join(os.homedir(), '.cache', 'ondra-node');
+  const cached = path.join(cacheRoot, distTag, 'bin', 'node');
+  if (fs.existsSync(cached) && isSelfContainedNode(cached)) {
+    say(`node     : 当前那份不是自包含的（动态依赖 libnode），改用缓存的官方发行版 ${distTag}`);
+    return cached;
+  }
+  if (dryRun) {
+    warn(`  ! 当前 node 不是自包含的，真实装配会下载官方发行版 ${distTag} 到 ${cacheRoot}`);
+    return nodeBin;
+  }
+
+  const url = `https://nodejs.org/dist/v${version}/${distTag}.tar.gz`;
+  const tarball = path.join(os.tmpdir(), `${distTag}.tar.gz`);
+  say(`node     : 当前那份不是自包含的（@rpath/libnode），取官方发行版 ${distTag}`);
+  fs.mkdirSync(cacheRoot, { recursive: true });
+  const got = spawnSync('curl', ['-fsSL', '--retry', '2', '-o', tarball, url], { encoding: 'utf8' });
+  if (got.status !== 0) {
+    die('下载官方 node 发行版失败',
+      `${got.stderr?.trim() || got.error?.message || got.status}\n也可以自己下好并设 ONDRA_NODE_BIN=${cached}`);
+  }
+  const unpacked = spawnSync('tar', ['-xzf', tarball, '-C', cacheRoot], { encoding: 'utf8' });
+  if (unpacked.status !== 0) {
+    die('解包官方 node 发行版失败', unpacked.stderr?.trim() || unpacked.error?.message);
+  }
+  fs.rmSync(tarball, { force: true });
+  if (!fs.existsSync(cached)) {
+    die(`官方 node 解包后没有这个文件：${cached}`, `解到了 ${cacheRoot}，请确认 ${distTag} 的目录名`);
+  }
+  return cached;
+}
 const OUT = path.join(REPO, 'runtime', TARGET);
 
 // 装配会先整目录删除 OUT。若任何输入源就在 OUT 里（例如误把当前
@@ -285,8 +370,11 @@ function inside(dir, candidate) {
   const rel = path.relative(dir, candidate);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
+/** 真正要拷进包里的 node（可能是官方发行版，见 `ensureSelfContainedNode`）。 */
+const NODE_SRC = ensureSelfContainedNode(NODE_BIN);
+
 for (const [label, source] of [
-  ['node', NODE_BIN],
+  ['node', NODE_SRC],
   ['dsh', DSH_PKG],
   ['profile', process.env.ONDRA_PROFILE_SRC ? path.resolve(process.env.ONDRA_PROFILE_SRC) : null],
 ]) {
@@ -1073,7 +1161,7 @@ async function copyPayload(dest, { verifyNode = true } = {}) {
 
   // 1) node 可执行。只拷二进制，不拷 npm——应用只把它当解释器用。
   const nodeDest = path.join(dest, NODE_NAME);
-  fs.copyFileSync(NODE_BIN, nodeDest);
+  fs.copyFileSync(NODE_SRC, nodeDest);
   if (!IS_WIN) fs.chmodSync(nodeDest, 0o755);
   if (!IS_WIN) {
     // 官方 Node 二进制带完整本地符号。只保留导出符号后可从 116MB 降到约
