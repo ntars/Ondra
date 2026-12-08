@@ -15,7 +15,7 @@
  *    `typeof output.render !== 'function'` 直接抛 `TypeError`，
  *    工具根本注册不上（见 `dsh-tools/lib/index.js` 的 `must declare output`）。
  * 2. `render()` 的返回值会被下游当**内容块**用。返回普通对象 → `blocks is not iterable`。
- *    所以 render 一律返回**字符串**。
+ *    桌面 v4 会话还会校验 content 为数组，人设工具应返回文本内容块数组。
  *
  * 这道门禁把两条都钉住：所有首方工具的 `output` 形状 + render 返回类型 + 参数名映射。
  * 全程假服务、假 tools 端口，不联网、不碰真实数据。
@@ -124,38 +124,26 @@ try {
   check('解释失败时原因里带原始错误', String(failedOut.reason).includes('text 必须是字符串'), failedOut.reason);
   eq('解释失败时 rank 是 null', failedOut.rank, null);
 
-  // ── §3 persona 附件工具：两个 render 都返回字符串 ────────────────────────
-  const personaSource = readFileSync(join(import.meta.dirname, '..', ONDRA, 'cordis-plugin-ondra-persona-core/lib/persona_text_tool.js'), 'utf8');
-  eq('人设工具里有两个 render', (personaSource.match(/render:/g) ?? []).length, 2);
-  check('人设工具不再把对象原样递出去', !personaSource.includes('render: (_args, value) => value'), '还有 render 直传对象');
-
-  // 真跑一遍：用假 tools 端口注册，再取回两个定义验 render 类型。
-  const personaRegistered = [];
-  const personaCtx = {
-    get: () => undefined,
-    inject: (_deps, fn) => fn({ tools: { register: (definition) => {
-      personaRegistered.push(definition);
-      return () => {};
-    } } }),
-    effect: (fn) => fn(),
+  // §3 桌面 v4 会话把人设工具的渲染结果直接作为消息 content。
+  const { registerPersonaTextTools, PERSONA_TEXT_TOOLS } =
+    await import(`./../${ONDRA}/cordis-plugin-ondra-persona-core/lib/persona_text_tool.js`);
+  const attachment = { path: 'references/body.md', doc: '正文', bytes: 6 };
+  const core = { references: () => [attachment] };
+  const loader = { activeId: () => 'p1', readText: () => '正文' };
+  registered.length = 0;
+  registerPersonaTextTools(fakeCtx, core, () => loader, log);
+  const render = (name, args) => {
+    const tool = registered.find(definition => definition.name === name);
+    return tool.output.render(args, tool.execute(args));
   };
-  const personaMod = await import(`./../${ONDRA}/cordis-plugin-ondra-persona-core/lib/persona_text_tool.js`);
-  const registerFn = Object.values(personaMod).find((value) => typeof value === 'function' && /register/i.test(value.name));
-  if (registerFn !== undefined) {
-    try {
-      registerFn(personaCtx, { resolve: () => ({ id: 'p1', entries: [{ path: 'references/body.md', doc: '正文', bytes: 5097 }] }) }, log);
-    } catch {
-      // 依赖形状不匹配时跳过运行期断言：静态断言已经钉住 render 形状。
-    }
-  }
-  for (const definition of personaRegistered) {
-    eq(`人设工具「${definition.name}」有 output.render`, typeof definition.output?.render, 'function');
-    const sample = definition.name.includes('read')
-      ? { personaId: 'p1', path: 'references/body.md', text: '正文内容' }
-      : { personaId: 'p1', references: [{ path: 'references/body.md', doc: '正文', bytes: 5097 }] };
-    eq(`人设工具「${definition.name}」render 返回字符串`, typeof definition.output.render({}, sample), 'string');
-  }
-  check('人设工具至少注册了一个（否则运行期断言是空的）', personaRegistered.length >= 1, `注册 ${personaRegistered.length} 个`);
+  eq('目录工具回传路径和说明', render(PERSONA_TEXT_TOOLS.list, {}), [{
+    type: 'text', text: '人设「p1」共 1 份文字附件：\n- references/body.md（正文，6 字节）',
+  }]);
+  eq('读取工具回传附件原文', render(PERSONA_TEXT_TOOLS.read, { path: attachment.path }),
+    [{ type: 'text', text: '正文' }]);
+  const missing = render(PERSONA_TEXT_TOOLS.read, { path: 'missing.md' });
+  check('读取失败也能形成消息', Array.isArray(missing) && missing[0]?.type === 'text' &&
+    missing[0].text.includes('没有这个文件'));
 
   // ── §4 全仓巡检：任何 tools.register 都必须带 output.render ──────────────
   const files = [
@@ -183,4 +171,4 @@ if (fails.length > 0) {
   for (const line of fails) console.error(`  · ${line}`);
   process.exit(1);
 }
-console.log(`OK W03/W13 工具注册契约通过（${ok} 项断言：output.render 必填、render 返回字符串、query→text 映射、失败如实报因）`);
+console.log(`OK W03/W13 工具注册契约通过（${ok} 项断言：output.render 必填、人设附件内容块、query→text 映射、失败如实报因）`);
