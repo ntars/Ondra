@@ -336,7 +336,7 @@ jobs:
   # 只有 tag 触发才发布；workflow_dispatch 停在 Artifacts，免得误发。
   release:
     needs: [windows, android, macos]
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       # 更新说明来自仓库里的 CHANGELOG.md —— 这个 job 原先只下产物，

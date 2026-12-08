@@ -32,7 +32,9 @@ jobs:
           channel: stable
       - run: flutter pub get
       - name: Check desktop controls
-        run: flutter test --no-pub test/macos_desktop_controls_test.dart test/settings_client_test.dart test/pet_window_test.dart
+        run: flutter test --no-pub test/macos_desktop_controls_test.dart test/settings_client_test.dart test/pet_window_test.dart test/desktop_font_draft_test.dart test/stdio_transport_test.dart
+      - name: Check the local MCP transport
+        run: node tool/check_macos_desktop_mcp.mjs
       - name: Assemble and start the bundled kernel
         run: |
           npm install -g '@deepseek-ai/dsh@0.2.2-rc.1'
@@ -43,3 +45,4 @@ jobs:
           app="build/macos/Build/Products/Release/空谷 Ondra.app"
           rt="$app/Contents/Resources/runtime/macos-arm64"
           "$rt/node" "$rt/dsh/lib/bin.js" --version
+          "$rt/node" test/memory_withdrawal_dispatch_test.mjs "$rt/dsh" "$rt/profile"

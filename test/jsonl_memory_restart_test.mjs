@@ -10,7 +10,7 @@ test('a JSONL-only profile can reopen and forget a saved fact', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ondra-jsonl-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   function open() {
-    const services = new Map([['ondra-path-layout', {display: root, ensure: (...parts) => path.join(root, ...parts)}]]);
+    const services = new Map([['ondra-path-layout', {display: root, fileIn: (...parts) => path.join(root, ...parts), ensure: (...parts) => path.join(root, ...parts)}]]);
     const ctx = {
       get: key => services.get(key),
       provide(key, value) { services.set(key, value); return () => services.delete(key); },
