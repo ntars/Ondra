@@ -492,6 +492,32 @@ check('listenPort=0 且 picker 缺席时自动随机端口且不撞 3425',
     eq('首块后失败仍记账', svc.statOf('llamacpp').fails, 1);
 }
 
+// A configured API participates in Magpie selection and retry accounting.
+{
+    const local = branch('llamacpp');
+    const custom = branch('user-api', { failRemaining: 1 });
+    custom.desktopStream = true;
+    const { svc } = newService({ mode: 'builtin', maxAttempts: 1 }, { 'user-api': custom, llamacpp: local });
+    eq('优先选择用户 API', svc.resolve(REQ)?.key, 'user-api');
+    eq('文字请求在上游失败后由 Magpie 选用本地分支', (await svc.complete(REQ)).sourceId, 'llamacpp');
+    eq('用户 API 的失败记在网关统计里', svc.statOf('user-api').fails, 1);
+    eq('工具消息只走支持原生流的来源', (await svc.complete({ ...REQ, requiresNativeStream: true })).sourceId, 'user-api');
+}
+{
+    let calls = 0;
+    const source = {
+        desktopStream: true, available: true,
+        async *stream() {
+            calls++;
+            yield { type: 'tool-call-delta', index: 0, name: 'read' };
+            throw Error('partial response');
+        },
+    };
+    const { svc } = newService({ mode: 'builtin' }, { 'user-api': source });
+    await rejects('工具调用已经开始时不重放', () => svc.complete(REQ), e => e.partial === true);
+    eq('只发起一次工具请求', calls, 1);
+}
+
 for (const line of ok)
     console.log(`OK  ${line}`);
 if (fail.length > 0) {

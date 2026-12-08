@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import '../../../../../design/text_i18n.dart';
 
 import '../../../../../app/data_root.dart';
@@ -19,6 +20,9 @@ import '../ondra-persona/ui/persona_client.dart';
 import '../../ondra-browser/ui/browser_client.dart';
 import '../../ui/shell_state.dart';
 import './feedback.dart';
+import '../../../../../app/model_api_connection_stub.dart'
+    if (dart.library.io) '../../../../../app/model_api_connection_io.dart';
+import '../../ondra-chat/ui/chat_client.dart';
 import './maintenance.dart';
 import './settings_client.dart';
 import './settings_spec.dart';
@@ -63,6 +67,7 @@ class ConsoleSheet extends StatefulWidget {
 /// 「插件设置」不在这里：插件的新增与卸载属于 `ondra-plugins` 页。
 enum _Pane {
   general('通用设置'),
+  modelApi('模型连接'),
   persona('人设设定'),
   about('关于空谷');
 
@@ -71,13 +76,34 @@ enum _Pane {
   final String label;
 }
 
+List<_Pane> get _visiblePanes => [
+  for (final pane in _Pane.values)
+    if (pane != _Pane.modelApi ||
+        OndraPlatformCapabilities.current().localModel)
+      pane,
+];
+
 class _ConsoleSheetState extends State<ConsoleSheet> {
   late _Pane _pane;
+  ModelApiConnection? _modelSource;
+  bool _sourceUnreadable = false;
+  bool _applyingSource = false;
+
+  void _loadModelSource() {
+    try {
+      _modelSource = ModelApiConnection.load();
+      _sourceUnreadable = false;
+    } catch (_) {
+      _sourceUnreadable = true;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    if (OndraPlatformCapabilities.current().localModel) _loadModelSource();
     _pane = switch (widget.initialPane) {
+      ShellPane.modelApi => _Pane.modelApi,
       ShellPane.persona => _Pane.persona,
       ShellPane.about => _Pane.about,
       ShellPane.general || null => _Pane.general,
@@ -235,6 +261,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       builder: (context, _) {
         final pane = switch (_pane) {
           _Pane.general => _general(s),
+          _Pane.modelApi => _modelConnection(s),
           _Pane.persona => _persona(s),
           _Pane.about => _about(s),
         };
@@ -396,6 +423,96 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       : '本项只影响界面：内核还没有对应的配置段';
 
   // ── 通用设置（权限 / 语言 / 字号，通知已并入） ───────────────────────────────
+
+  Widget _modelConnection(OndraSkin s) => _stack([
+    _Section(
+      title: '模型来源',
+      children: [
+        _Row(
+          title: 'Magpie 网关',
+          desc: '统一选择聊天使用的模型来源',
+          action: Text('已启用', style: ondraText(12, color: s.ink60)),
+        ),
+        _Row(
+          title: '自定义 API',
+          desc: _sourceUnreadable
+              ? '配置不可读，请重新设置'
+              : (_modelSource?.modelId ?? '添加兼容 OpenAI Chat Completions 的服务'),
+          action: _LinkText(
+            label: _applyingSource
+                ? '应用中…'
+                : (_modelSource == null ? '配置' : '编辑'),
+            onTap: _editModelSource,
+          ),
+          showDivider: false,
+        ),
+      ],
+    ),
+    if (_modelSource != null || _sourceUnreadable)
+      _Section(
+        title: '来源选择',
+        children: [
+          _Row(
+            title: '优先使用自定义 API',
+            desc: '停用后恢复原有模型来源',
+            action: _LinkText(
+              label: '停用',
+              onTap: () => _applyModelSource(null, ''),
+            ),
+            showDivider: false,
+          ),
+        ],
+      ),
+  ]);
+
+  Future<void> _editModelSource() async {
+    if (_applyingSource) return;
+    final result = await OndraDialog.show<(ModelApiConnection, String)>(
+      context,
+      _ModelSourceDialog(saved: _modelSource),
+    );
+    if (result != null && mounted) {
+      await _applyModelSource(result.$1, result.$2);
+    }
+  }
+
+  Future<void> _applyModelSource(ModelApiConnection? source, String key) async {
+    if (_applyingSource) return;
+    if (chatClient.busy) {
+      OndraToast.show(context, '请等当前回复结束后再更换来源', ok: false);
+      return;
+    }
+    setState(() => _applyingSource = true);
+    try {
+      await dataMaintenance.run(() async {
+        if (source == null) {
+          ModelApiConnection.useAutomatic();
+        } else {
+          await source.save(key);
+        }
+      });
+      if (mounted) {
+        OndraToast.show(
+          context,
+          chatClient.connected
+              ? (source == null ? '已恢复自动选源' : 'Magpie 已应用自定义来源')
+              : '配置已保存，内核连接失败，请重新连接',
+          ok: chatClient.connected,
+        );
+      }
+    } on FormatException catch (error) {
+      if (mounted) OndraToast.show(context, error.message, ok: false);
+    } catch (_) {
+      if (mounted) OndraToast.show(context, '未能保存或重连，请检查数据目录和内核状态', ok: false);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loadModelSource();
+          _applyingSource = false;
+        });
+      }
+    }
+  }
 
   Widget _general(OndraSkin s) => _stack([
     _Section(
@@ -1295,7 +1412,7 @@ class _MobilePaneBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            for (final p in _Pane.values)
+            for (final p in _visiblePanes)
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: _NavItem(
@@ -1317,9 +1434,6 @@ class _NavPane extends StatelessWidget {
   final _Pane pane;
   final ValueChanged<_Pane> onPane;
 
-  /// 一条清单，顺序即 `_Pane` 的声明顺序。
-  static const _items = _Pane.values;
-
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
@@ -1336,7 +1450,7 @@ class _NavPane extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [_group(_items, s)],
+          children: [_group(_visiblePanes, s)],
         ),
       ),
     );
@@ -2258,6 +2372,113 @@ class _AvatarLinkState extends State<_AvatarLink> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ModelSourceDialog extends StatefulWidget {
+  const _ModelSourceDialog({required this.saved});
+  final ModelApiConnection? saved;
+
+  @override
+  State<_ModelSourceDialog> createState() => _ModelSourceDialogState();
+}
+
+class _ModelSourceDialogState extends State<_ModelSourceDialog> {
+  late final address = TextEditingController(text: widget.saved?.baseUrl);
+  late final model = TextEditingController(text: widget.saved?.modelId);
+  final keyField = TextEditingController();
+  String? error;
+
+  @override
+  void dispose() {
+    address.dispose();
+    model.dispose();
+    keyField.dispose();
+    super.dispose();
+  }
+
+  void submit() {
+    try {
+      final source = ModelApiConnection(address.text, model.text);
+      if (keyField.text.trim().isEmpty &&
+          source.baseUrl != widget.saved?.baseUrl) {
+        throw const FormatException('请填写该地址的 API Key。');
+      }
+      OndraDialog.close(context, (source, keyField.text));
+    } on FormatException catch (e) {
+      setState(() => error = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    Widget field(
+      String label,
+      TextEditingController ctrl,
+      String hint, {
+      bool secret = false,
+    }) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: ondraText(12, weight: 500, color: s.ink)),
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: s.field,
+              borderRadius: BorderRadius.circular(OndraRadius.lg),
+              border: Border.all(color: s.line),
+            ),
+            child: TextField(
+              controller: ctrl,
+              obscureText: secret,
+              enableSuggestions: false,
+              autocorrect: false,
+              cursorColor: OndraColor.accent,
+              style: ondraText(13, color: s.ink),
+              decoration: InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+                hintText: hint,
+                hintStyle: ondraText(12, color: s.ink40),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return OndraDialog(
+      title: '配置自定义 API',
+      width: 420,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          field('API 基础地址', address, 'https://api.openai.com/v1'),
+          field('模型 ID', model, '服务商提供的模型名称'),
+          field(
+            'API Key',
+            keyField,
+            widget.saved == null ? '服务商提供的密钥' : '地址相同时留空可沿用密钥',
+            secret: true,
+          ),
+          if (error != null) Text(error!, style: ondraText(12, color: s.ink)),
+        ],
+      ),
+      actions: [
+        const OndraDialogButton(label: '取消'),
+        OndraDialogButton(
+          label: '保存并使用',
+          filled: true,
+          closeAfter: false,
+          onTap: submit,
+        ),
+      ],
     );
   }
 }
