@@ -94,7 +94,7 @@ for state, allowed in EXPECT_TRANSITIONS.items():
 
 # ── 3. 真跑一遍全部边界 ─────────────────────────────────────────────────
 PROBE = f"""
-const m = await import('file://{MODULE}');
+const m = await import({json.dumps(MODULE.as_uri())});
 
 // 水位：逐个边界点，含边界值本身
 const levels = [0, 0.5, 0.6999999, 0.70, 0.75, 0.7999999, 0.80, 0.95, 1.0]
@@ -130,7 +130,7 @@ const sessions = [
 
 console.log(JSON.stringify({{ levels, weird, transitions, holds, holdIdle, holdVerifying, retries, sessions }}));
 """
-result = subprocess.run(['node', '--input-type=module', '-e', PROBE], capture_output=True, text=True)
+result = subprocess.run(['node', '--input-type=module', '-e', PROBE], capture_output=True, encoding='utf-8')
 if result.returncode != 0:
     print(f'FAIL 跑 archive-state 失败：{(result.stderr or "").strip()[:300]}')
     sys.exit(1)

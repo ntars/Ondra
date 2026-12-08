@@ -182,8 +182,8 @@ import subprocess
 tmpdir = tempfile.mkdtemp(prefix='auditlog-')
 target = os.path.join(tmpdir, 'logs', 'audit_log.jsonl')
 script = f"""
-const m = await import('file://{AUDIT_JS}');
-const p = '{target}';
+const m = await import({json.dumps(AUDIT_JS.as_uri())});
+const p = {json.dumps(target)};
 const e1 = m.buildAuditEntry({{ ts: 1700000000000, actor: 'user', action: 'node-create', target: 'm-1', detail: '新增', after: '正文' }});
 m.appendAudit(p, e1);
 const e2 = m.buildAuditEntry({{ ts: 1700000000001, actor: 'user', action: 'node-delete', target: 'm-1', detail: '忘记', before: '正文' }});
@@ -191,7 +191,7 @@ m.appendAudit(p, e2);
 const lines = m.readAudit(p);
 console.log(JSON.stringify({{ count: lines.length, keys: Object.keys(lines[0] || {{}}), first: lines[0]?.action, second: lines[1]?.action }}));
 """
-result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True)
+result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, encoding='utf-8')
 if result.returncode != 0:
     fails.append(f'FAIL 真写一行失败：{(result.stderr or "").strip()[:200]}')
 else:

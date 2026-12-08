@@ -86,7 +86,7 @@ def main() -> int:
                     literals += 1
                     if value not in known:
                         rel = path.relative_to(ROOT)
-                        key = (str(path.relative_to(PLUGINS)), value)
+                        key = (path.relative_to(PLUGINS).as_posix(), value)
                         if key in KNOWN_GAPS:
                             gaps.append(f"WARN {rel}:{number} 已知缺口 relation「{value}」：手册定义冲突，未补")
                             continue

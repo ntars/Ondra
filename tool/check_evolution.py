@@ -54,7 +54,7 @@ src = MODULE.read_text(encoding='utf-8')
 def run_node(script: str) -> tuple[bool, str]:
     result = subprocess.run(
         ['node', '--input-type=module', '-e', script],
-        capture_output=True, text=True,
+        capture_output=True, encoding='utf-8',
     )
     return result.returncode == 0, (result.stdout or '') + (result.stderr or '')
 
@@ -69,7 +69,7 @@ for name in EXPECT_PATHS:
 
 EXPECT_STAGES = ['problems', 'candidates', 'matches', 'proposal']
 stage_ok, stage_out = run_node(f"""
-const m = await import('file://{MODULE}');
+const m = await import({json.dumps(MODULE.as_uri())});
 console.log(JSON.stringify({{ stages: m.STAGES, outputs: m.STAGE_OUTPUT, allowed: m.ALLOWED_PATHS }}));
 """)
 if not stage_ok:
@@ -88,7 +88,7 @@ else:
 # ── 2. 真跑：三条红线 + 四步环 + 审批闭环 ───────────────────────────────
 tmpdir = tempfile.mkdtemp(prefix='evolution-')
 PROBE = f"""
-const m = await import('file://{MODULE}');
+const m = await import({json.dumps(MODULE.as_uri())});
 const root = {json.dumps(tmpdir)};
 const out = {{}};
 
@@ -272,7 +272,7 @@ for label, replacement in SELFTEST:
     text = text[:start] + replacement + '\n' + text[end:]
     MODULE.write_text(text, encoding='utf-8')
     probe_ok, _ = run_node(f"""
-const m = await import('file://{MODULE}');
+const m = await import({json.dumps(MODULE.as_uri())});
 const root = {json.dumps(tempfile.mkdtemp(prefix='evo-mut-'))};
 let leaked = false;
 // 这一项自检破坏的是**白名单**检查，探针就要测白名单：

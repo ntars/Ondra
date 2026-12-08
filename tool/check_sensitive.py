@@ -108,11 +108,11 @@ CASES = [
 CASES.append(('身份证 110101199003071234，密码是 abc123', 0.1, False))
 
 script = f"""
-const m = await import('file://{CORE}/sensitive.js');
+const m = await import({json.dumps((CORE / 'sensitive.js').as_uri())});
 const cases = {json.dumps([c[0] for c in CASES], ensure_ascii=False)};
 console.log(JSON.stringify(cases.map(t => {{ const r = m.judgeSensitive(t); return {{ trustScore: r.trustScore, conflictFlag: r.conflictFlag, hits: r.hits }}; }})));
 """
-result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True)
+result = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, encoding='utf-8')
 if result.returncode != 0:
     fails.append(f'FAIL 跑 judgeSensitive 失败：{(result.stderr or "").strip()[:200]}')
 else:
@@ -164,7 +164,7 @@ else:
     tmpdir = tempfile.mkdtemp(prefix='sensitive-')
     audit_path = os.path.join(tmpdir, 'logs', 'audit_log.jsonl')
     probe = f"""
-const m = await import('file://{CORE}/repository.js');
+const m = await import({json.dumps((CORE / 'repository.js').as_uri())});
 const rows = new Map();
 const store = {{
   state: 'open',
@@ -186,7 +186,7 @@ const r2 = repo.releaseTrust('m-s1', '再解一次');
 const r3 = repo.releaseTrust('m-s2', '本来就不敏感');
 let threw = false;
 try {{ repo.releaseTrust('m-s1', ''); }} catch (e) {{ threw = true; }}
-const a = await import('file://{CORE}/audit.js');
+const a = await import({json.dumps((CORE / 'audit.js').as_uri())});
 const lines = a.readAudit({json.dumps(audit_path)});
 console.log(JSON.stringify({{
   released: r1.released, trust: after.trust_score, conflict: after.conflict_flag,
@@ -195,7 +195,7 @@ console.log(JSON.stringify({{
   hasHashes: (lines[0]?.before_hash ?? '').length === 16 && (lines[0]?.after_hash ?? '').length === 16,
 }}));
 """
-    probe_result = subprocess.run(['node', '--input-type=module', '-e', probe], capture_output=True, text=True)
+    probe_result = subprocess.run(['node', '--input-type=module', '-e', probe], capture_output=True, encoding='utf-8')
     if probe_result.returncode != 0:
         fails.append(f'FAIL 跑 releaseTrust 失败：{(probe_result.stderr or "").strip()[:300]}')
     else:
