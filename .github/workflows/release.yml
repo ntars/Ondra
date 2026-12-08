@@ -19,6 +19,11 @@ name: Release build
 
 on:
   workflow_dispatch:
+    inputs:
+      notes_tag:
+        description: '只重写这个已发布 tag 的正文（如 v1.0.2；留空则照常构建三端）'
+        required: false
+        default: ''
   push:
     tags: ["v*"]
 
@@ -31,6 +36,7 @@ concurrency:
 
 jobs:
   windows:
+    if: github.event_name != 'workflow_dispatch' || inputs.notes_tag == ''
     runs-on: windows-latest
     # 装配要上一次 npm 装内核（解压后约 900MB）+ 拷 6000 个文件，
     # 再加上 Flutter 首次构建，20 分钟内能完；给三倍余量以免被 runner 抖动打断。
@@ -164,6 +170,7 @@ jobs:
             Ondra-*-windows-x64-setup.exe
 
   android:
+    if: github.event_name != 'workflow_dispatch' || inputs.notes_tag == ''
     runs-on: ubuntu-latest
     env:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -228,6 +235,7 @@ jobs:
           path: "*android-*.apk"
 
   macos:
+    if: github.event_name != 'workflow_dispatch' || inputs.notes_tag == ''
     runs-on: macos-latest
     timeout-minutes: 60
     env:
@@ -276,6 +284,40 @@ jobs:
           path: |
             Ondra-*-macos-arm64.zip
             Ondra-*-macos-arm64.dmg
+
+  # 只重写某个已发布 tag 的正文，不重建任何产物。
+  #
+  # 为什么要它：正文来源从 `--generate-notes` 换成 CHANGELOG 明文之后，
+  # 老发行版页面上那行 `**Full Changelog**` 得换掉。走完整流程要重跑
+  # 三端构建（半小时），而这件事只需要一次 gh release edit。
+  notes:
+    if: github.event_name == 'workflow_dispatch' && inputs.notes_tag != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            CHANGELOG.md
+            tool/release_notes.mjs
+          sparse-checkout-cone-mode: false
+      - name: 取更新说明（CHANGELOG 明文）
+        env:
+          TAG: ${{ inputs.notes_tag }}
+          NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
+        run: |
+          node tool/release_notes.mjs "${TAG#v}" --out "$NOTES"
+          echo "----- $NOTES -----"
+          cat "$NOTES"
+      - name: 写回发行版
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.notes_tag }}
+          NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
+        run: |
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --notes-file "$NOTES" --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json isDraft,isPrerelease,url
 
   # 只有 tag 触发才发布；workflow_dispatch 停在 Artifacts，免得误发。
   release:
