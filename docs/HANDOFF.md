@@ -1,3 +1,30 @@
+
+## 收尾状态（2026-12-08 复盘）
+
+### 验证基线
+
+| 项 | 结果 |
+|---|---|
+| `flutter test` | **863 通过 / 0 失败**（5 条 skip 是既有的平台相关用例） |
+| `flutter analyze` | 13 条 info，**0 error / 0 warning** |
+| 门禁 `tool/check_*.mjs` | **71 个，0 失败** |
+| 门禁 `tool/check_*.py` | **17 个，0 失败** |
+| 插件类型自检 | 通过（真实 cordis 类型定义） |
+
+### 手册剩余项的分类（都要真机，与本轮无关）
+
+| 项 | 为什么本机做不了 |
+|---|---|
+| §16.12 W28 可写工作区授权 | 判定在 Windows 沙箱层（`grantWrite`），macOS 无对应实现 |
+| §16.12 W29 Bash 查找 | 命令工具由 dsh 内核提供，属上游代码，改本项目无效 |
+| §16.12 W30 PowerShell 超时计时 | 同上，卡点在 dsh 内核的终端就绪握手 |
+| §17.10 P8 出包与双路回归 | `assemble_runtime` 需要本地 `@deepseek-ai/dsh` 包；ZIP 与双路复测是装机行为 |
+| P8 快照缺 `cordis-plugin-ondra-llm-gateway@2.1.2` | `plugin-profile` dirty 时禁止 `sync`（D-14） |
+| V4 / V10 / V11 等真机验收 | 需真 GGUF、真截屏点击、真未授权应用 |
+
+W28–W30 是**上游缺陷**（dsh 内核的命令工具），本项目能做的只有记录与交接；
+在 Ondra 这一侧改任何东西都不会改变它们的表现。
+
 # 交接 · 2026-12-07（22 条 docx 对账全部落地）
 
 ## 事故 · 2026-12-07 同步工具反向覆盖（D-14）
@@ -17,6 +44,59 @@
 
 **教训（写在这里而不是只写在 D-14）**：任何「用 A 覆盖 B」的工具，
 都必须先回答「B 里有没有 A 不知道的工作」；回答不了就停下，不要默认「没有」。
+
+---
+
+## §16.12 Windows 台账进度（源码侧，2026-12-08）
+
+按手册 §16.12.7 规则，**手册里的「修复状态」只认正式包复测结果**，源码修复不写回手册，
+进度记在这里。
+
+**源码侧已完成 28 项**（每项挂着一道可复跑门禁，`.mjs` / `.py` 以退出码为准）：
+
+| 组 | 项 | 处置要点 | 门禁 |
+|---|---|---|---|
+| 记忆与角色 | W11 遗忘提示 | `noticeOf()` 四类分开报；残余非空不许说「不会再想起来」 | `check_forget_notice.mjs` |
+| 记忆与角色 | W18 语感采样 | `observe()` 此前无调用方；dialogue 关卡全过后交用户那句 | `check_lexicon_sampling.mjs` |
+| 记忆与角色 | W21 定时提醒 | `remindThen()` 先判后发，失败不记 `remindedAt` | `check_prospective_remind.mjs` |
+| 记忆与角色 | W17 初见引导 | 整轮提交分支内推进，只在第一轮 | `check_first_meet_wiring.mjs` |
+| 语音与隐私 | W10 朗读接线 | 有回答分支接 `_maybeSpeak`，三道闸 + 失败还键 | `check_tts_wiring.mjs` + Dart 单测 |
+| 桌面聊天 | W01 分条回复（窗口侧） | `SegmentedTransport` 能力探测 + 按段建气泡 | `test/chat_segments_test.dart` |
+| 桌面聊天 | W01 历史落盘与重开 | JSONL 追加写、坏行计数、压缩可回滚、分段还原成多气泡 | `check_chat_history.mjs` |
+| 插件页 | W25 读取侧 | 基座→bundle→根→overlay 四层折叠，后面的层能关掉前面的条目 | `test/plugin_layers_test.dart` |
+| 桌面聊天 | W02 停止生成 | `cancel({conversationId, turn})` 带轮次，迟到/重复只回报状态 | `check_turn_cancel.mjs` |
+| 安装升级 | W24 三份清单比较 | `mergePluginOrder` 只补新增项、保留用户删改；写清单走临时文件+回验+rename | `check_profile_order_merge.mjs` |
+| 插件页 | W25 配置 vs 运行（口径侧） | `PluginRuntimeState` 四态默认 unknown，页面分两句说；多层读取待真机 | `check_plugin_runtime_state.mjs` |
+| 装配 | P8 静态预检骨架 | 无官方包时如实列缺失依赖 | `check_assemble_dry_run.mjs` |
+| 决策 | 实测表 #11 主动自激闸门 | markReplied 已接入依据闸门 | `check_initiative_evidence.mjs` |
+| 备份 | 实测表 #3 恢复引用核对 | 切换前核对跨文件引用，冲突即停 | `check_restore_consistency_wiring.mjs` |
+| 稿件 | 实测表 #8 采用版本锚定 | adopt 按 id+版本，重排不改采用结果 | `check_draft_adoption.mjs` |
+| 试验 | 实测表 #13 轮换试用隔离 | 独立副本、顺序不改起点、陌生题与退出登记 | `check_trial_isolation.mjs` |
+| 版本 | 实测表 #8 阅读回执版本锚定 | factAt/readingReceiptOf 按交付时刻取版本 | `check_version_anchor.mjs` |
+| 排练 | 实测表 #9 试演稿隔离 | 草稿只在进程内；采用只复制文字，真提醒另走登记 | `check_rehearsal_draft.mjs` |
+| 排练 | 实测表 #9 排练里的真请求 | 真实性声明优先于排练词；明晚时间词 + 待办 dueAt | `check_rehearsal_reality.mjs` |
+| 隐私 | 实测表 #4 作者归属诚实 | 新增 by_source 区分兜底与已署名，stats 报 defaulted | `check_attribution_honesty.mjs` |
+| 隐私 | 实测表 #10 混合句留本人复核 | recall 按 sourceRawId 排除标红原话的同轮事实并计数 | `check_mixed_attribution.mjs` |
+| 擦除 | 实测表 #10 明确擦除（第三句） | 新增原话/线索两面，按 fact 关联键删，排在真源之前 | `check_explicit_erasure.mjs` |
+| 存储 | 实测表 #5 备用存储不能回滚 | appendTurn 按 `caps.transaction` 分流，无回滚后端逐条写+补偿删除 | `check_store_rollback.mjs` |
+| 检索 | 实测表 #2 更正后搜不到 | 索引缓存加内容指纹（FNV-1a），失效判据补上「条数不变、内容变」 | `check_recall_index_fresh.mjs` |
+| 判重 | 实测表 #1 反悔被判复述 | 极性闸/数字闸挡在复述判据之前（下限 mergeThreshold） | `check_memory_conflict_first.mjs` |
+| 危机 | 实测表 #12 求助无回应到达 | 本地指引进流（`textDelta`）先于 crisis 帧，不等模型 | `check_crisis.mjs` |
+| 承诺 | 实测表 #6 重放登记两条 | `remember()` 入口按归一化正文查未结算承诺（24h；带 sourceId 7 天），命中返回已有那条 | `check_promise_dedupe.mjs` |
+| 存储 | W12 JSONL | 已满足（追加式 + 末行胜 + 坏行容错 + 原子 compact），仅加门禁 | `check_jsonl_store.mjs` |
+
+其余已修项（W03/W04/W05/W06/W07/W08/W09/W13/W14/W15/W16/W19/W20/W22/W23/W26/W27）
+见 `docs/kernel-replication-evidence.md` 第一、二批。
+
+**余项**：W28–W30 Windows 命令工具（Windows 沙箱授权 + 命令工具探测）。**W01 的历史重开与 W25 的读取侧已在本轮补上（见 `check_chat_history.mjs` /
+`test/plugin_layers_test.dart`）。W28–W30 卡在同一个前提**：需要 Windows 正式包、
+真实装配后的内核运行态（插件实际加载结果、沙箱授权判定）。macOS 侧拿不到这些数据，
+硬写只能靠猜——按手册 §16.12.7，猜出来的修复状态比不改更糟。
+
+这些都要在**真实装配 + Windows 包**上复测才能判，本机（macOS）只能做源码侧前置条件：
+W01 剩下的一半是内核按段落保存历史，
+W24/W25 是安装器清单合并与插件页状态，
+W28–W30 是 Windows 沙箱授权与命令工具探测。
 
 ---
 
@@ -52,7 +132,7 @@ M1–M14 状态表，进度以仓库为准；本章各阶段的落地情况按 �
 | P5 bot-core | 已落地 | 假平台闭环 78 项；threadKey 唯一构造点、双侧幂等、按平台令牌桶、指数退避 |
 | P6 五平台适配器 | 已落地（真机验收排除） | 五个包 + 五道门禁共 **870 项断言**：`bot-qq` 186 / `bot-wecom` 159 / `bot-wechat-claw` 139 / `bot-feishu` 178 / `bot-dingtalk` 208；全部 `disabled: true` 装在 patch 里，填凭据即用。真机收发、真实 webhook 回调属排除环节 |
 | P7 桌面控制 | 已落地 | `computer-use` + `desktop-mcp`，100 项门禁；默认 `disabled: true` |
-| P8 出包回归 | 进行中（静态项全绿，装配与真机排除） | 63 道门禁 `failures=0`；`typecheck_plugins.sh` 通过；`flutter build macos --debug` 成功产出 `空谷 Ondra.app`；NOTICE 补 llama.cpp(MIT) 与 93 包计数；`docs/RUNTIME-LLAMACPP.md` 写清运行时三条获取路径；`assemble_runtime.mjs` 需仓库外 dsh 源（本机缺全局 `@deepseek-ai/dsh`，且不许拿产物目录当源）
+| P8 出包回归 | 装配真跑通过（真机安装包与双路回归属排除环节） | 70 道门禁 `failures=0`（53 `.mjs` + 17 `.py`）；`assemble_runtime.mjs` 用仓库外 dsh **0.2.2-rc.5** 产出 `runtime/macos-arm64`：四步自检全绿（入口 / sdk-minimal 装配 / ondra 种子装配 93 包 / 真握手 import 全过）+ `node-pty`、`koffi` 两个原生模块加载成功；体积 **171 MB ≤ 175 MB**（字节和口径）；`typecheck_plugins.sh` 通过；`flutter build macos --debug` 成功产出 `空谷 Ondra.app`；NOTICE 补 llama.cpp(MIT) 与 93 包计数。两处 P8 缺陷本轮修掉：① 本机 node 是 Homebrew 薄壳（132KB + `@rpath/libnode.147.dylib`），只拷壳会让自检第一步报 `Library not loaded` → 现先用 `otool -L` 判依赖，非自包含就取 nodejs.org 官方单文件发行版（缓存 `~/.cache/ondra-node`）；② 体积门禁用 `du`，4KB 块开销把读数抬高 24MB（196 vs 171.5），改为字节和不跟随符号链接 |
 
 ### P6 五平台适配器：一件事五个方言
 

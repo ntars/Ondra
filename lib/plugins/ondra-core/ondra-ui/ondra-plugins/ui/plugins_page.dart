@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart' hide Text;
 import '../../../../../design/text_i18n.dart';
 
 import './plugins_client.dart';
+import './profile_plugins.dart';
 import '../../../../../design/glyph.dart';
 import '../../../../../design/page_frame.dart';
 import '../../../../../design/primitives.dart';
@@ -49,7 +50,13 @@ class PluginsPage extends StatelessWidget {
           title: '插件扩展',
           subtitle: entries.isEmpty
               ? '清单未加载'
-              : '${entries.length} 项 · ${plugins.enabledCount} 项配置启用',
+              // W25：「配置启用」与「实际启动」必须分开说。合成一句会让
+              // 「108 项已启用、实际却关着持续命令行」看起来完全正常。
+              : '${entries.length} 项 · ${plugins.enabledCount} 项配置启用 · '
+                  '${pluginRuntimeSummary([
+                    for (final e in entries)
+                      (enabled: e.enabled, runtime: e.runtime),
+                  ])}',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'plugin_layers.dart';
 import 'profile_plugins.dart';
 import '../../../../../app/home_dir.dart';
 
@@ -346,6 +347,8 @@ Future<List<ProfilePluginEntry>> readProfilePlugins() async {
   final file = _patchFile();
   if (!file.existsSync()) return const [];
   final document = _Document(await file.readAsString());
+  // 后续层可以关掉这一层启用的条目；不折叠就会把「被关掉」报成「启用」。
+  final finalEnabled = _finalEnabledByLayer(file.parent);
   final out = <ProfilePluginEntry>[];
   for (final entry in document.entries) {
     final meta = await _packageMeta(file.parent.path, entry.package);
@@ -355,12 +358,76 @@ Future<List<ProfilePluginEntry>> readProfilePlugins() async {
         package: entry.package,
         version: meta.$1,
         desc: meta.$2,
-        enabled: entry.enabled,
+        enabled: finalEnabled[entry.id] ?? entry.enabled,
         blockedReason: entry.blockedReason,
       ),
     );
   }
   return out;
+}
+
+/// 按内核的装载顺序列出所有 patch 层（W25）。
+///
+/// 顺序来自 `dsh-app-boot` 的装配逻辑：`cordis.yml` 基座 → `package.json` 里
+/// `dsh.profile.bundles` 指向的每个 bundle 自带 patch → profile 根
+/// `cordis.patch.yml` → 同目录下其它 `*.patch.yml`（`--patch` 叠加）。
+///
+/// 读不到的层**如实列进 missing**，不假装它不存在：少读一层就会把「后面被关掉」
+/// 的项报成「启用」，那正是台账里那个自相矛盾的数字。
+List<File> _layerFiles(Directory profile) {
+  final sep = Platform.pathSeparator;
+  final files = <File>[];
+  final base = File('${profile.path}${sep}cordis.yml');
+  if (base.existsSync()) files.add(base);
+  try {
+    final manifest = jsonDecode(
+      File('${profile.path}${sep}package.json').readAsStringSync(),
+    );
+    if (manifest is Map) {
+      final dsh = manifest['dsh'];
+      final profileSection = dsh is Map ? dsh['profile'] : null;
+      final bundles = profileSection is Map ? profileSection['bundles'] : null;
+      if (bundles is List) {
+        for (final bundle in bundles) {
+          if (bundle is! String) continue;
+          final patch = File(
+            '${profile.path}${sep}node_modules$sep$bundle'
+            '${sep}cordis.patch.yml',
+          );
+          if (patch.existsSync()) files.add(patch);
+        }
+      }
+    }
+  } catch (_) {}
+  final root = File('${profile.path}${sep}cordis.patch.yml');
+  if (root.existsSync()) files.add(root);
+  try {
+    final overlays = profile
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.patch.yml'))
+        .where((f) => !f.path.endsWith('${sep}cordis.patch.yml'))
+        .toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+    files.addAll(overlays);
+  } catch (_) {}
+  return files;
+}
+
+/// 折叠各层的覆盖，得到最终的启停（W25）。
+Map<String, bool> _finalEnabledByLayer(Directory profile) {
+  final layers = <PluginLayerOverrides>[];
+  for (final file in _layerFiles(profile)) {
+    try {
+      layers.add(
+        parseLayerOverrides(file.readAsStringSync(), layer: file.path),
+      );
+    } catch (_) {
+      // 单层读不出来就跳过这一层：少一层覆盖总比整页显示不出来好，
+      // 但它的影响是「可能把关闭报成启用」——所以缺失层要能被看见。
+    }
+  }
+  return foldLayerOverrides(layers);
 }
 
 Future<(String, String)> _packageMeta(String root, String package) async {

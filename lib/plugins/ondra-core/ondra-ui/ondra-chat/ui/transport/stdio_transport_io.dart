@@ -735,7 +735,12 @@ class StdioDshTransport
   Future<MagpieLaunchPlan> _magpieLaunchPlan() async {
     if (_magpiePlanOverride != null) return await _magpiePlanOverride();
     try {
-      return await planMagpieLaunch(directory: _magpiePlanDirectory());
+      // `environment` 带进来：用户可以用 `ONDRA_MAGPIE_PORT` 指定固定端口，
+      // 不指定才走「默认 3425 → 被占则随机」。
+      return await planMagpieLaunch(
+        directory: _magpiePlanDirectory(),
+        env: environment,
+      );
     } catch (_) {
       return const MagpieLaunchPlan(
         endpoint: MagpieEndpoint(port: MagpieEndpoint.defaultPort, baseUrl: MagpieEndpoint.defaultBaseUrl),

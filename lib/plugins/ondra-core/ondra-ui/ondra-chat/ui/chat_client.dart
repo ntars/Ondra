@@ -6,6 +6,9 @@ import '../../../../../app/data_maintenance.dart';
 import '../../../../../app/demo_flag.dart';
 import '../../ondra-settings/ui/settings_client.dart';
 import '../../ondra-settings/ui/notify.dart';
+import 'speech_plan.dart';
+import 'chat_history.dart';
+import 'chat_history_store.dart';
 
 /// 对话客户端：右栏与 DSH 内核之间的唯一通道。
 ///
@@ -17,8 +20,19 @@ import '../../ondra-settings/ui/notify.dart';
 /// - 已运行实例的 Typert RPC（`/api`，官方桌面端走这条）。
 /// 两种都由后续的 `ondra-dsh` 插件提供实现，右栏不需要知道是哪种。
 class ChatClient extends ChangeNotifier {
-  ChatClient({DshTransport? transport})
-    : _transport = transport ?? const UnavailableTransport() {
+  ChatClient({
+    DshTransport? transport,
+    SpeechSink? speaker,
+    ChatHistoryStore? history,
+    bool speakReplies = false,
+  })  : _transport = transport ?? const UnavailableTransport(),
+        _history = history ?? defaultChatHistoryStore(),
+        _speaker = speaker ?? ChatSpeaker(),
+        // 显式赋值而不是 initializing formal：字段是私有的，而私有字段不能做
+        // 命名参数（Dart 的 `this._x` 只允许位置参数），所以这里保留这行
+        // 写法并关掉那条 lint。
+        // ignore: prefer_initializing_formals
+        _speakReplies = speakReplies {
     _usageSub = _transport.usage.listen(_ingestUsage);
     // TEMP-DEMO：`?demo=1` 时铺一段演示对话，只为 README 截图。
     if (demoMode) _seedDemo();
@@ -65,6 +79,90 @@ class ChatClient extends ChangeNotifier {
   DshTransport _transport;
 
   final List<ChatMessage> _messages = [];
+
+  // ── 朗读（W10） ────────────────────────────────────────────────────────
+  /// 朗读开关。默认**关**：开箱就说话会很吓人，开机即念也不是「默认安静」的口径。
+  bool _speakReplies;
+  bool get speakReplies => _speakReplies;
+  set speakReplies(bool value) {
+    if (_speakReplies == value) return;
+    _speakReplies = value;
+    if (!value) unawaited(_speaker.stop());
+    notifyListeners();
+  }
+
+  final SpeechSink _speaker;
+
+  // ── 历史落盘（W01 的前置能力） ──────────────────────────────────────────
+  /// 已经结束的对话落在这里。**只记结束了的**：正在生成的那一轮不算事实。
+  final ChatHistoryStore _history;
+
+  /// 这次读历史时丢掉了几行坏数据。界面可以据此说一句「有 N 行读不出来」。
+  int _historyDropped = 0;
+  int get historyDropped => _historyDropped;
+
+  /// 历史是否已经读过。避免每次打开右栏都重读一遍（也避免把新消息冲掉）。
+  bool _historyLoaded = false;
+
+  /// 从磁盘读回历史并铺到界面上。**幂等**：读过就不再读。
+  ///
+  /// 只在 `_messages` 为空时铺：用户可能已经在打字/发送了，这时候插入一堆
+  /// 旧消息会把他正在看的那条顶走。
+  Future<void> restoreHistory() async {
+    if (_historyLoaded) return;
+    _historyLoaded = true;
+    final loaded = await _history.load();
+    _historyDropped = loaded.dropped;
+    if (loaded.records.isEmpty || _messages.isNotEmpty) {
+      notifyListeners();
+      return;
+    }
+    for (final record in loaded.records) {
+      final role = switch (record.role) {
+        'user' => ChatRole.user,
+        'assistant' => ChatRole.assistant,
+        _ => ChatRole.system,
+      };
+      // 分条回答按段落还原成多个气泡（W01）。粘成一段的话，用户看到的
+      // 是一句没有停顿的长话，那不是他当时看到的。
+      final segments = record.segments;
+      if (role == ChatRole.assistant && segments != null && segments.length > 1) {
+        for (final part in segments) {
+          _messages.add(ChatMessage(role: role, text: part));
+        }
+      } else {
+        _messages.add(ChatMessage(role: role, text: record.text));
+      }
+    }
+    notifyListeners();
+  }
+
+  /// 把一轮结束的对话写下去。**失败不影响界面**（历史是附加物）。
+  Future<void> _persistTurn(String asked, List<ChatMessage> bubbles) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final segments = <String>[
+      for (final bubble in bubbles)
+        if (bubble.text.isNotEmpty) bubble.text,
+    ];
+    await _history.append(<ChatHistoryRecord>[
+      ChatHistoryRecord(role: 'user', text: asked, at: now),
+      ChatHistoryRecord(
+        role: 'assistant',
+        text: segments.join('\n\n'),
+        at: now,
+        segments: segments.length > 1 ? segments : null,
+      ),
+    ]);
+  }
+
+  /// 一条回答只念一次。分条回复、刷新、翻历史都在这里被挡住。
+  final SpeechLedger _spoken = SpeechLedger();
+
+  /// 轮次序号：只增不减，用来给每条回答一个稳定的去重键。
+  int _turnSeq = 0;
+
+  /// 已经念过几条（自检用）。
+  int get spokenTurns => _spoken.length;
   bool _busy = false;
 
   /// 轮次编号：每发一轮 +1。用来认出「我这一轮是不是已经被插话作废了」。
@@ -341,6 +439,8 @@ class ChatClient extends ChangeNotifier {
       streaming: true,
     );
     _messages.add(reply);
+    // 每条回答领一个轮次号：朗读去重靠它（分条回复会把同一条送进来多次）。
+    _turnSeq += 1;
     _busy = true;
     if (!_hasCompletedTurn) {
       _firstTurnHintTimer?.cancel();
@@ -355,16 +455,51 @@ class ChatClient extends ChangeNotifier {
     // 这一轮是不是正常收尾。被作废 / 抛错时为 false，收尾时要把气泡撤掉。
     var answered = false;
     try {
-      await for (final chunk in _transport.send(
-        trimmed,
-        attachments: attachments,
-      )) {
+      // 段号 → 气泡。第 0 段就是 `reply` 本身，所以「内核不分条」时
+      // 走的是完全一样的路径（`_segmentBubbles` 里永远只有一项）。
+      final bubbles = <int, ChatMessage>{0: reply};
+      var totalChars = 0;
+      // 能力探测：内核分条时按段收，否则整段当第 0 段（旧行为一模一样）。
+      // 显式转型而不是 `is` 提升：`DshTransport` 与 `SegmentedTransport` 没有
+      // 继承关系，Dart 不会为此做类型提升。
+      final seg = _transport is SegmentedTransport
+          ? _transport as SegmentedTransport
+          : null;
+      final Stream<ChatChunk> segmented = seg != null
+          ? seg.sendChunked(trimmed, attachments: attachments)
+          : _transport
+              .send(trimmed, attachments: attachments)
+              .map((chunk) => ChatChunk(segment: 0, text: chunk));
+      await for (final chunk in segmented) {
         if (stale()) return SendOutcome.superseded;
-        if (chunk.isNotEmpty) reply.placeholder = null;
-        reply.text += chunk;
+        final text = chunk.text;
+        if (text.isEmpty) {
+          // 空块只可能是心跳/占位：不动气泡，但仍要把「已经在出字了」的信号传下去，
+          // 否则等待文案会一直挂着。
+          continue;
+        }
+        var bubble = bubbles[chunk.segment];
+        if (bubble == null) {
+          // 新段：建新气泡。位置在最后，顺序就是段序。
+          bubble = ChatMessage(role: ChatRole.assistant, text: '', streaming: true);
+          _messages.add(bubble);
+          bubbles[chunk.segment] = bubble;
+        }
+        bubble.placeholder = null;
+        if (chunk.replace) {
+          totalChars -= bubble.text.length;
+          bubble.text = text;
+        } else {
+          bubble.text += text;
+        }
+        totalChars += text.length;
         notifyListeners();
       }
       if (stale()) return SendOutcome.superseded;
+      // 所有段一起收尾：漏掉任何一段会让那个气泡永远转圈。
+      for (final bubble in bubbles.values) {
+        bubble.streaming = false;
+      }
       reply.streaming = false;
       final modelError = _transport.modelConfigError;
       _connected = modelError == null || modelError.trim().isEmpty;
@@ -376,9 +511,12 @@ class ChatClient extends ChangeNotifier {
       }
       answered = true;
       _hasCompletedTurn = true;
-      if (reply.text.isEmpty) {
+      if (totalChars == 0) {
         _hasCompletedTurn = false;
-        _messages.remove(reply);
+        // 分条时正文可能全在后面的段里，所以空判断要看整轮字数，不能只看第 0 段。
+        for (final bubble in bubbles.values) {
+          _messages.remove(bubble);
+        }
         answered = false;
         _messages.add(
           ChatMessage(
@@ -396,6 +534,15 @@ class ChatClient extends ChangeNotifier {
         // 只在**正常有回答**时发：空回答与报错下面各有自己的分支。
         OndraNotify.tell('空谷回你了', _preview(reply.text));
       }
+      // 朗读（W10）：**在正常有回答、且这一轮没被顶掉的路径上**才念。
+      //
+      // 位置和「通知」一样刻意：空回答与报错各有自己的分支，走到这里说明
+      // 真的有一句话可以念。`unawaited` 是因为念不念都不该拖住发送结果——
+      // 平台排一次 speak 要走进程间通信，等它会让气泡停在「发送中」。
+      unawaited(_maybeSpeak(reply));
+      // 落盘放在「真的有一句话」之后：空回答与报错各有自己的分支，
+      // 走到这里才是事实。写失败不影响这一轮的返回。
+      unawaited(_persistTurn(trimmed, bubbles.values.toList()));
       return SendOutcome.sent;
     } catch (e) {
       if (stale()) return SendOutcome.superseded;
@@ -452,6 +599,31 @@ class ChatClient extends ChangeNotifier {
     final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (flat.length <= 60) return flat;
     return '${flat.substring(0, 60)}…';
+  }
+
+  /// 念一条回答（W10）。**永不抛错**。
+  ///
+  /// 三道闸：
+  /// 1. 开关关着 → 不念（也不再往下算计划）；
+  /// 2. 这一轮已经念过 → 不念（分条回复会把同一条回答送进来好几次）；
+  /// 3. 计划为空（纯空白 / 只有换行）→ 不念。
+  ///
+  /// 去重键用「轮次序号」而不是正文哈希：同一句话在不同轮次是两次真实的表达，
+  /// 用正文哈希会把第二次也吞掉——那正好是用户最想要它念的场合。
+  Future<void> _maybeSpeak(ChatMessage reply) async {
+    if (!_speakReplies) return;
+    final paragraphs = planSpeech(reply.text, enabled: _speakReplies);
+    if (paragraphs.isEmpty) return;
+    final key = 'turn-$_turnSeq';
+    if (!_spoken.claim(key)) return;
+    // 计划里的段落合成**一次** speak：多次调用会被平台排成队列，
+    // 用户按停止只能停掉当前那句，后面几句照样念出来。
+    final ok = await _speaker.speak(joinSpeech(paragraphs));
+    if (!ok) {
+      // 没念成要把键还回去：否则这一轮之后再也不会尝试，
+      // 而用户只看到「开了朗读却没声音」，且找不到原因。
+      _spoken.forget(key);
+    }
   }
 
   void stop() {
@@ -520,6 +692,15 @@ class ChatClient extends ChangeNotifier {
     _firstTurnHintTimer = null;
     _hasCompletedTurn = false;
     _messages.clear();
+    notifyListeners();
+  }
+
+  /// 连磁盘上的历史一起清掉（隐私操作走这条）。
+  Future<void> clearHistory() async {
+    clear();
+    await _history.clear();
+    _historyLoaded = true;
+    _historyDropped = 0;
     notifyListeners();
   }
 
@@ -613,6 +794,31 @@ class ChatAttachment {
 }
 
 /// 一条消息。[streaming] 为真时界面显示一个正在生成的占位。
+/// 一块流式内容：**属于哪一段** + 这段的增量正文（W01）。
+///
+/// 段号由内核给（节奏插件按句子切），窗口只负责「新段建新气泡、同段追加」。
+/// 段号必须由内核给而不是窗口自己数换行：一条回答里本来就有换行，
+/// 窗口猜出来的段界与模型实际的分句不可能一致。
+class ChatChunk {
+  const ChatChunk({
+    required this.segment,
+    required this.text,
+    this.replace = false,
+  });
+
+  /// 段序号，从 0 开始。同一段的所有块按到达顺序追加。
+  final int segment;
+
+  final String text;
+
+  /// 这段是**重发**（比如上一次断在半句）：用它覆盖已经显示的内容，
+  /// 而不是接着往后追加——否则用户会看到「说到一半又从头说一遍」。
+  final bool replace;
+
+  @override
+  String toString() => 'ChatChunk($segment, ${text.length} 字${replace ? ', replace' : ''})';
+}
+
 class ChatMessage {
   ChatMessage({
     required this.role,
@@ -633,6 +839,21 @@ class ChatMessage {
 ///
 /// `send` 返回增量文本流——内核是流式的，接口也必须是流式的，
 /// 否则「接入」之后还得再改一次界面。
+/// 支持分条的传输层（可选能力）。
+///
+/// ## 为什么是独立接口，不是 `DshTransport` 上的方法
+///
+/// `DshTransport` 被五个实现类和十几个测试假件 `implements`——往它上面加成员，
+/// 所有实现立刻编译不过，而「内核不分条」本来是**合法**的降级状态。
+/// 独立接口让分条成为能力探测：实现了就按段收，没实现就整段收。
+abstract interface class SegmentedTransport {
+  /// 带段号的流。同一段的所有块按到达顺序追加；`replace` 表示重发覆盖。
+  Stream<ChatChunk> sendChunked(
+    String text, {
+    List<ChatAttachment> attachments,
+  });
+}
+
 abstract class DshTransport {
   Future<void> connect();
 

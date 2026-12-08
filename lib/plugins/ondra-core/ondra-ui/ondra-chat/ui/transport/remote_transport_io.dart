@@ -10,7 +10,8 @@ import 'rpc_frames.dart';
 ///
 /// 这里只做协议与连接生命周期，不复制 UI 的业务语义。会话、模型选择、附件
 /// 和取消都走官方 endpoint；远程端可以用 `dsh web` 的浏览器 cookie 认证。
-class RemoteDshTransport implements DshTransport, ResumableDshTransport {
+class RemoteDshTransport
+    implements DshTransport, ResumableDshTransport {
   RemoteDshTransport({
     required this.baseUrl,
     this.launchToken = '',

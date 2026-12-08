@@ -1,7 +1,8 @@
 import '../chat_client.dart';
 
 /// 浏览器里没有子进程，如实说明即可——不假装能连。
-class StdioDshTransport implements DshTransport, ResumableDshTransport {
+class StdioDshTransport
+    implements DshTransport, ResumableDshTransport {
   @override
   String? get modelConfigError => null;
 

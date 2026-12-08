@@ -20,6 +20,7 @@ class OndraPluginInfo {
     required this.desc,
     this.profileBacked = false,
     this.blockedReason,
+    this.runtime = PluginRuntimeState.unknown,
   });
 
   final String id;
@@ -34,6 +35,9 @@ class OndraPluginInfo {
   final String desc;
   final bool profileBacked;
   final String? blockedReason;
+
+  /// 实际运行状态（W25）。默认未知：没有内核的答复就不替它回答。
+  final PluginRuntimeState runtime;
 
   bool get switchable =>
       profileBacked && kind == 'plugin' && blockedReason == null;

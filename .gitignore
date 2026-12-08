@@ -92,3 +92,8 @@ android/key.properties
 android/app/src/main/jniLibs/
 android/app/src/main/assets/ondra-dsh.zip
 runtime/closure/
+
+# ── 第三方依赖：不入库，本机 npm install 生成 ──────────────────
+# 注意：plugin-profile/node_modules/@ondra/* 是自研插件源码快照（构建输入），
+# 必须继续入库；这里只排除根目录第三方依赖。
+/node_modules/

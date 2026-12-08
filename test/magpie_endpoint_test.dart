@@ -188,6 +188,86 @@ void main() {
     });
   });
 
+  group('自定义端口（W07）', () {
+    test('环境变量指定端口就用它（不再问默认值）', () async {
+      final asked = <int>[];
+      final plan = await planMagpieLaunch(
+        directory: temp.path,
+        env: const {'ONDRA_MAGPIE_PORT': '3426'},
+        canBind: (port) async {
+          asked.add(port);
+          return true;
+        },
+      );
+      expect(asked, [3426]);
+      expect(plan.endpoint.port, 3426);
+      expect(plan.endpoint.baseUrl, 'http://127.0.0.1:3426/v1');
+      expect(plan.patchPath, isNotNull);
+    });
+
+    test('用户端口文件次优先（环境变量没写时）', () async {
+      File('${temp.path}/magpie-port').writeAsStringSync('4555\n');
+      final asked = <int>[];
+      final plan = await planMagpieLaunch(
+        directory: temp.path,
+        env: const {},
+        canBind: (port) async {
+          asked.add(port);
+          return true;
+        },
+      );
+      expect(asked, [4555]);
+      expect(plan.endpoint.port, 4555);
+    });
+
+    test('环境变量盖过端口文件', () async {
+      File('${temp.path}/magpie-port').writeAsStringSync('4555');
+      final asked = <int>[];
+      final plan = await planMagpieLaunch(
+        directory: temp.path,
+        env: const {'ONDRA_MAGPIE_PORT': '4600'},
+        canBind: (port) async {
+          asked.add(port);
+          return true;
+        },
+      );
+      expect(asked, [4600]);
+      expect(plan.endpoint.port, 4600);
+    });
+
+    test('指定的端口被占时仍然起得来（退回系统空闲端口）', () async {
+      final plan = await planMagpieLaunch(
+        directory: temp.path,
+        env: const {'ONDRA_MAGPIE_PORT': '3427'},
+        canBind: (port) async => false,
+      );
+      expect(plan.endpoint.port, isNot(3427));
+      expect(plan.endpoint.port, greaterThan(0));
+    });
+
+    test('坏端口值当没写（不猜、不抛）', () {
+      expect(preferredPortFromEnv(const {'ONDRA_MAGPIE_PORT': 'abc'}), isNull);
+      expect(preferredPortFromEnv(const {'ONDRA_MAGPIE_PORT': '0'}), isNull);
+      expect(preferredPortFromEnv(const {'ONDRA_MAGPIE_PORT': '70000'}), isNull);
+      expect(preferredPortFromEnv(const {'ONDRA_MAGPIE_PORT': ' 3425 '}), 3425);
+      expect(preferredPortFromEnv(const {}), isNull);
+      expect(preferredPortFromEnv(null), isNull);
+    });
+
+    test('端口文件坏掉时当没写', () {
+      for (final bad in ['', '  ', 'abc', '0', '-1', '99999']) {
+        File('${temp.path}/magpie-port').writeAsStringSync(bad);
+        expect(readPreferredPortFile(directory: temp.path), isNull, reason: '值「$bad」应被拒');
+      }
+      File('${temp.path}/magpie-port').writeAsStringSync('3428  # 注：多余内容');
+      expect(readPreferredPortFile(directory: temp.path), 3428);
+    });
+
+    test('端口文件不存在时返回 null', () {
+      expect(readPreferredPortFile(directory: temp.path), isNull);
+    });
+  });
+
   group('planMagpieLaunch', () {
     test('端口等于默认值时不出 patch（装配值已经对了）', () async {
       final plan = await planMagpieLaunch(
