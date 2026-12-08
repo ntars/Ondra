@@ -19,6 +19,7 @@ import '../ondra-persona/ui/persona_client.dart';
 import '../../ondra-browser/ui/browser_client.dart';
 import '../../ui/shell_state.dart';
 import './feedback.dart';
+import 'model_api_form_stub.dart' if (dart.library.io) 'model_api_form_io.dart';
 import './maintenance.dart';
 import './settings_client.dart';
 import './settings_spec.dart';
@@ -63,6 +64,7 @@ class ConsoleSheet extends StatefulWidget {
 /// 「插件设置」不在这里：插件的新增与卸载属于 `ondra-plugins` 页。
 enum _Pane {
   general('通用设置'),
+  modelApi('模型连接'),
   persona('人设设定'),
   about('关于空谷');
 
@@ -71,6 +73,12 @@ enum _Pane {
   final String label;
 }
 
+List<_Pane> get _visiblePanes => [
+  for (final pane in _Pane.values)
+    if (pane != _Pane.modelApi || OndraPlatformCapabilities.current().localModel)
+      pane,
+];
+
 class _ConsoleSheetState extends State<ConsoleSheet> {
   late _Pane _pane;
 
@@ -78,6 +86,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
   void initState() {
     super.initState();
     _pane = switch (widget.initialPane) {
+      ShellPane.modelApi => _Pane.modelApi,
       ShellPane.persona => _Pane.persona,
       ShellPane.about => _Pane.about,
       ShellPane.general || null => _Pane.general,
@@ -235,6 +244,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       builder: (context, _) {
         final pane = switch (_pane) {
           _Pane.general => _general(s),
+          _Pane.modelApi => const ModelApiForm(),
           _Pane.persona => _persona(s),
           _Pane.about => _about(s),
         };
@@ -1295,7 +1305,7 @@ class _MobilePaneBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            for (final p in _Pane.values)
+            for (final p in _visiblePanes)
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: _NavItem(
@@ -1317,9 +1327,6 @@ class _NavPane extends StatelessWidget {
   final _Pane pane;
   final ValueChanged<_Pane> onPane;
 
-  /// 一条清单，顺序即 `_Pane` 的声明顺序。
-  static const _items = _Pane.values;
-
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
@@ -1336,7 +1343,7 @@ class _NavPane extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [_group(_items, s)],
+          children: [_group(_visiblePanes, s)],
         ),
       ),
     );

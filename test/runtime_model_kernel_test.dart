@@ -6,6 +6,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/app/magpie_endpoint.dart';
+import 'package:ondra/app/model_api_connection_io.dart';
+import 'package:ondra/app/keychain.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport_io.dart';
 
 /// P1 后的「覆盖进内核」边界测试。
@@ -34,16 +36,18 @@ void main() {
     await home.delete(recursive: true);
   });
 
-  List<Map<String, dynamic>> records() => File('${home.path}/protocol.jsonl')
-      .readAsLinesSync()
-      .where((line) => line.isNotEmpty)
-      .map((line) => jsonDecode(line) as Map<String, dynamic>)
-      .toList();
+  List<Map<String, dynamic>> records() =>
+      File('${home.path}/protocol.jsonl')
+          .readAsLinesSync()
+          .where((line) => line.isNotEmpty)
+          .map((line) => jsonDecode(line) as Map<String, dynamic>)
+          .toList();
 
   Map<String, dynamic> startOf(String marker) {
     final trace = records()
-        .where((record) =>
-            record['event'] == 'start' && record['marker'] == marker)
+        .where(
+          (record) => record['event'] == 'start' && record['marker'] == marker,
+        )
         .toList();
     expect(trace, hasLength(1), reason: '应当正好启动一次内核：$marker');
     return trace.single;
@@ -95,7 +99,7 @@ void main() {
         'MAGPIE_API_KEY': 'injected-test-secret',
       },
     );
-    addTearDown(transport.stop);
+    addTearDown(transport.close);
     await transport.connect();
     expect(transport.lastError, isNull);
     return transport;
@@ -114,11 +118,38 @@ void main() {
       contains('baseURL: $baseUrl'),
     );
     final initialize = records()
-        .where((record) =>
-            record['event'] == 'request' && record['method'] == 'initialize')
+        .where(
+          (record) =>
+              record['event'] == 'request' && record['method'] == 'initialize',
+        )
         .single;
     expect(initialize['params']['provider'], 'magpie');
     expect(initialize['params']['model'], 'group/ntars');
+  });
+
+  test('用户填写的 API 随启动 patch 和 initialize 一起生效', () async {
+    final dshHome = '${home.path}/custom-dsh';
+    Keychain.debugDshHomeOverride = dshHome;
+    addTearDown(() => Keychain.debugDshHomeOverride = null);
+    final route = ModelApiConnection(
+      'http://127.0.0.1:18081/v1',
+      'custom/model',
+    );
+    await route.save('fixture-only', dshHome: dshHome);
+    await boot(label: 'custom', baseUrl: 'http://127.0.0.1:3425/v1');
+    final start = startOf('override-custom');
+    expect(start['args'], [
+      '--fixture-argument',
+      '--profile',
+      'ondra',
+      '--patch',
+      ModelApiConnection.patchFile(dshHome).path,
+    ]);
+    final params = records().singleWhere(
+      (r) => r['method'] == 'initialize',
+    )['params'];
+    expect(params['provider'], ModelApiConnection.provider);
+    expect(params['model'], route.modelId);
   });
 
   test('换一份 profile 覆盖后重启，内核拿到的是新地址而不是旧快照', () async {

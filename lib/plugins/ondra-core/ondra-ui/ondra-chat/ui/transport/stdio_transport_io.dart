@@ -5,6 +5,7 @@ import 'dart:io';
 import '../../../../../../app/bundled_runtime.dart';
 import '../../../../../../app/home_dir.dart';
 import '../../../../../../app/magpie_endpoint.dart';
+import '../../../../../../app/model_api_connection_io.dart';
 import '../../../../../../app/runtime_seed.dart';
 import '../../../../../../app/login_shell_environment.dart';
 import '../chat_client.dart';
@@ -401,8 +402,8 @@ class StdioDshTransport
           // 探测挂了不该拦内核。
         }
       }
-      // P1 起模型覆盖由 profile 内的 magpie 插件提供；内核用 --profile 与 DSH_HOME
-      // 读取同一份 profile。传输层不再解析 provider/密钥，也不写受管段。
+      // 自动模式使用随包路由；手动模式的非密钥配置由设置页写入启动 patch。
+      final apiConnection = ModelApiConnection.load(_dshHome);
       final launch = await _resolveLaunch();
       _checkConnection(connection);
       _log('launch: $launch');
@@ -429,9 +430,11 @@ class StdioDshTransport
             '--patch',
             launch.securityPatch!,
           ],
-          // 端点覆盖必须排在安全覆盖之后：它只改 `llm-magpie.providers.magpie.baseURL`，
-          // 出现顺序不影响语义，但排在最后便于排障时按序还原。
-          if (launch.endpointPatch != null &&
+          // 两种模型覆盖都作用于 llm-magpie，同一次启动只选一份。
+          if (apiConnection != null) ...[
+            '--patch',
+            ModelApiConnection.patchFile(_dshHome).path,
+          ] else if (launch.endpointPatch != null &&
               File(launch.endpointPatch!).existsSync()) ...[
             '--patch',
             launch.endpointPatch!,
@@ -520,8 +523,8 @@ class StdioDshTransport
       _log('process started, pid=${process.pid}; sending initialize');
       await _call(connection, 'initialize', {
         'cwd': workspace,
-        'provider': provider,
-        'model': modelId,
+        'provider': apiConnection == null ? provider : ModelApiConnection.provider,
+        'model': apiConnection?.modelId ?? modelId,
         // 推理能力/默认档位由受管 profile 提供。SDK 的 adapterDefaults 投影
         // 会在 resume 时重新解析，不能给非推理模型硬传 reasoningEffort: off。
       }, timeout: startupTimeout);
