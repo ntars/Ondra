@@ -1,0 +1,45 @@
+name: macOS desktop checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/**']
+  pull_request:
+    paths:
+      - 'macos/**'
+      - 'lib/app/desktop_picker*'
+      - 'lib/app/platform_actions*'
+      - 'lib/plugins/ondra-core/ondra-ui/ondra-browser/**'
+      - 'tool/*macos*'
+      - '.github/workflows/macos-desktop.yml'
+      - '.github/workflows/release.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    if: github.event_name != 'push' || github.event.repository.fork
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - name: Check desktop controls
+        run: flutter test --no-pub test/macos_desktop_controls_test.dart test/settings_client_test.dart test/pet_window_test.dart
+      - name: Assemble and start the bundled kernel
+        run: |
+          npm install -g '@deepseek-ai/dsh@0.2.2-rc.1'
+          node tool/assemble_runtime.mjs
+      - name: Build and verify the application on its declared minimum OS
+        run: |
+          ./tool/bundle_macos.sh
+          app="build/macos/Build/Products/Release/空谷 Ondra.app"
+          rt="$app/Contents/Resources/runtime/macos-arm64"
+          "$rt/node" "$rt/dsh/lib/bin.js" --version

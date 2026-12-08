@@ -97,19 +97,14 @@ echo "  运行时已就位（$(du -sh "$DEST" | cut -f1)）"
 
 # ── 4. 重签 ────────────────────────────────────────────────────────────────
 #
-# **只签外层 .app，不动里面的 node。**
-#
-# 两个理由：
-#   1. node 的代码签名嵌在 Mach-O 里，`ditto` 复制不会破坏它——它本来就能跑。
-#      拿 ad-hoc 去覆盖反而有风险：arm64 上 JIT 需要 hardened runtime 的
-#      `allow-jit` 豁免，覆盖成不带豁免的签名会让 node 起不来。
-#   2. 加文件只会让**外层**签名失效（它记录了每个文件的哈希），修外层就够。
-echo "── 签名（identity: ${IDENTITY}）──"
+# Check every bundled native dependency against the minimum promised by Info.plist.
+# For release signing seal nested binaries and frameworks first, then the .app.
+python3 tool/check_macos_bundle.py "$APP" "$IDENTITY"
 if [[ "$IDENTITY" == "-" ]]; then
   codesign --force --sign - "$APP"
 else
-  # 真身份才开 hardened runtime：ad-hoc + hardened 会把 node 的 JIT 关掉。
-  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+  codesign --force --options runtime --timestamp --sign "$IDENTITY" \
+    --entitlements macos/Runner/Release.entitlements "$APP"
 fi
 
 echo "── 校验 ──"

@@ -335,6 +335,10 @@ tool/bundle_macos.sh
 #   加 --sign "Developer ID Application: 你的名字 (TEAMID)" 可出可分发签名
 ```
 
+当前源码构建的 Apple Silicon 包要求 macOS 15.0 或更高。打包时会逐个核对随包原生组件声明的最低系统版本。
+
+正式标签构建需要在 GitHub Actions 的仓库 Secrets 中配置 `MAC_CERTIFICATE_P12_BASE64`（Developer ID Application 证书和私钥）、`MAC_CERTIFICATE_PASSWORD`、`APPLE_ID`、`APPLE_APP_PASSWORD` 和 `APPLE_TEAM_ID`。发布任务用临时钥匙串签名，通过 Apple 公证后分别为应用和 DMG 附加凭据。手动运行流水线只产出临时签名的测试包。
+
 #### 装配的输入是仓库里的 `plugin-profile/`
 
 内核的插件树（`@ondra/*` 包）原本只存在于

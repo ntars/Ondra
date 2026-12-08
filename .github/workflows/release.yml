@@ -10,9 +10,7 @@
 #   2. 或者 Actions → Release build → Run workflow：只出 Artifacts，不动发行版。
 #
 # 说明：
-#   - 三个 job 都没有签名步骤：APK 是 debug 签名，侧载能装；Windows 未签名
-#     会被 SmartScreen 提示，点「仍要运行」；macOS 是 ad-hoc 签名，首次打开
-#     要右键 →「打开」。正式分发要另配 keystore 与公证。
+#   - macOS 正式标签使用 Developer ID 签名并公证；手工测试包使用 ad-hoc。
 #   - APK 不能靠解压再压缩来「剔架构」：v2 签名覆盖整个文件，改完就装不上。
 #     单架构包只能重新构建，靠 Gradle 缓存，第二次很快。
 name: Release build
@@ -261,23 +259,27 @@ jobs:
       # 必须走 bundle_macos.sh，不能直接 `flutter build`：Dart 产物不会把仓库
       # 根下的 runtime/ 带进 .app，而往 .app 里加文件又会让签名失效。这两件事
       # 脚本一起做完了（复制 + 重签 + 校验）。
-      - name: 构建并塞入运行时
-        run: ./tool/bundle_macos.sh
+      - name: 构建 Mac 应用
+        run: flutter build macos --release
 
-      - name: Package
+      - name: 打包手动测试版本
+        if: github.event_name == 'workflow_dispatch'
         run: |
-          tag="${GITHUB_REF_NAME#v}"
+          ./tool/bundle_macos.sh --skip-build
           app="build/macos/Build/Products/Release/空谷 Ondra.app"
-          # --norsrc --noextattr：不带资源叉。用 --sequesterRsrc 的话解压端会
-          # 多出几百个 ._* 与 __MACOSX/，WinRAR 还会误判压缩包损坏。
-          # 命名如实：这个包只含构建机架构的内核
-          # 运行时，叫 universal 是撒谎。Intel 版需要 Intel runner 产出
-          # macos-x64 运行时后再加，在那之前不给 Intel 用户假承诺。
-          ditto -c -k --norsrc --noextattr --keepParent "$app" \
-            "Ondra-$tag-macos-arm64.zip"
-          # dmg 用 udzo 压缩，20 MB 上下；不签名，只有链接器的 ad-hoc 签名。
-          hdiutil create -volname "空谷 Ondra" -srcfolder "$app" -ov -format UDZO \
-            "Ondra-$tag-macos-arm64.dmg"
+          base="Ondra-${GITHUB_REF_NAME//\//-}-macos-arm64"
+          ditto -c -k --norsrc --noextattr --keepParent "$app" "$base.zip"
+          hdiutil create -volname "空谷 Ondra" -srcfolder "$app" -ov -format UDZO "$base.dmg"
+
+      - name: 签名、公证并校验正式发行包
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          MAC_CERTIFICATE_P12_BASE64: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash tool/notarize_macos_release.sh
       - uses: actions/upload-artifact@v4
         with:
           name: macos
