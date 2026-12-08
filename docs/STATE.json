@@ -97,7 +97,8 @@
     "check_restore_consistency_wiring.mjs 13 项断言 + restore_consistency_test.dart 6 用例；反证：移除核对调用后接线门禁 3 项变红",
     "tool/check_initiative_evidence.mjs 通过（13 项断言）；反证：不排除礼貌/情境后两项变红",
     "check_initiative_evidence.mjs 扩到 18 项（含 5 项接线断言）；反证：绕过闸门后接线断言变红",
-    "tool/check_assemble_dry_run.mjs 通过（7 项断言：预检能跑、缺项列名、不落盘不补装）"
+    "tool/check_assemble_dry_run.mjs 通过（7 项断言：预检能跑、缺项列名、不落盘不补装）",
+    "tool/check_release_notes.mjs 21 项断言；反证：把 create 分支换回 --generate-notes，「不再向 gh release 传」与「create 分支用 --notes-file」两条转红，恢复后转绿。"
   ],
   "nextCard": null,
   "openItems": [
@@ -116,7 +117,7 @@
     "P8 剩余：真机安装包与旧资料升级双路回归属排除环节；`plugin-profile` 快照仍缺本机的 cordis-plugin-ondra-llm-gateway（装配按快照打，未擅自 sync）",
     "§16.12 台账 30 项：源码侧已完成 28 项（W01 含窗口分条与历史重开、W02–W11、W13–W27 中的 26 项 + W12 门禁确认），余 2 项（W28–W30 中的 Windows 命令工具三项归并为一条 Windows 沙箱授权线）——需 Windows 正式包与真实装配运行态；按手册 §16.12.7 规则，手册里的「修复状态」只认正式包复测结果"
   ],
-  "updatedAt": "2026-12-09T01:45:00+08:00",
+  "updatedAt": "2026-12-08T19:30:00+08:00",
   "testStatus": "+819 ~4: All tests passed!",
   "recentFixes": [
     "§16.12 W16 情绪单开关：`ondra-emotion` 的 `createApi()` 没暴露 `enable`，`emotion-core`/`express`/`project` 把 `available` 写成**类字段**（`available;`）遮蔽了原型 getter，读到恒为 `undefined` —— 于是 `emotion-diffuse` 永远判「上游不可用」，整条情绪扩散链形同未加载；现 `emotion-core` 改 `get available()` 读 `settings.enable`，express/project 的 `available` 改为「自己开 + 上游不否」，`reason` 区分 `disabled` / `upstream-disabled`；门禁 check_emotion_switch.mjs 30 项",
@@ -200,7 +201,8 @@
     "实测表第 3 项：恢复前跨文件引用核对（restore_consistency.dart），restore 在写入与预备份之前核对快照标题与清单外续稿，冲突即停不做半截恢复",
     "实测表第 11 项（手册标需决策）：按用户授权决策——明确约定/正向内容才允许长期变化，礼貌/情境/角色诱导与缺依据只保留当次感受与反思；initiative_evidence.js + 门禁",
     "实测表 #11 完成接入：proactive-gate/service.js 的 markReplied(id,at,options) 调依据闸门，允许才写 promotions，挡住只留 lastReflection；不传 promotion 时保持旧行为",
-    "P8 静态装配预检：assemble_runtime.mjs --dry-run 在没装官方 906MB dsh 包时回退到 tool/fixtures/dsh-pkg 静态骨架，如实列出缺失的 14 个上游依赖，不落盘不补装"
+    "P8 静态装配预检：assemble_runtime.mjs --dry-run 在没装官方 906MB dsh 包时回退到 tool/fixtures/dsh-pkg 静态骨架，如实列出缺失的 14 个上游依赖，不落盘不补装",
+    "发行版正文改为 CHANGELOG 明文（2026-12-08）：1.0.1 起 Release 页只有一行 `**Full Changelog**: .../compare/...`——提交对比链接不是更新日志。新增 tool/release_notes.mjs 抽版本小节，release.yml 改 --notes-file（建与改两条分支都写），gate 钉住「不真传 --generate-notes」「两条分支都用它」「正文里没有 compare 链接」；补 CHANGELOG 的 1.0.1 小节。"
   ],
   "health": {
     "baseline": {
@@ -215,7 +217,7 @@
       "version": "1.0.2",
       "build": 26,
       "tag": "v1.0.2",
-      "at": "2026-12-09T01:45:00+08:00",
+      "at": "2026-12-08T18:27:00+08:00",
       "note": "手册实测表各项修复收口；门禁 86 JS + 17 PY 全绿，flutter test 869 通过"
     }
   ]

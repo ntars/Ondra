@@ -283,6 +283,14 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
+      # 更新说明来自仓库里的 CHANGELOG.md —— 这个 job 原先只下产物，
+      # 拿不到文件，所以正文只能靠 `--generate-notes` 的提交对比链接。
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            CHANGELOG.md
+            tool/release_notes.mjs
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -299,20 +307,44 @@ jobs:
             > SHA256SUMS.tmp
           mv SHA256SUMS.tmp SHA256SUMS.txt
           cat SHA256SUMS.txt
+      # 发版正文 = CHANGELOG.md 里这一节的原话。
+      #
+      # 不用 `--generate-notes`：它产出的是
+      # `**Full Changelog**: .../compare/v1.0.1...v1.0.2`，那是提交对比链接，
+      # 不是更新日志。用户点进 Releases 想知道的是「这一版改了什么」。
+      # 取不到就把这一步判红（宁可发不出去，也不要发一个只有链接的正文）。
+      #
+      # 注意写到 $RUNNER_TEMP 而不是 dist/：下面要按「本地文件数 == 远端资产数」
+      # 校验，往 dist 里多放一个文件会让那条校验永远对不上。
+      - name: 取更新说明（CHANGELOG 明文）
+        working-directory: dist
+        env:
+          TAG: ${{ github.ref_name }}
+          NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
+        run: |
+          node ../tool/release_notes.mjs "${TAG#v}" --out "$NOTES"
+          echo "----- $NOTES -----"
+          cat "$NOTES"
+
       - name: Publish
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
         run: |
           # 正式版发布：固定写入 Latest。写死 --prerelease 会让正式版
           # 永远抢不到 Latest（GitHub 不允许预发行版设为 Latest）。
           FLAG="--latest"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "发行版已存在，只上传资产"
+            # 已存在也要重写正文：正文来自 CHANGELOG，改了 CHANGELOG 再跑一次
+            # 就该同步过去（老版本那行 Full Changelog 也是这么被换掉的）。
+            echo "发行版已存在，更新正文并补资产"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --notes-file "$NOTES" "$FLAG"
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --title "$TAG" --generate-notes "$FLAG"
+              --title "$TAG" --notes-file "$NOTES" "$FLAG"
           fi
 
           # 逐个上传 + 重试。一次 `gh release upload ./*` 传 7 个资产时曾经
