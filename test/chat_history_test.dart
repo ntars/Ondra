@@ -121,12 +121,23 @@ void main() {
   group('ChatClient 接历史（W01 前置）', () {
     Future<void> settle() => Future<void>.delayed(Duration.zero);
 
+    /// 等这一轮的落盘真的完成。
+    ///
+    /// `ChatClient._persistTurn` 在发送路径上是 `unawaited`——磁盘慢不该卡住
+    /// 一句话，这是对的。代价是测试不能靠固定次数的 `settle()` 猜时序：那是
+    /// 在赌 IO 完成得够快。同一份 sha 上 main 的 gates 绿、tag 的 gates 红
+    /// （852 通过 / 1 失败 / 21 跳过），就是赌输的那一次。
+    /// 现在等的是 `lastPersist` 本身，不再猜。
+    Future<void> settled(ChatClient client) async {
+      final pending = client.lastPersist;
+      if (pending != null) await pending;
+    }
+
     test('一轮结束后落盘 user + assistant', () async {
       final store = storeAt('client.jsonl');
       final client = ChatClient(transport: _EchoTransport(), history: store);
       await client.send('你好');
-      await settle();
-      await settle();
+      await settled(client);
       final loaded = await store.load();
       expect(loaded.records.map((r) => r.role).toList(), ['user', 'assistant']);
       expect(loaded.records.first.text, '你好');
@@ -137,8 +148,7 @@ void main() {
       final store = storeAt('restore.jsonl');
       final first = ChatClient(transport: _EchoTransport(), history: store);
       await first.send('你好');
-      await settle();
-      await settle();
+      await settled(first);
 
       // 模拟进程重启：新客户端、同一份磁盘历史。
       final second = ChatClient(transport: _EchoTransport(), history: store);
@@ -152,8 +162,7 @@ void main() {
       final store = storeAt('restore-seg.jsonl');
       final first = ChatClient(transport: _ThreeSegmentsTransport(), history: store);
       await first.send('你好');
-      await settle();
-      await settle();
+      await settled(first);
 
       final second = ChatClient(transport: _EchoTransport(), history: store);
       await second.restoreHistory();
@@ -169,8 +178,7 @@ void main() {
       final client = ChatClient(transport: _EchoTransport(), history: store);
       await client.restoreHistory();
       await client.send('新的');
-      await settle();
-      await settle();
+      await settled(client);
       await client.restoreHistory();
       // 第二次调用不该把「新的」那轮再插一遍，也不该把刚发的顶掉。
       expect(
@@ -184,8 +192,9 @@ void main() {
       final store = storeAt('fail.jsonl');
       final client = ChatClient(transport: _FailingTransport(), history: store);
       await client.send('你好');
-      await settle();
-      await settle();
+      // 失败的一轮根本不进 `_persistTurn`，没有 future 可等；
+      // 这里能等到的只有「确实没有落盘这件事」——所以断言本身就是判据。
+      await settled(client);
       final loaded = await store.load();
       expect(loaded.records.where((r) => r.role == 'assistant'), isEmpty);
     });

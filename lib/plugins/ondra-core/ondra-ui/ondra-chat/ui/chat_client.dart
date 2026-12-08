@@ -104,6 +104,14 @@ class ChatClient extends ChangeNotifier {
   /// 历史是否已经读过。避免每次打开右栏都重读一遍（也避免把新消息冲掉）。
   bool _historyLoaded = false;
 
+  /// 最近一次落盘的 future；没落过盘时为 null。
+  ///
+  /// `_persistTurn` 在发送路径上是 `unawaited`（磁盘慢不该卡住一句话），
+  /// 于是测试只能靠固定次数的 `settle()` 猜 IO 什么时候完 —— 那是在赌时序。
+  /// 同一份提交在 CI 上偶发判红（852 通过 / 1 失败 / 21 跳过）就是这么来的。
+  /// 把 future 露出来，测试就能确定性地等它，不用猜。
+  Future<void>? lastPersist;
+
   /// 从磁盘读回历史并铺到界面上。**幂等**：读过就不再读。
   ///
   /// 只在 `_messages` 为空时铺：用户可能已经在打字/发送了，这时候插入一堆
@@ -542,7 +550,8 @@ class ChatClient extends ChangeNotifier {
       unawaited(_maybeSpeak(reply));
       // 落盘放在「真的有一句话」之后：空回答与报错各有自己的分支，
       // 走到这里才是事实。写失败不影响这一轮的返回。
-      unawaited(_persistTurn(trimmed, bubbles.values.toList()));
+      lastPersist = _persistTurn(trimmed, bubbles.values.toList());
+      unawaited(lastPersist!);
       return SendOutcome.sent;
     } catch (e) {
       if (stale()) return SendOutcome.superseded;
