@@ -18,8 +18,9 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const REPO = fileURLToPath(new URL('..', import.meta.url));
 const ONDRA = join(REPO, 'plugin-profile/node_modules/@ondra');
 
 const fail = [];
