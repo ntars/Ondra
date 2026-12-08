@@ -27,8 +27,18 @@ typedef BackupDirPicker = Future<String?> Function(String prompt);
 
 BackupOverviewLoader backupOverviewLoader = backupEngine.load;
 BackupCreate backupCreate = backupEngine.create;
-BackupById backupRestore = (id) =>
-    dataMaintenance.run(() => backupEngine.restore(id), refresh: true);
+Future<BackupOpResult> Function(Future<BackupOpResult> Function())
+backupWriteAccess = (action) => action();
+Future<BackupOpResult> restoreBackup(
+  String id, {
+  bool confirmedSameOwner = false,
+}) => backupWriteAccess(
+  () => dataMaintenance.run(
+    () => backupEngine.restore(id, confirmedSameOwner: confirmedSameOwner),
+    refresh: true,
+  ),
+);
+BackupById backupRestore = restoreBackup;
 BackupById backupDelete = backupEngine.delete;
 BackupExport backupExport = backupEngine.exportTo;
 BackupImport backupImport = backupEngine.importFrom;

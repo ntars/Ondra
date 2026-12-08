@@ -20,6 +20,7 @@ class TransferEngine {
   Future<void> personaConfirmed() async {}
   Future<RestoreState> inspectPending() async => const RestoreState('');
   bool get restorePending => false;
+  Future<T> withProfileWriteAccess<T>(Future<T> Function() action) => action();
   void closeProfile() {}
   Future<TransferResult> chooseEdition(String id, RestoreEdition side,{bool? sameOwner}) async =>
       const TransferResult.fail('请在桌面版还原。');

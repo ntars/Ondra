@@ -6,7 +6,7 @@ import 'package:crypto/crypto.dart';
 import '../../../../../app/active_session_directory_io.dart';
 import '../../../../../app/directory_boundary_io.dart';
 import '../../../../../app/full_export.dart';
-import '../../../../../app/bundled_runtime.dart';
+import '../../../../../app/withdrawal_transfer_io.dart';
 import '../../../../../app/restore_volume_io.dart';
 
 part 'profile_window_gate_io.dart';
@@ -171,42 +171,6 @@ class FullRestore {
     _shell.leave();
   }
 
-  Future<int> _receipts(String oldUser, [String? incomingUser]) async {
-    if (![
-      'ondra.db',
-      'jsonl-store/memory_tombstone.jsonl',
-      'transfer-withdrawals.json',
-    ].any((key) => File('$oldUser/$key').existsSync())) {
-      return 0;
-    }
-    final runtime = ondraBundledRuntime;
-    final tool =
-        receiptTool ??
-        (runtime == null
-            ? null
-            : (
-                node: runtime.nodePath,
-                script:
-                    '${runtime.profileDir}/node_modules/@ondra/cordis-plugin-ondra-memory-core/lib/transfer-withdrawals.js',
-              ));
-    if (tool == null) throw StateError('无法启动随包内核核对撤回记录。');
-    final result = await Process.run(
-      tool.node,
-      [
-        tool.script,
-        incomingUser == null ? 'inspect' : 'merge',
-        oldUser,
-        ?incomingUser,
-      ],
-      stdoutEncoding: utf8,
-      stderrEncoding: utf8,
-    );
-    if (result.exitCode != 0) {
-      throw StateError('无法核实旧资料的撤回记录，请保留两份资料。${result.stderr}');
-    }
-    return (jsonDecode(result.stdout as String) as Map)['count'] as int;
-  }
-
   Future<String> prepare(
     String source, {
     String? routes,
@@ -256,7 +220,7 @@ class FullRestore {
       if (!saved['incoming']!.values.any((s) => s != 'absent')) {
         throw const FormatException('没有可还原的数据');
       }
-      final count = await _receipts('${destination.path}/old/user');
+      final count = await transferWithdrawals('${destination.path}/old/user', receiptTool: receiptTool);
       await File('${destination.path}/record.json').writeAsString(
         jsonEncode({
           'external': external,
@@ -380,7 +344,7 @@ class FullRestore {
         );
         final user = '${projection.path}/user';
         await _copy('$root/$id/incoming/user', user);
-        await _receipts('$root/$id/old/user', user);
+        await transferWithdrawals('$root/$id/old/user', incomingUser: user, receiptTool: receiptTool);
         projectedDigest = await _digest(user);
       }
     }

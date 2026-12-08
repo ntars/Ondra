@@ -32,7 +32,7 @@ class BackupEngine {
   }) async =>
       const BackupOpResult(ok: false, message: '浏览器预览不能读写本机备份目录，请在桌面版里备份。');
 
-  Future<BackupOpResult> restore(String id) async =>
+  Future<BackupOpResult> restore(String id, {bool confirmedSameOwner = false}) async =>
       const BackupOpResult(ok: false, message: '浏览器预览不能还原到本机。');
 
   Future<BackupOpResult> delete(String id) async =>

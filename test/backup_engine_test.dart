@@ -13,6 +13,13 @@ import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_model.d
 ///
 /// 不用 mock 文件系统——这个引擎全部的难点都在「内容寻址 + 覆盖写 + 清理」
 /// 这三件事的先后顺序上，把它们换成一个假的目录结构，测出来的就不是它了。
+({String node, String script}) get receiptTool => (
+  node: Platform.environment['ONDRA_TEST_NODE'] ?? 'node',
+  script: File(
+    'plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-core/lib/transfer-withdrawals.js',
+  ).absolute.path,
+);
+
 void main() {
   late Directory tmp;
   late BackupEngine engine;
@@ -645,7 +652,7 @@ void main() {
       '-bail',
       database,
       statement,
-    ]);
+    ], stdoutEncoding:utf8, stderrEncoding:utf8);
     expect(result.exitCode, 0, reason: '${result.stderr}');
     return '${result.stdout}'.trim();
   }
@@ -708,6 +715,7 @@ void main() {
     var offline = false;
     var checks = 0;
     final guarded = BackupEngine(
+      receiptTool: receiptTool,
       home: tmp.path,
       now: engineClock,
       dataIsOffline: () {
@@ -733,6 +741,65 @@ void main() {
     );
   });
 
+  test('普通快照恢复旧记忆前须确认归属，并保留两份资料的撤回规则', () async {
+    final database = '${tmp.path}/user/ondra.db';
+    const old = '曾告诉你的那句话';
+    const other = '另一个已经撤回的地址';
+    await sql(database, '''
+      CREATE TABLE memory_fact(id TEXT, text TEXT, summary TEXT, evidence TEXT, source_raw_id TEXT);
+      CREATE TABLE memory_tombstone(fact_id TEXT);
+      INSERT INTO memory_fact VALUES('a','$old','','[]',NULL);
+      INSERT INTO memory_fact VALUES('b','$other','','[]',NULL);
+      INSERT INTO memory_tombstone VALUES('b');
+    ''');
+    final created = await engine.create();
+    expect(created.ok, isTrue, reason: created.message);
+    await sql(
+      database,
+      "DELETE FROM memory_tombstone; INSERT INTO memory_tombstone VALUES('a');",
+    );
+    await _write('prefs.json', 'current preferences');
+    final guarded = BackupEngine(
+      home: tmp.path,
+      receiptTool: receiptTool,
+      dataIsOffline: () => true,
+    );
+    final id = created.snapshotId!;
+    final denied = await guarded.restore(id);
+    expect(denied.needsOwner, isTrue, reason: denied.message);
+    expect(await _read('prefs.json'), 'current preferences');
+    expect(await sql(database, 'SELECT fact_id FROM memory_tombstone'), 'a');
+    expect((await guarded.load()).snapshots.length, 1);
+    final restored = await guarded.restore(id, confirmedSameOwner: true);
+    expect(restored.ok, isTrue, reason: restored.message);
+    expect(await sql(database, 'SELECT fact_id FROM memory_tombstone'), 'b');
+    expect(
+      await sql(database, "SELECT text FROM memory_fact WHERE id='a'"),
+      old,
+    );
+    final sidecar = '${tmp.path}/user/transfer-withdrawals.json';
+    expect(await File(sidecar).readAsString(), isNot(contains(old)));
+    final projector = File(
+      'plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-core/lib/dispatch-withdrawals.js',
+    ).absolute.uri;
+    final dispatch = await Process.run(
+      receiptTool.node,
+      [
+        '--input-type=module',
+        '-e',
+        "import {projectWithdrawals,readImportedWithdrawals} from '$projector'; "
+            "const messages=[{content:process.argv[2]}]; "
+            "console.log(projectWithdrawals({messages},readImportedWithdrawals(process.argv[1])).messages[0].content);",
+        sidecar,
+        '$old / $other / 新话',
+      ],
+      stdoutEncoding: utf8,
+      stderrEncoding: utf8,
+    );
+    expect(dispatch.exitCode, 0, reason: '${dispatch.stderr}');
+    expect(dispatch.stdout.toString().trim(), '［已忘记］ / ［已忘记］ / 新话');
+  });
+
   test('SQLite 各后缀及按文件头识别的库往返恢复，恢复前快照可回滚', () async {
     final databases = [
       'user/a.db',
@@ -756,6 +823,7 @@ void main() {
     }
     await _write('prefs.json', 'CURRENT');
     final guarded = BackupEngine(
+      receiptTool: receiptTool,
       home: tmp.path,
       now: engineClock,
       dataIsOffline: () => true,
@@ -807,6 +875,7 @@ void main() {
     expect(created.ok, isTrue, reason: created.message);
     await directory.delete(recursive: true);
     final guarded = BackupEngine(
+      receiptTool: receiptTool,
       home: tmp.path,
       now: engineClock,
       dataIsOffline: () => true,
@@ -842,6 +911,7 @@ void main() {
     expect(await File('$database-shm').exists(), isTrue);
     var offline = false;
     final guarded = BackupEngine(
+      receiptTool: receiptTool,
       home: tmp.path,
       now: engineClock,
       dataIsOffline: () => offline,
@@ -891,6 +961,7 @@ void main() {
       "BEGIN IMMEDIATE; INSERT INTO evidence VALUES ('uncommitted');",
     );
     final guarded = BackupEngine(
+      receiptTool: receiptTool,
       home: tmp.path,
       now: engineClock,
       dataIsOffline: () => true,
@@ -922,7 +993,10 @@ void main() {
     expect(exported.ok, isTrue, reason: exported.message);
     expect(await File('${exported.path}/prefs.json').readAsString(), 'CURRENT');
     expect(
-      await sql('${exported.path}/user/ondra.db', 'SELECT value FROM evidence;'),
+      await sql(
+        '${exported.path}/user/ondra.db',
+        'SELECT value FROM evidence;',
+      ),
       'current',
     );
     writer.stdin.writeln('ROLLBACK;');
@@ -941,6 +1015,7 @@ void main() {
     expect(created.ok, isTrue, reason: created.message);
     var checks = 0;
     final guarded = BackupEngine(
+      receiptTool: receiptTool,
       home: tmp.path,
       dataIsOffline: () {
         checks++;
@@ -1049,10 +1124,7 @@ void main() {
     for (final rel in ['prefs.json', 'ondra-snapshot.json']) {
       final out = await scratch('export-leaf');
       await Link('${out.path}/$rel').create(sentinel.path);
-      expect(
-        (await engine.exportTo(created.snapshotId!, out.path)).ok,
-        isTrue,
-      );
+      expect((await engine.exportTo(created.snapshotId!, out.path)).ok, isTrue);
       expect(await File('${out.path}/avatar.png').exists(), isFalse);
       expect(await sentinel.readAsString(), 'UNCHANGED');
     }

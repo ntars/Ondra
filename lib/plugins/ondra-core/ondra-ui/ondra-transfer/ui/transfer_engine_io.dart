@@ -80,6 +80,7 @@ class TransferEngine {
   }
   Future<RestoreState> inspectPending() => _restore.inspect();
   bool get restorePending => FileSystemEntity.typeSync(_restore.pending.path, followLinks:false) != FileSystemEntityType.notFound;
+  Future<T> withProfileWriteAccess<T>(Future<T> Function() action) => _restore.exclusive(action);
   void closeProfile() => _restore.close();
 
   Future<TransferResult> chooseEdition(String id, RestoreEdition side,{bool? sameOwner}) async {

@@ -24,6 +24,7 @@ import 'plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
 import 'plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport.dart';
 import 'plugins/ondra-core/ondra-ui/ondra-plugins/ui/plugins_client.dart';
 import 'plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_engine.dart';
+import 'plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_actions.dart';
 import 'plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_client.dart';
 
 Future<void> main() async {
@@ -86,6 +87,7 @@ Future<void> main() async {
     return;
   }
   settingsClient.load();
+  backupWriteAccess = transferEngine.withProfileWriteAccess;
 
   // 模型来源由 profile 里的 magpie 插件提供；Dart 侧不再持有模型配置，
   // 数据维护（备份恢复/清空/迁移）需要先停内核再动用户数据——把聊天

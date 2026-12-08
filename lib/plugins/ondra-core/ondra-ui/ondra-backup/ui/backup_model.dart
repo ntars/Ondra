@@ -407,12 +407,14 @@ class BackupOpResult {
     required this.message,
     this.snapshotId,
     this.path,
+    this.needsOwner = false,
   });
 
   final bool ok;
   final String message;
   final String? snapshotId;
   final String? path;
+  final bool needsOwner;
 
   const BackupOpResult.failure(String message)
     : this(ok: false, message: message);

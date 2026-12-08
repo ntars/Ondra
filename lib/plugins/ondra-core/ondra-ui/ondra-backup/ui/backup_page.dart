@@ -10,6 +10,7 @@ import '../../../../../design/skin.dart';
 import '../../../../../design/tokens.dart';
 import '../../ui/shell_state.dart';
 import 'backup_actions.dart';
+import 'backup_restore_dialog.dart';
 import 'backup_model.dart';
 import 'timeline/star_field.dart';
 import 'timeline/timeline_palette.dart';
@@ -111,7 +112,7 @@ class _BackupPageState extends State<BackupPage> {
             title: deleting ? '删除这份备份？' : '恢复这份备份？',
             body:
                 '${backupWhen(snapshot.createdAt)} · ${snapshot.fileCount} 个文件。'
-                '${deleting ? '删除后不可撤销；不会删除当前数据。' : '将覆盖同名数据，快照外文件保留；恢复前会先存底。SQLite 恢复尚需维护模式，当前会拒绝。'}',
+                '${deleting ? '删除后不可撤销；不会删除当前数据。' : '将覆盖同名数据，快照外文件保留；恢复前会先存底。恢复期间会暂停当前聊天。'}',
             actions: [
               const OndraDialogButton(label: '取消', value: false),
               OndraDialogButton(
@@ -297,7 +298,7 @@ class _BackupPageState extends State<BackupPage> {
           const SizedBox(height: 10),
           Text(
             '备份内容：人设与资料、记忆库、真实会话存档、模型目录、网页白名单、头像与偏好。'
-            '不含插件代码、内核装配层与密钥。SQLite 使用一致性副本；恢复须接入暂停内核的维护流程，当前拒绝。',
+            '不含插件代码、内核装配层与密钥。恢复记忆库时会先暂停聊天。',
             style: ondraText(10.5, color: s.ink25, height: 15 / 10.5),
           ),
         ],
@@ -344,7 +345,7 @@ class _BackupPageState extends State<BackupPage> {
           snapshot: overview.snapshots[i],
           busy: _busy,
           onRestore: () => _run(
-            () => backupRestore(overview.snapshots[i].id),
+            () => restoreSnapshotFromPage(context, overview.snapshots[i].id),
             confirm: () => _confirm(overview.snapshots[i], deleting: false),
           ),
           onExport: () => _export(overview.snapshots[i].id),

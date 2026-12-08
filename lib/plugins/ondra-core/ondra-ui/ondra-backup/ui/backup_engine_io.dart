@@ -7,6 +7,7 @@ import '../../../../../app/desktop_picker.dart';
 import '../../../../../app/home_dir.dart';
 import '../../../../../app/data_maintenance.dart';
 import '../../../../../app/sqlite_cli.dart';
+import '../../../../../app/withdrawal_transfer_io.dart';
 import 'backup_model.dart';
 import 'restore_consistency.dart';
 import '../../../../../../app/file_perms_io.dart';
@@ -14,10 +15,15 @@ import '../../../../../../app/file_perms_io.dart';
 /// 内容寻址的本机数据快照。先完整预检和捕获字节，最后发布清单。
 /// 不包含内核装配层、插件代码、凭据；清单不能授予额外的文件写入权限。
 class BackupEngine {
-  BackupEngine({String? home, DateTime Function()? now, this.dataIsOffline})
-    : home = home ?? '$ondraUserHome/.ondra',
-      _now = now ?? DateTime.now;
+  BackupEngine({
+    String? home,
+    DateTime Function()? now,
+    this.dataIsOffline,
+    this.receiptTool,
+  }) : home = home ?? '$ondraUserHome/.ondra',
+       _now = now ?? DateTime.now;
 
+  final ({String node, String script})? receiptTool;
   final String home;
   final DateTime Function() _now;
 
@@ -121,7 +127,7 @@ class BackupEngine {
     });
   }
 
-  Future<BackupOpResult> restore(String id) {
+  Future<BackupOpResult> restore(String id, {bool confirmedSameOwner = false}) {
     return _serial(() async {
       var written = 0;
       String? safetyId;
@@ -203,6 +209,53 @@ class BackupEngine {
             '清单外文件仍指向快照里没有的版本，先处理它再恢复。',
           );
         }
+        List<int>? receipts;
+        const receiptPath = 'user/transfer-withdrawals.json';
+        if (files.any(
+          (file) => _withdrawalInputs.contains(file.entry.path.toLowerCase()),
+        )) {
+          staging ??= await Directory.systemTemp.createTemp(
+            'ondra-withdrawal-restore-',
+          );
+          final receiptDir = '${staging.path}/receipts';
+          // Work only from the verified images. In particular a SQLite image has
+          // its committed WAL already folded in and cannot modify the live store.
+          for (final edition in [
+            (name: 'current', files: current),
+            (name: 'snapshot', files: files),
+          ]) {
+            final user = '${staging.path}/${edition.name}';
+            for (final item in edition.files.where(
+              (item) =>
+                  _withdrawalInputs.contains(item.entry.path.toLowerCase()),
+            )) {
+              final asset = File(
+                '$user/${item.entry.path.toLowerCase().substring(5)}',
+              );
+              await asset.parent.create(recursive: true);
+              await asset.writeAsBytes(item.bytes);
+            }
+            final count = await transferWithdrawals(
+              user,
+              receiptTool: receiptTool,
+            );
+            if (count == 0) continue;
+            if (!confirmedSameOwner) {
+              return const BackupOpResult(
+                ok: false,
+                needsOwner: true,
+                message: '这两份资料中有撤回记录。普通快照会保留本机快照外的内容。请确认两份资料属于同一个人。其他人的资料请用完整换机包单独还原。',
+              );
+            }
+            await transferWithdrawals(
+              user,
+              incomingUser: receiptDir,
+              receiptTool: receiptTool,
+            );
+          }
+          final merged = File('$receiptDir/transfer-withdrawals.json');
+          if (await merged.exists()) receipts = await merged.readAsBytes();
+        }
         // 恢复前不能裁剪快照；尤其不能把正在恢复的那份删掉。
         if (current.isNotEmpty) {
           safetyId = (await _publish(
@@ -212,7 +265,16 @@ class BackupEngine {
           )).id;
         }
         await _preflightRestoreTargets(boundary, files);
+        if (receipts != null) {
+          _requireDataOffline();
+          await _writeAtomic(boundary, receiptPath, receipts);
+        }
         for (final file in files) {
+          if (receipts != null &&
+              file.entry.path.toLowerCase() == receiptPath) {
+            written++;
+            continue;
+          }
           if (sources.isNotEmpty) _requireDataOffline();
           writing = file.entry.path;
           final source = sources[writing];
@@ -460,6 +522,15 @@ class BackupEngine {
     }
     return out;
   }
+
+  static const _withdrawalInputs = {
+    'user/ondra.db',
+    'user/transfer-withdrawals.json',
+    'user/jsonl-store/memory_tombstone.jsonl',
+    'user/jsonl-store/memory_fact.jsonl',
+    'user/jsonl-store/memory_revision.jsonl',
+    'user/jsonl-store/memory_raw.jsonl',
+  };
 
   static const _sqliteSidecars = ['-wal', '-shm', '-journal'];
   static bool _sqliteName(String path) =>
@@ -870,7 +941,7 @@ class BackupEngine {
       await file.rename(target.path);
       // 原子替换之后收紧权限：新建文件走 umask 是 644，同机其它用户可读。
       // 备份里可能包含对话日志、密钥配置等敏感内容，权限必须收紧。
-      await tightenFilePermissions(target);
+      tightenFilePermissions(target);
       // zip 条目带着快照时的 mtime；恢复后必须还给文件，否则旧会话在
       // 历史列表里被排到「今天」。只对备份/恢复链路传这个参数，普通
       // 配置写入不该被改时间。

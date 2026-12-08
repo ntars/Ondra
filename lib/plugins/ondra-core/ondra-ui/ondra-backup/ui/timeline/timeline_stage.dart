@@ -11,6 +11,7 @@ import '../../../../../../design/glyph.dart';
 import '../../../../../../design/motion.dart';
 import '../../../../../../design/tokens.dart';
 import '../backup_actions.dart';
+import '../backup_restore_dialog.dart';
 import '../backup_model.dart';
 import 'timeline_card.dart';
 import 'star_field.dart';
@@ -115,7 +116,7 @@ class _TimelineStageState extends State<TimelineStage> {
       return;
     }
     await _run(
-      () => backupRestore(target.id),
+      () => restoreSnapshotFromPage(context, target.id),
       confirm: () async =>
           await OndraDialog.show<bool>(
             context,
@@ -124,7 +125,7 @@ class _TimelineStageState extends State<TimelineStage> {
               body:
                   '${backupWhen(target.createdAt)} · ${target.fileCount} 个文件。'
                   '将覆盖同名数据，快照外文件保留；恢复前会先存底。'
-                  'SQLite 恢复尚需维护模式，当前会拒绝。',
+                  '恢复期间会暂停当前聊天。',
               actions: const [
                 OndraDialogButton(label: '取消', value: false),
                 OndraDialogButton(
