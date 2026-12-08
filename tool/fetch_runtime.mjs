@@ -48,11 +48,11 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createReadStream } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = fileURLToPath(new URL('..', import.meta.url));
 const PLUGIN = join(HERE, 'plugin-profile/node_modules/@ondra/cordis-plugin-ondra-magpie-llamacpp');
-const { validateManifestShape, MANIFEST_NAME, hashFileSha256 } = await import(`${PLUGIN}/lib/runtime.js`);
+const { validateManifestShape, MANIFEST_NAME, hashFileSha256 } = await import(pathToFileURL(join(PLUGIN, 'lib/runtime.js')));
 
 /** 手册接受的内置目录名（`runtime/<platform>-<arch>/`）。 */
 export const PLATFORM_KEYS = Object.freeze([
