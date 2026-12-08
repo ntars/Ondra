@@ -462,10 +462,10 @@ class ChatClient extends ChangeNotifier {
 
     // 这一轮是不是正常收尾。被作废 / 抛错时为 false，收尾时要把气泡撤掉。
     var answered = false;
+    final bubbles = <int, ChatMessage>{0: reply};
     try {
       // 段号 → 气泡。第 0 段就是 `reply` 本身，所以「内核不分条」时
       // 走的是完全一样的路径（`_segmentBubbles` 里永远只有一项）。
-      final bubbles = <int, ChatMessage>{0: reply};
       var totalChars = 0;
       // 能力探测：内核分条时按段收，否则整段当第 0 段（旧行为一模一样）。
       // 显式转型而不是 `is` 提升：`DshTransport` 与 `SegmentedTransport` 没有
@@ -488,6 +488,9 @@ class ChatClient extends ChangeNotifier {
         }
         var bubble = bubbles[chunk.segment];
         if (bubble == null) {
+          // 完整回复的各段可能在同一帧到达，依次显示才能看出是连续发来的消息。
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          if (stale()) return SendOutcome.superseded;
           // 新段：建新气泡。位置在最后，顺序就是段序。
           bubble = ChatMessage(role: ChatRole.assistant, text: '', streaming: true);
           _messages.add(bubble);
@@ -547,7 +550,8 @@ class ChatClient extends ChangeNotifier {
       // 位置和「通知」一样刻意：空回答与报错各有自己的分支，走到这里说明
       // 真的有一句话可以念。`unawaited` 是因为念不念都不该拖住发送结果——
       // 平台排一次 speak 要走进程间通信，等它会让气泡停在「发送中」。
-      unawaited(_maybeSpeak(reply));
+      final answer = bubbles.values.map((bubble) => bubble.text).join('\n\n');
+      unawaited(_maybeSpeak(answer));
       // 落盘放在「真的有一句话」之后：空回答与报错各有自己的分支，
       // 走到这里才是事实。写失败不影响这一轮的返回。
       lastPersist = _persistTurn(trimmed, bubbles.values.toList());
@@ -555,7 +559,6 @@ class ChatClient extends ChangeNotifier {
       return SendOutcome.sent;
     } catch (e) {
       if (stale()) return SendOutcome.superseded;
-      _messages.remove(reply);
       answered = false;
       // 一轮模型/网络异常不等于内核断线。把它同时写进离线原因和
       // 聊天记录会让同一条错误显示两遍，还给出不该有的「重连」。
@@ -585,8 +588,8 @@ class ChatClient extends ChangeNotifier {
       // 直接跳出去，后面那句 `_messages.remove(reply)` 根本走不到，
       // 界面上就会挂着一条永远处于「正在生成」的半截回答。
       // 收尾统一放 finally，两条出口（正常返回 / 提前 return / 抛错）都能覆盖。
-      if (!answered && reply.streaming && _messages.contains(reply)) {
-        _messages.remove(reply);
+      if (!answered) {
+        _messages.removeWhere(bubbles.containsValue);
       }
       // 只有当前这一轮能改 _busy。旧轮被插话后走到这里时，_busy 属于新那轮。
       if (!stale()) {
@@ -619,9 +622,9 @@ class ChatClient extends ChangeNotifier {
   ///
   /// 去重键用「轮次序号」而不是正文哈希：同一句话在不同轮次是两次真实的表达，
   /// 用正文哈希会把第二次也吞掉——那正好是用户最想要它念的场合。
-  Future<void> _maybeSpeak(ChatMessage reply) async {
+  Future<void> _maybeSpeak(String answer) async {
     if (!_speakReplies) return;
-    final paragraphs = planSpeech(reply.text, enabled: _speakReplies);
+    final paragraphs = planSpeech(answer, enabled: _speakReplies);
     if (paragraphs.isEmpty) return;
     final key = 'turn-$_turnSeq';
     if (!_spoken.claim(key)) return;
@@ -707,6 +710,7 @@ class ChatClient extends ChangeNotifier {
   /// 连磁盘上的历史一起清掉（隐私操作走这条）。
   Future<void> clearHistory() async {
     clear();
+    await lastPersist;
     await _history.clear();
     _historyLoaded = true;
     _historyDropped = 0;
@@ -826,6 +830,17 @@ class ChatChunk {
 
   @override
   String toString() => 'ChatChunk($segment, ${text.length} 字${replace ? ', replace' : ''})';
+}
+
+/// Each committed assistant text block is a bubble. Keep numbering across tool
+/// steps in the same turn so later messages cannot overwrite an earlier bubble.
+Stream<ChatChunk> chatChunksFromReplies(Stream<List<String>> replies) {
+  var segment = 0;
+  return replies.expand((blocks) => [
+    for (final text in blocks)
+      if (text.trim().isNotEmpty)
+        ChatChunk(segment: segment++, text: blocks.length == 1 ? text : text.trim()),
+  ]);
 }
 
 class ChatMessage {

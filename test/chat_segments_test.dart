@@ -163,6 +163,7 @@ void main() {
       expect(speaker.calls.length, 1);
       // 只念前两段，且合成一次调用。
       expect(speaker.calls.single.contains('第一句'), isTrue);
+      expect(speaker.calls.single.contains('第二句'), isTrue);
       expect(speaker.calls.single.contains('第三句。'), isFalse);
     });
   });
