@@ -7,8 +7,10 @@ on:
   pull_request:
     paths:
       - 'macos/**'
-      - 'lib/app/desktop_picker*'
-      - 'lib/app/platform_actions*'
+      - 'lib/app/**'
+      - 'lib/plugins/ondra-core/ondra-ui/ondra-chat/**'
+      - 'plugin-profile/**'
+      - 'tool/assemble_runtime.mjs'
       - 'lib/plugins/ondra-core/ondra-ui/ondra-browser/**'
       - 'tool/*macos*'
       - '.github/workflows/macos-desktop.yml'
@@ -41,6 +43,7 @@ jobs:
         run: |
           npm install -g '@deepseek-ai/dsh@0.2.2-rc.1'
           node tool/assemble_runtime.mjs
+          flutter test --no-pub test/bundled_kernel_test.dart
       - name: Build and verify the application on its declared minimum OS
         run: |
           ./tool/bundle_macos.sh
