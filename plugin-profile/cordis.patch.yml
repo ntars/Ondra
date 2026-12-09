@@ -388,6 +388,11 @@
       name: '@ondra/cordis-plugin-ondra-proactive-gate'
       inject:
         - ondra-path-layout
+    # §18.4 主动开口两阶段账本：inspect 只读、reserve/commit/release 分离，commit 须带送达回执。
+    - id: ondra-ledger
+      name: '@ondra/cordis-plugin-ondra-ledger'
+      inject:
+        - ondra-path-layout
     - id: ondra-proactive-quota
       name: '@ondra/cordis-plugin-ondra-proactive-quota'
       inject:
