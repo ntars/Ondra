@@ -88,6 +88,9 @@ final Map<String, List<OndraSettingTarget>> ondraSettingTargets = {
   'dialog.inferPreference': [
     const OndraSettingTarget(section: 'memory-dream', key: 'enable'),
   ],
+  'dialog.timeMode': [
+    const OndraSettingTarget(section: 'prompt-inject', key: 'time-mode'),
+  ],
   'dialog.replyLength': [
     const OndraSettingTarget(
       section: 'dialogue',
