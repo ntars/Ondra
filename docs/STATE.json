@@ -132,7 +132,7 @@
     "chat_history_test.dart 偶发判红已修复（_persistTurn unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红；ChatClient 露出 lastPersist，测试等它）。",
     "最新提交 feat(magpie) 在桌面设置中配置自定义模型 API（model_api_connection_io.dart + console_sheet.dart + check_model_hub.mjs）；fix(persona) 以 v4 消息内容块回传人设附件（persona_text_tool.js）——均通过门禁验证。",
     "【最终结论·2026-12-09 修正】此前「需官方 906MB dsh 运行时才能装配」的判断有误：agent-only 即可。随包 `runtime/macos-arm64` 为真装配（node 26 + dsh 0.2.2-rc.5 裁剪内核 + 93 个 @ondra 包）；新增 `tool/check_runtime_boot.mjs` 真跑 --version + --dump-config（93 插件、五新包在位），P8 ① 已可复跑验证并接入 gates.yml。门禁 105 项（88 .mjs + 17 .py）本地 macOS + ubuntu CI 全绿；flutter test macOS +871 / Windows CI 850 通过 0 失败；analyze 0 error；v1.0.2 已发布。真正剩余：W28–W30 需 Windows 宿主复现（命令工具/沙箱授权在官方 dsh 内核，非 Ondra 插件）；P8 ②③④ 与真机演示属排除环节；read_history/memory_fact 为可选增强，@ondra 插件可编辑源在仓内 plugin-profile/node_modules/@ondra（git 跟踪），但非手册钉死任务卡。",
-    "§18 全端共性问题新工程方案（主动开口·完整人设包·设置UI）：**S1 已完成**——`ondra-ledger` 两阶段账本 + 只读端口隔离，B-1..B-9 全绿（`tool/check_ledger.mjs`，37 断言：只读不落盘/四段分离/无回执不结算/幂等/超时回收/重启不丢/多端同值/读端口物理无写）。已接入 cordis.patch.yml 与种子清单（94 包）。**待施工**：S2 `ondra-impulse`（A-1..A-8）、S3 `ondra-folio`（F-1..F-7）、S4 `ondra-settings-catalog`（C-1..C-10）。UI Widget 按 §18.10 由用户团队负责，不在本仓范围。"
+    "§18 全端共性问题新工程方案：**S1 完成** `ondra-ledger`（B-1..B-9，`tool/check_ledger.mjs` 37 断言）；**S2 完成** `ondra-impulse`（A-1..A-8，`tool/check_impulse.mjs` 35 断言：空巡查零成本/恰一次成稿/沉默终态/失败不重发/三取一不丢/按意图分条/镜像幂等/rescue 回收）。两插件已接入 cordis.patch.yml 与种子清单（95 包）。**待施工**：S3 `ondra-folio`（F-1..F-7）、S4 `ondra-settings-catalog`（C-1..C-10）。UI Widget 按 §18.10 由用户团队负责，不在本仓范围。"
   ],
   "updatedAt": "2026-12-09",
   "testStatus": "+871 ~5: All tests passed!",
@@ -230,13 +230,14 @@
     "纠正「装配需 906MB 官方 dsh」误判（2026-12-09）：用户指出插件内核源码本就在仓内、运行时只取 agent 即可。核实 runtime/macos-arm64 即 agent-only 真装配（node 26 + dsh 0.2.2-rc.5 裁剪内核 + 93 @ondra 包）；新增 check_runtime_boot.mjs 门禁真跑 --version + --dump-config 验证 P8 ①，接入 gates.yml（无平台时 SKIP 退出 0）。@ondra 插件可编辑源在仓内 plugin-profile/node_modules/@ondra（git 跟踪）。",
     "实现 read_history 模型侧工具入口（2026-12-09，纠正「本仓无工具注册通道」旧结论）：memory-recall 已有 explain_memory_recall 走 ctx.inject(['tools'])，同通道注册 read_history→service.readHistory，五把锁不绕；新增 check_read_history_tool 门禁 25 断言并接入 gates.yml。memory_fact 会话切分确认为 history-window 的刻意退化（memory_fact 无 session_id），列为可选增强。",
     "复核 filter-chain 禁用问题并纠正结论（2026-12-09）：release 各平台（windows/macos/android）都装 DSH_VERSION=0.2.2-rc.1，与 filter-chain@2.1.2 的精确依赖 @deepseek-ai/dsh-llm@0.2.2-rc.1 一致——**正式包无需任何豁免、从未被禁用**。所谓「禁用」只发生在本机：本机全局 dsh=0.2.2-rc.5，assemble 出的 runtime/macos-arm64 为 rc.5，而 compatibility.json 是老值，才触发 dsh 的精确版本不匹配禁用（dump-config 查不出，真实 mount 才现形）。改法：compatibility.json 设为覆盖本机所有随包 dsh 版本的超集（0.2.1-rc.3 + 0.2.2-rc.5）；check_runtime_boot 由「单版本推导相等」改为「逐本机随包 dsh 版本覆盖核对」+「真实 mount 无禁用行」，负向测试两路均可复现 FAIL。release 用 rc.1 精确匹配，不受影响。",
-    "新增 §18 S1：`ondra-ledger` 两阶段记账插件（90 mjs + 17 py 门禁全绿）。把「能不能说/占位/说完」拆成 inspect/reserve/commit/release；inspect 只读绝不落盘（B-1 mtime 断言）、commit 须带送达回执（B-4）、used 与 reserved 永不合并、状态落 user/ledger.json（0600 原子写）。新门禁 tool/check_ledger.mjs 覆盖 B-1..B-9 + 读端口隔离 + 装配注册。"
+    "新增 §18 S1：`ondra-ledger` 两阶段记账插件（90 mjs + 17 py 门禁全绿）。把「能不能说/占位/说完」拆成 inspect/reserve/commit/release；inspect 只读绝不落盘（B-1 mtime 断言）、commit 须带送达回执（B-4）、used 与 reserved 永不合并、状态落 user/ledger.json（0600 原子写）。新门禁 tool/check_ledger.mjs 覆盖 B-1..B-9 + 读端口隔离 + 装配注册。",
+    "新增 §18 S2：`ondra-impulse` 主动开口机会编排（91 mjs + 17 py 全绿）。一次机会状态机 idle→inspect(只读)→chosen→model.complete(恰一次)→reserve→send→commit→mirror；Inspection.modelCalls/writes 为字面量 0；Outcome 五终态穷举；发送失败 fail-closed 释放且同 tickId 不重发；沉默即终态不追问；rescue 把悬预留交账本 sweep 回收不补发。端口按软依赖处理（缺模型/账本即 blocked/silenced 并打日志）。"
   ],
   "health": {
     "baseline": {
       "flutterTest": "+871 ~5: All tests passed!",
       "flutterAnalyze": "13 info / 0 error / 0 warning",
-      "gatesMjs": 90,
+      "gatesMjs": 91,
       "gatesPy": 17,
       "windowsTest": "850 passed / 26 skipped / 0 failed (run 48264986187)",
       "runtimeBoot": "macos-arm64 agent-only：--version 0.2.2-rc.5 + dump-config 93 @ondra / 五新包在位 + compatibility.json 覆盖本机随包 dsh 版本（macos rc.5 + closure rc.3）+ 真实 mount 无插件行被禁用（18 断言）",

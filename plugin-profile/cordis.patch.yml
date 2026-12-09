@@ -393,6 +393,11 @@
       name: '@ondra/cordis-plugin-ondra-ledger'
       inject:
         - ondra-path-layout
+    # §18.3 主动开口机会编排：定时检查→选题→恰一次成稿→记账→投递→镜像。
+    - id: ondra-impulse
+      name: '@ondra/cordis-plugin-ondra-impulse'
+      inject:
+        - ondra-ledger
     - id: ondra-proactive-quota
       name: '@ondra/cordis-plugin-ondra-proactive-quota'
       inject:
