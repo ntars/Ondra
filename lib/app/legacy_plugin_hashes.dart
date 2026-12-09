@@ -15,6 +15,9 @@ const legacyPluginHashes = <String, Set<String>>{
   'node_modules/@ondra/cordis-plugin-ondra-asr/lib/transport.js': {
     'f3bd32a934a3de57d41e92c7bcbafacf57f0a67dee28de3a88fa5aa20baa5c7c',
   },
+  'node_modules/@ondra/cordis-plugin-ondra-boot-settle/lib/index.js': {
+    'd08c556d7b25479973d2667f02e269d7d30c166d6f92fde2e29d316df9de500d',
+  },
   'node_modules/@ondra/cordis-plugin-ondra-bot-core/lib/event.js': {
     '8fbddabcc6de28c6f6849d6b582a60399edd38fceddf6fb450ea1befb8eb3410',
   },

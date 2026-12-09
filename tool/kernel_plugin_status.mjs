@@ -12,6 +12,12 @@ export function installPluginStatus(root) {
   }
   const boot = module('dsh-app-boot');
   replace(boot, 'export { FAIL_LOUD_RELEASE_TIMEOUT_MS,', 'export { pluginState as ondraPluginState };\n');
+  // Construct a local, unregistered wire adapter with the SDK's own
+  // validation. Registering a second complete pi-ai plugin would duplicate
+  // its catalog and prevent GGUF fallback while a user API is configured.
+  const piAi = module('dsh-llm-pi-ai');
+  replace(piAi, 'export { Config, PiAiAdapter,',
+      'export { resolveProfiles as ondraResolveProfiles };\n');
   const server = module('dsh-sdk-jsonrpc-server');
   replace(server, 'case "initialize": return this.initialize(params);', `case "ondra/reminders/receipts": {
                 if (!this.initialized) throw new Error("Initialize the SDK first");

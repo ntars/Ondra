@@ -567,6 +567,9 @@ void main() {
   });
 
   test('环境同时隔离 HOME 日志、DSH_HOME、PATH 和启动参数', () async {
+    final automatic = File('${fixture.home.path}/custom-kernel/profiles/ondra/desktop-model.patch.yml');
+    automatic.parent.createSync(recursive: true);
+    automatic.writeAsStringSync('[]');
     final transport = fixture.transport(
       dshHome: '${fixture.home.path}/custom-kernel',
     );
@@ -577,7 +580,7 @@ void main() {
     expect(start['home'], fixture.home.path);
     expect(start['dshHome'], '${fixture.home.path}/custom-kernel');
     expect(start['marker'], 'isolated');
-    expect(start['args'], ['--fixture-argument', '--profile', 'ondra']);
+    expect(start['args'], ['--fixture-argument', '--profile', 'ondra', '--patch', automatic.path]);
     final separator = Platform.isWindows ? ';' : ':';
     expect(
       (start['path'] as String).split(separator).first,

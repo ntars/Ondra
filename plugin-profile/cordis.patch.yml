@@ -551,7 +551,6 @@
           # targets 里重启它们，反而在 restart 的作用域里取不到服务
           # （实测：重启后的 lexicon 实例立刻报「路径服务未装载」）。
           # 所以这三个移出名单，只留仍靠软依赖抢跑的插件。
-          - magpie
           - ondra-memory-extract
           - ondra-memory-dream
           - ondra-dialogue
