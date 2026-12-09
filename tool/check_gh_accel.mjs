@@ -24,6 +24,9 @@ const R = await load('rules.js');
 const S = await load('settings.js');
 const A = await load('adapter.js');
 const { GhAccelService } = await load('service.js');
+// 直接加载入口，防止「门禁只测分模块、入口重导出写错」这类装配时才炸的问题
+// （v1.0.3 发布首次装配自检就在 `SETTINGS_DEFAULTS` 重导出上判红）。
+const I = await load('index.js');
 
 let ok = 0;
 const fails = [];
@@ -38,6 +41,13 @@ const eq = (label, actual, expected) => {
 const log = { info() {}, warn() {}, debug() {}, error() {} };
 
 try {
+    // ── 入口模块可完整链接（装配自检会 import 这个入口）──────────────────
+    {
+        check('index.js 可完整链接', typeof I.name === 'string' && I.name === 'ondra-gh-accel');
+        check('index.js 重导出 SETTINGS_DEFAULTS', I.SETTINGS_DEFAULTS?.enabled === false);
+        check('index.js 重导出 GhAccelService', typeof I.GhAccelService === 'function');
+    }
+
     // ── G1：只加速 GitHub 三个根域 ───────────────────────────────────────
     {
         eq('G1 域名清单 12 条', Object.keys(T.HOST_RULES).length, 12);
