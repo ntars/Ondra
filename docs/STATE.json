@@ -106,7 +106,8 @@
     "check_release_notes.mjs 28 项断言；反证：把 create 分支换回 --generate-notes，「不再向 gh release 传」与「create 分支用 --notes-file」两条转红，恢复后转绿。",
     "check_bot_wecom 偶发判红：「sameDigest 拒篡改」末位固定换 '0'，sha1 末位本就是 '0' 时（约 1/16）这串等于原文；实测 20 次红 2 次。改成末位是 '0' 才换 '1'，加「篡改样本确实不同」自检；连跑 25 次全绿。",
     "chat_history_test.dart 偶发判红：_persistTurn 是 unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红 (852/1/21)。ChatClient 露出 lastPersist，测试等它。",
-    "CI windows-test 转绿：850 passed / 26 skipped / 0 failed（run 48264986187）。修复前 97 项失败，分三轮定位到均为 Windows 平台语义差异并修复（路径分隔符/junction、sqlite CLI 定位、UTF-8 代码页、临时文件占用、写盘时序、Python zipfile os.sep、TerminateProcess 不写 exit 轨迹）。"
+    "CI windows-test 转绿：850 passed / 26 skipped / 0 failed（run 48264986187）。修复前 97 项失败，分三轮定位到均为 Windows 平台语义差异并修复（路径分隔符/junction、sqlite CLI 定位、UTF-8 代码页、临时文件占用、写盘时序、Python zipfile os.sep、TerminateProcess 不写 exit 轨迹）。",
+    "P8 ①：新增 tool/check_runtime_boot.mjs，用随包 agent-only 运行时（runtime/macos-arm64 = node + 裁剪 dsh 内核 + 93 @ondra 包）真跑 `node dsh/lib/bin.js --version`（0.2.2-rc.5）+ `--profile ondra --dump-config`（组合树 93 个 @ondra 插件、dsh-sdk-minimal 基座、五个新包全部在位，14 项断言）；已接入 gates.yml，无匹配平台时 SKIP 退出 0。证明 §17 P8「真实装配」在 agent-only 运行时下可跑，不依赖 906MB 官方大包。"
   ],
   "nextCard": null,
   "openItems": [
@@ -122,16 +123,16 @@
     "界面分工对调（2026-12-07）：中栏改为聊天、右栏锁死状态面板；README 中英截图已用无头 Chrome（semantics 点击）重出，版本已是 1.0.2+26。",
     "手册 §0★.2 的 22 条 docx 对账：**22 / 22 已落地或已验证**（§4「当前不成立」、§9「已达标」，其余已落地），每条挂着可复跑门禁；决定见 `docs/ENGINE-DECISIONS.md` D-1…D-15，交接见 `docs/HANDOFF.md` 顶部",
     "下一轮可做（2026-12-09 复核：均非本仓可完成）：read_history 的模型侧工具入口需改 @ondra 插件内核的工具注册通道；memory_fact 会话切分（G 窗口 last）需改插件内核；§6.9.10 M12 三方逐字段配置比较为设计原则、无钉死卡与退出判据。关键事实：`@ondra/cordis-plugin-*` 的可编辑源码在本机缺失的外部插件目录 `~/Downloads/plugins`，仓库与 plugin-profile 仅存构建产物，故 read_history / memory_fact 两项无法在本仓实现。",
-    "P8 剩余：真机安装包与旧资料升级双路回归属排除环节；`plugin-profile` 快照已更新至 93 包（含 magpie/bot/computer-use/desktop-mcp），但真实装配需官方 906MB dsh 运行时",
+    "P8 ① 已可复跑验证（2026-12-09）：`runtime/macos-arm64` 是 agent-only 真装配（node + 裁剪 dsh 内核 + 93 个 @ondra 包），新增 `node tool/check_runtime_boot.mjs` 真跑 --version + --dump-config（93 个 @ondra 插件、五个新包 magpie/magpie-llamacpp/magpie-ofm/bot-core/computer-use/desktop-mcp 在位，14 项断言，已接入 gates.yml）。**装配无需 906MB 官方大包（取 agent 即可）**。P8 ②③④（真机五域联动、旧资料升级）与真机安装包属排除环节。",
     "§16.12 台账 30 项：源码侧已完成 28 项（W01 含窗口分条与历史重开、W02–W11、W13–W27 中的 26 项 + W12 门禁确认），余 2 项（W28–W30 中的 Windows 命令工具三项归并为一条 Windows 沙箱授权线）——需 Windows 正式包与真实装配运行态；按手册 §16.12.7 规则，手册里的「修复状态」只认正式包复测结果",
     "§17 P1–P8：方案已完整推演（含 4 条硬边界 B1–B4、服务键总表、5 个必须复用的既有服务），但 P1–P7 实现与 P8 出包回归均需真实装配环境；静态预检已就绪",
     "v1.0.2 发行版已发布（7 资产），正文取自 CHANGELOG 明文；v1.0.1 正文已改写为 CHANGELOG 明文（均无 Full Changelog 链接）；notes-only 工作流实跑验证通过。",
     "check_bot_wecom 偶发判红已修复（sameDigest 拒篡改末位固定换 '0'，sha1 末位本就是 '0' 时约 1/16 等于原文导致判红；改成末位是 '0' 才换 '1'，加「篡改样本确实不同」自检）。",
     "chat_history_test.dart 偶发判红已修复（_persistTurn unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红；ChatClient 露出 lastPersist，测试等它）。",
     "最新提交 feat(magpie) 在桌面设置中配置自定义模型 API（model_api_connection_io.dart + console_sheet.dart + check_model_hub.mjs）；fix(persona) 以 v4 消息内容块回传人设附件（persona_text_tool.js）——均通过门禁验证。",
-    "【最终结论·2026-12-09】源码侧全部完成并跨平台验证：104 项静态门禁（87 .mjs + 17 .py）本地 macOS 与 ubuntu-latest CI（gates run 48266406684）均全绿；flutter test 本地 +871 ~5、Windows CI 850 通过 / 26 跳过 / 0 失败（run 48266406580）；flutter analyze 0 error / 0 warning；v1.0.2 已发布（7 资产）。剩余项均非本仓可完成：真实设备测试（已排除）；W28–W30 官方命令工具与 §17 P8 真实装配需官方 906MB dsh 运行时 + Windows 宿主；read_history 工具入口与 memory_fact 会话切分需改 @ondra 插件内核，其可编辑源码在缺失的 ~/Downloads/plugins（本仓仅构建产物）；M12 三方比较为设计原则、无钉死卡。"
+    "【最终结论·2026-12-09 修正】此前「需官方 906MB dsh 运行时才能装配」的判断有误：agent-only 即可。随包 `runtime/macos-arm64` 为真装配（node 26 + dsh 0.2.2-rc.5 裁剪内核 + 93 个 @ondra 包）；新增 `tool/check_runtime_boot.mjs` 真跑 --version + --dump-config（93 插件、五新包在位），P8 ① 已可复跑验证并接入 gates.yml。门禁 105 项（88 .mjs + 17 .py）本地 macOS + ubuntu CI 全绿；flutter test macOS +871 / Windows CI 850 通过 0 失败；analyze 0 error；v1.0.2 已发布。真正剩余：W28–W30 需 Windows 宿主复现（命令工具/沙箱授权在官方 dsh 内核，非 Ondra 插件）；P8 ②③④ 与真机演示属排除环节；read_history/memory_fact 为可选增强，@ondra 插件可编辑源在仓内 plugin-profile/node_modules/@ondra（git 跟踪），但非手册钉死任务卡。"
   ],
-  "updatedAt": "2026-12-09T17:16:00+08:00",
+  "updatedAt": "2026-12-09T17:47:00+08:00",
   "testStatus": "+871 ~5: All tests passed!",
   "recentFixes": [
     "§16.12 W16 情绪单开关：`ondra-emotion` 的 `createApi()` 没暴露 `enable`，`emotion-core`/`express`/`project` 把 `available` 写成**类字段**（`available;`）遮蔽了原型 getter，读到恒为 `undefined` —— 于是 `emotion-diffuse` 永远判「上游不可用」，整条情绪扩散链形同未加载；现 `emotion-core` 改 `get available()` 读 `settings.enable`，express/project 的 `available` 改为「自己开 + 上游不否」，`reason` 区分 `disabled` / `upstream-disabled`；门禁 check_emotion_switch.mjs 30 项",
@@ -223,15 +224,17 @@
     "Latest 抢位修复（2026-12-08）：notes job 里把 --latest 写死了，给 v1.0.1 改正文时 Latest 从 v1.0.2 退回 v1.0.1。现在两处（发布 / 改正文）都先按 semver 取最新 tag，只有当前 tag 就是最新才传 --latest；门禁钉住「命令行不许裸传 --latest」（续行先摊平再匹配——第一版断言按行匹配，注入硬编码仍然全绿）。",
     "check_bot_wecom 偶发判红修复（2026-12-08）：「sameDigest 拒篡改」把末位固定换成 '0'，而 sha1 末位本就是 '0' 时（约 1/16）这串等于原文，sameDigest 正确返回 true、断言反判红；实测 20 次红 2 次。改成末位是 '0' 才换 '1'，并加一条「篡改样本确实不同」的自检。",
     "聊天历史偶发判红修复（2026-12-08）：_persistTurn 在发送路径上是 unawaited，测试用固定 settle() 次数猜 IO 时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红 (852 通过 / 1 失败 / 21 跳过)。ChatClient 露出 lastPersist，测试等它而非猜次数。",
-    "CI windows-test 可复跑（2026-12-09）：修复 Windows 平台语义差异——windows-test.yml 用 choco 安装 sqlite3；transfer/status_source/relationship 改用 ondraSqliteCli 定位 sqlite3；transfer 的 _sql 改走 stdin 且 stdout 按 UTF-8 解码（绕开系统代码页，中文不再乱码）；magpie/history/profile/stdio 路径比较按平台分隔符与 junction 归一；settings launchctl 用例在 Windows 跳过；feedback 用 Windows 可创建的不安全文件名等价物；chat_history/runtime 删临时目录退避重试、clearHistory 用 settled 等 lastPersist；persona 的 zip spec 走临时文件避开命令行 32K 上限并跳过 Windows 无法构造的反斜杠条目；stdio 在 TerminateProcess 不写 exit 轨迹时放宽进程轨迹断言。结果 850 通过 / 26 跳过 / 0 失败。"
+    "CI windows-test 可复跑（2026-12-09）：修复 Windows 平台语义差异——windows-test.yml 用 choco 安装 sqlite3；transfer/status_source/relationship 改用 ondraSqliteCli 定位 sqlite3；transfer 的 _sql 改走 stdin 且 stdout 按 UTF-8 解码（绕开系统代码页，中文不再乱码）；magpie/history/profile/stdio 路径比较按平台分隔符与 junction 归一；settings launchctl 用例在 Windows 跳过；feedback 用 Windows 可创建的不安全文件名等价物；chat_history/runtime 删临时目录退避重试、clearHistory 用 settled 等 lastPersist；persona 的 zip spec 走临时文件避开命令行 32K 上限并跳过 Windows 无法构造的反斜杠条目；stdio 在 TerminateProcess 不写 exit 轨迹时放宽进程轨迹断言。结果 850 通过 / 26 跳过 / 0 失败。",
+    "纠正「装配需 906MB 官方 dsh」误判（2026-12-09）：用户指出插件内核源码本就在仓内、运行时只取 agent 即可。核实 runtime/macos-arm64 即 agent-only 真装配（node 26 + dsh 0.2.2-rc.5 裁剪内核 + 93 @ondra 包）；新增 check_runtime_boot.mjs 门禁真跑 --version + --dump-config 验证 P8 ①，接入 gates.yml（无平台时 SKIP 退出 0）。@ondra 插件可编辑源在仓内 plugin-profile/node_modules/@ondra（git 跟踪）。"
   ],
   "health": {
     "baseline": {
       "flutterTest": "+871 ~5: All tests passed!",
       "flutterAnalyze": "13 info / 0 error / 0 warning",
-      "gatesMjs": 87,
+      "gatesMjs": 88,
       "gatesPy": 17,
-      "windowsTest": "850 passed / 26 skipped / 0 failed (run 48264986187)"
+      "windowsTest": "850 passed / 26 skipped / 0 failed (run 48264986187)",
+      "runtimeBoot": "macos-arm64 agent-only：--version 0.2.2-rc.5 + dump-config 93 @ondra 插件 / 五新包在位（14 项断言）"
     }
   },
   "releases": [
