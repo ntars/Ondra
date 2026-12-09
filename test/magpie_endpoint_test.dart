@@ -73,7 +73,13 @@ void main() {
   group('magpieEndpointPath', () {
     test('默认落在 ~/.ondra/magpie-endpoint.json', () {
       final path = magpieEndpointPath(home: '/home/tester');
-      expect(path, '/home/tester/.ondra/magpie-endpoint.json');
+      // 路径拼接走 Platform.pathSeparator（Windows 上是 `\`），断言也用平台方法，
+      // 否则这条用例只在 POSIX 上成立。
+      expect(
+        path,
+        '/home/tester${Platform.pathSeparator}.ondra'
+        '${Platform.pathSeparator}magpie-endpoint.json',
+      );
     });
   });
 

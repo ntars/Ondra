@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ondra/design/theme.dart';
+import 'package:ondra/app/sqlite_cli.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/ambient_rail.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/relationship_reading.dart';
 
@@ -150,8 +151,12 @@ insert into relationship (peer_id, trust, stage, known_days, first_seen_at, upda
   });
 }
 
+String get _sqliteCli =>
+    ondraSqliteCli ??
+    (throw StateError('缺少 sqlite3 命令行工具：关系读数真库测试需要它'));
+
 Future<void> _runSql(String dbPath, String sql) async {
-  final p = await Process.start('/usr/bin/sqlite3', [dbPath]);
+  final p = await Process.start(_sqliteCli, [dbPath]);
   p.stdin.write(sql);
   await p.stdin.close();
   final code = await p.exitCode;
