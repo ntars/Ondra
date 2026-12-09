@@ -54,7 +54,7 @@
 
 - ZIP 双路径验收、真实设备配对、截图重渲染、七日日记、长梦、宠物窗、千条导出
 - 真实 GGUF 导入、真实平台登录与发送、真实 webhook 回调
-- §16.12 W28–W30：Windows writable-workspace `grantWrite`、Bash 发现/试启动、PowerShell 超时埋点——上游 dsh 内核与 Windows 官方包
+- §16.12 W28–W30：Windows writable-workspace `grantWrite`、Bash 发现/试启动、PowerShell 超时埋点——上游 MIT 源码已随仓（`vendor/dsh/`，见 `tool/check_dsh_vendored_kernel.py`），最终判定仍需 Windows 正式包复测
 - §17 P8：装配产物需要 14 个上游包与官方 906MB 运行时；静态预检已就绪，真实装配属真机项
 
 逐项细节见 [kernel-replication-evidence.md](kernel-replication-evidence.md)、[STATE.json](STATE.json)、[HANDOFF.md](HANDOFF.md)。
