@@ -236,8 +236,11 @@ bool setOndraFontChoice(String choice) {
   return true;
 }
 
-/// 主字体族。`misans` 用随包字体；其余选项显式点名系统中文字体，
-/// 缺字体时仍沿 [ondraFontFallback] 回退。
+/// 随包字体的资产路径。只有这一处写文件名；测试与文档都引它。
+const String ondraFontAsset = 'assets/fonts/MiSansVF.ttf';
+
+/// 主字体族。`misans` 用随包官方原版 MiSans（构建期打进包）；其余选项
+/// 显式点名系统中文字体。生僻字的覆盖仍由 [ondraFontFallback] 兜住。
 String get ondraFontFamily => switch (_ondraFontChoice) {
   'sans' => 'Microsoft YaHei',
   'serif' => 'Songti SC',
@@ -245,8 +248,8 @@ String get ondraFontFamily => switch (_ondraFontChoice) {
   _ => 'MiSans',
 };
 
-/// 字体回退链：内嵌 MiSans 只收了界面用字，生僻字、符号与
-/// 仓库未附带字体文件的情况都靠这条链兜住。
+/// 字体回退链：随包 MiSans 覆盖常用字（官方全量约 2.9 万字），但 CJK 扩展 B
+/// 及以后的生僻字不在其中，仍靠这条链兜住——这是覆盖问题，不是加载问题。
 ///
 /// 顺序按「目标平台默认中文字体」排：macOS 的苹方、iOS 的冬青黑、
 /// Windows 的微软雅黑、Linux 的思源黑。**这是唯一真源**，主题层与

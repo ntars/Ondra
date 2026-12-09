@@ -230,7 +230,7 @@ chat 链路上游 `deepseek-official` 与 `magpie` 两条路由由装配层声�
 | 默认走本机网关 magpie | 聊天不联外网；`apiKeyEnv` 必须有值，否则 pi-ai 的手工路由在凭据解析阶段直接失败 |
 | 装配层开关改注释而非数据库 | 装配层是内核唯一入口，改动必须可回滚：写前留 `.bak`，先写临时文件再改名 |
 | 恢复只覆盖不删除 | 「快照里没有」既可能是当时没这个文件，也可能不在备份范围；分不清就不删，且恢复前先存 `preRestore` 快照 |
-| 字体不入库 | MiSans 子集受字体许可限制（禁改编、禁分发副本），构建时可选生成，缺失时降级到系统字体 |
+| 字体随仓库分发 | 官方原版 MiSansVF.ttf（未改一字节）构建期打进包；不裁剪、不转格式；生僻字走回退链 |
 
 ---
 
@@ -478,7 +478,7 @@ Ondra/
 ├── macos/                        原生窗口入口（无标题栏、960×600）
 ├── assets/                       品牌、人设、图标
 ├── docs/                         design-notes.md、platforms.md
-├── tool/                         dev.sh、icons.sh、subset_font.sh、typecheck_plugins.sh
+├── tool/                         dev.sh、icons.sh、typecheck_plugins.sh
 └── test/                         814 pass / 4 skip（`flutter test`）
 ```
 
@@ -611,7 +611,7 @@ Copyright © 2024-2026 星玖工作室 Ntarstudio. Licensed under Apache-2.0 / M
 | dsh 内核 | 对话与工具调用 | 随上游 |
 | Flutter 运行时依赖 | 界面与渲染 | BSD-3-Clause |
 | lucide 图标 | 界面图标 | ISC |
-| MiSans 子集 | 中文字形（不入库，可选生成） | MiSans 字体许可 |
+| MiSans | 中文字形（随仓库分发，官方原版） | MiSans 字体许可 |
 
 完整清单、字体限制说明与商标条款见 [NOTICE](NOTICE)。
 

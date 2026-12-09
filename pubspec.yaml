@@ -46,13 +46,19 @@ flutter:
     # 插件清单：真源兜底；运行时接通后改由 Cordis 宿主下发。
     - assets/plugins/
     - assets/personas/oh-jingjing/references/
-    # 字体目录：只声明目录，不声明具体文件。
-    # MiSans 许可禁止再分发字体副本，所以仓库里没有 .ttf（只留 .gitkeep 占位）；
-    # 在 `fonts:` 段声明具体文件的话，文件缺失会让 `flutter build` 直接失败，
-    # 就降级不了。这里声明目录 + `lib/design/font_face.dart` 运行时加载：
-    # 有字体就装上，没有就整个应用降级到系统字体，构建和功能都不受影响。
-    # 生成方式见 tool/subset_font.sh。
-    - assets/fonts/
+    # 字体不再用目录通配声明。整目录声明会把 20 MB 的 ttf 再登记一次，
+    # 与下面的 fonts: 段重复；不同 Flutter 版本对重复登记是否合并去重
+    # 并不一致——不赌。这里只列要读给用户看的三个文本。
+    - assets/fonts/LICENSE-MiSans.txt
+    - assets/fonts/FONT-SOURCE.txt
+    - assets/fonts/README.md
     # 界面语言包。键是简体中文原文，值是译文，缺条目回落原文。
     # 装载逻辑见 `lib/app/i18n.dart`（含为什么用原文当键的说明）。
     - assets/locales/
+  # 随包界面字体：官方原版 MiSansVF.ttf（未改一字节），构建期打进包，不走运行时 FontLoader。
+  # family 的值必须与 tokens.dart 的 ondraFontFamily('MiSans') 一致；单文件、单家族，
+  # 不分 weight 档——官方 VF 用 fvar 轴（wght 150–700，含 330/380），由 ondraVariation() 给轴值。
+  fonts:
+    - family: MiSans
+      fonts:
+        - asset: assets/fonts/MiSansVF.ttf

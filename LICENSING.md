@@ -44,7 +44,7 @@ Copyright (c) 2024-2026 星玖工作室 Ntarstudio
 | `assets/brand/` 品牌名称、Logo、界面设计 | **保留所有权利** | 不随代码许可授予 |
 | `assets/personas/` 人设包文本 | **保留所有权利** | 创作内容，非代码 |
 | `assets/icons/` | **保留所有权利** | 其中 30 枚取自 Lucide（ISC），见 [`NOTICE`](./NOTICE) 第五节 |
-| `assets/fonts/` | **不含字体文件** | 只有 `.gitkeep` 占位，见 §2.1 |
+| `assets/fonts/` | 官方原版 MiSansVF.ttf（约 20 MB） | 随仓库分发，见 §2.1 |
 
 ## 二、第三方框架
 
@@ -52,16 +52,13 @@ Copyright (c) 2024-2026 星玖工作室 Ntarstudio
 版权归其作者，**许可证为 MIT**，不适用本仓库的分层授权。其 `LICENSE` 文件已随目录保留。
 本项目不打散、不改写其代码，仅原样引入以便与上游一比一同步。
 
-### 2.1 字体不在本仓库中
+### 2.1 字体随仓库分发
 
-`assets/fonts/` 只有 `.gitkeep` 占位，**不含任何字体文件**。
+`assets/fonts/MiSansVF.ttf` 是官方原版 MiSans 可变字体，**随仓库分发、未改一字节**，构建期经 `pubspec.yaml` 的 `fonts:` 段打进包。
 
-界面字体 MiSans 的许可协议第 2 条第 2、3 款禁止「改编或二次开发」与「单独再分发
-字体软件或其任何副本」；子集化与随公开仓库分发同时触碰这两条。因此字体由使用者
-在本机用 `tool/subset_font.sh` 生成，生成结果已被 `.gitignore` 排除。
+MiSans 许可第 2 条第 2 款禁止「改编或二次开发」、第 3 款禁止「单独再分发」。本项目不裁剪字符集、不转格式、不改 name 表（不触碰第 2 款）；字体作为应用内置资源、随应用整体分发，不单独提供（属第 3 款禁止的「单独分发」之外）。
 
-缺少字体时应用自动降级到系统中文字体，构建与功能不受影响。细节见
-[`NOTICE`](./NOTICE) 第四节。
+溯源与许可全文见 `assets/fonts/FONT-SOURCE.txt` 与 `assets/fonts/LICENSE-MiSans.txt`；说明见 [`NOTICE`](./NOTICE) 第四节。
 
 ## 三、Apache-2.0 的两条额外义务
 

@@ -39,7 +39,7 @@ lib/plugins/
 │  │  ├─ ondra-emotion/                 情绪：状态 / 表现 / 在场 / 呼吸
 │  │  ├─ ondra-relationship/            关系与主动：阶段 / 信任 / 主动额度
 │  │  ├─ ondra-onboarding/              初始引导（OnboardingGate，首次启动一屏说明）
-│  │  ├─ ondra-font/                    字体声明（实现在 design/font_face.dart）
+│  │  ├─ ondra-font/                    字体声明（实现在 design/tokens.dart）
 │  │  ├─ ondra-locale/                  语言声明（实现在 app/i18n.dart + assets/locales）
 │  │  ├─ ondra-logs/                    日志容器（共用骨架）
 │  │  │  ├─ ondra-log-dialog/           对话日志
@@ -108,7 +108,7 @@ ondra-xxx/
 5. `ondra-transfer` 只管数据 / 人设 / 配置，插件的导入导出归 `ondra-plugins`。
 6. 每个 `plugin.json` 必须有 `kind`：
    - `implementation`：本包内有代码（`src/` 内核侧，或 `ui/` Flutter 投影）；
-   - `declaration`：只有声明，实现不在这里（如 `font` 在 `lib/design/font_face.dart`、
+   - `declaration`：只有声明，实现不在这里（如 `font` 在 `lib/design/tokens.dart`、
      `locale` 在 `lib/app/i18n.dart`）。
    声明型**不许**有 `src/`（手册 §2.2 R4：声明型插件不许有逻辑）。
    这条由 `python3 tool/check_layout.py` 机械检查，不一致直接非 0 退出。

@@ -1331,7 +1331,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
           '字体 · MiSans',
           '界面字体为 MiSans，版权归小米科技有限责任公司，'
               '依《MiSans 字体知识产权许可协议》免费商用。'
-              '字体文件不随源码分发；未附带字体时应用自动使用系统中文字体，'
+              '字体随应用分发，未作修改；生僻字自动回退到系统中文字体，'
               '功能不受影响。',
         ),
         const SizedBox(height: 10),

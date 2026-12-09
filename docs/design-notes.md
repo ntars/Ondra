@@ -238,7 +238,6 @@ lib/
 │  ├─ tokens.dart                颜色 / 圆角 / 间距 / 字重轴值
 │  ├─ skin.dart                  角色名（content / shell / rail / ink / line）浅深两套
 │  ├─ theme.dart                 ThemeData：无涟漪、MiSans + 系统回退
-│  ├─ font_face.dart             字体运行时加载：装不上就降级到系统字体
 │  ├─ page_frame.dart            统一页框：拖拽条 + 标题行 + 滚动正文 + 白面板
 │  ├─ glyph.dart                 图标：lucide 一套 + 插件统一图标（plugin.svg）
 │  ├─ brand.dart                 品牌标记：着色 + 视觉归位
@@ -797,10 +796,6 @@ Copyright (c) 2024-2026 星玖工作室 Ntarstudio
 
 第三方组件、字体与图标的完整披露见 [NOTICE](NOTICE)。
 
-**字体不入库**：`assets/fonts/MiSans-Ondra.ttf` 是 MiSans 子集，受《MiSans 字体知识产权许可协议》约束（第 2 条第 2 款禁改编、第 3 款禁分发副本），因此已从版本控制移除。需要 MiSans 字形时自行生成：
+**字体随仓库分发**：`assets/fonts/MiSansVF.ttf` 是官方原版 MiSans 可变字体（未改一字节），构建期经 `pubspec.yaml` 的 `fonts:` 段打进包，不再运行时加载、不再本机生成子集。许可第 2 条第 2 款禁改编（故不裁剪、不转格式、不改 name 表），第 3 款禁单独分发（字体随应用整体分发，属允许范围）。溯源见 `assets/fonts/FONT-SOURCE.txt`。
 
-```bash
-tool/subset_font.sh          # 自动找系统字体目录或 ~/Downloads 里的 MiSansVF.ttf
-```
-
-**没有字体也能跑**：构建与全部功能不受影响，应用自动降级到系统中文字体（苹方 / 冬青黑 / 微软雅黑 / 思源黑）。实现见 `lib/design/font_face.dart` 与 `tokens.dart` 的 `ondraFontFallback`，验收见 `test/font_fallback_test.dart`。
+**生僻字回退**：随包 MiSans 覆盖常用字（约 2.9 万字），CJK 扩展 B 及以后的生僻字落到 `tokens.dart` 的 `ondraFontFallback`（苹方 / 冬青黑 / 微软雅黑 / 思源黑）——覆盖问题，非加载问题。路径常量唯一真源是 `tokens.dart` 的 `ondraFontAsset`，验收见 `test/font_fallback_test.dart`。

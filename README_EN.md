@@ -191,7 +191,7 @@ The full reasoning lives in [docs/design-notes.md](docs/design-notes.md) (Chines
 | Local gateway magpie by default | No external calls; `apiKeyEnv` must be non-empty or the manual route fails at credential resolution |
 | Toggle plugins by editing YAML comments | The assembly layer is the kernel's only entry; writes keep a `.bak` and rename a temp file into place |
 | Restore overwrites but never deletes | "Not in the snapshot" may mean it did not exist or was out of scope; a `preRestore` snapshot is taken first |
-| Font not committed | The MiSans subset licence forbids modification and redistribution; it can be generated locally, otherwise the app falls back to system fonts |
+| Font bundled in repo | The official unmodified MiSansVF.ttf is packed at build time; no subsetting or reformatting; rare glyphs fall back to system fonts |
 
 ---
 
@@ -343,7 +343,7 @@ Ondra/
 ├── macos/                        native window entry (no title bar, 960×600)
 ├── assets/                       brand, personas, icons
 ├── docs/                         design-notes.md, platforms.md
-├── tool/                         dev.sh, icons.sh, subset_font.sh, typecheck_plugins.sh
+├── tool/                         dev.sh, icons.sh, typecheck_plugins.sh
 └── test/                         814 pass / 4 skip (`flutter test`)
 ```
 
@@ -470,7 +470,7 @@ Third-party summary:
 | dsh kernel | Chat and tool calls | Per upstream |
 | Flutter runtime dependencies | UI and rendering | BSD-3-Clause |
 | lucide icons | UI icons | ISC |
-| MiSans subset | Chinese glyphs (not committed, optional) | MiSans font licence |
+| MiSans | Chinese glyphs (bundled, official) | MiSans font licence |
 
 Full inventory, font restrictions and trademark terms are in [NOTICE](NOTICE).
 
