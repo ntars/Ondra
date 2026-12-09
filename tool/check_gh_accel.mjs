@@ -10,8 +10,7 @@
  *
  * 真实反代 / 证书 / hosts / GPL 子进程属真机运行态（§21.10 验收脚本），不在本门禁内。
  */
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { readFileSync, existsSync, readdirSync, globSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -21,7 +20,7 @@ const load = (m) => import(`./../plugin-profile/node_modules/@ondra/cordis-plugi
 
 const T = await load('types.js');
 const R = await load('rules.js');
-const S = await load('settings.js');
+const S = await load('index.js');
 const A = await load('adapter.js');
 const { GhAccelService } = await load('service.js');
 
@@ -67,13 +66,9 @@ try {
         const lic = readFileSync(join(ROOT, 'LICENSE'), 'utf8');
         check('G5 主仓 LICENSE 仍含 Apache/MIT（未污染）', /Apache|MIT/i.test(lic));
         // §21.7 CI：主仓代码不得引用其符号
-        try {
-            execFileSync('grep', ['-rn', '-E', 'steampp|SteamTools|Steam\\+\\+', '--include=*.ts', '--include=*.dart', 'lib/'], { cwd: ROOT, stdio: 'pipe' });
-            check('G5 主仓 lib/ 源码零 steam 符号引用', false, '发现引用');
-        } catch (e) {
-            // grep 退出码 1 = 无匹配，正是期望
-            check('G5 主仓 lib/ 源码零 steam 符号引用', e.status === 1, `grep 退出码 ${e.status}`);
-        }
+        const sources = globSync(['lib/**/*.ts', 'lib/**/*.dart'], { cwd: ROOT });
+        const match = sources.find(file => /steampp|SteamTools|Steam\+\+/.test(readFileSync(join(ROOT, file), 'utf8')));
+        check('G5 主仓 lib/ 源码零 steam 符号引用', sources.length > 0 && !match, match);
     }
 
     // ── G4：插件不含任何 UI ─────────────────────────────────────────────
