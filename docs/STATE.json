@@ -132,7 +132,8 @@
     "chat_history_test.dart 偶发判红已修复（_persistTurn unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红；ChatClient 露出 lastPersist，测试等它）。",
     "最新提交 feat(magpie) 在桌面设置中配置自定义模型 API（model_api_connection_io.dart + console_sheet.dart + check_model_hub.mjs）；fix(persona) 以 v4 消息内容块回传人设附件（persona_text_tool.js）——均通过门禁验证。",
     "【最终结论·2026-12-09 修正】此前「需官方 906MB dsh 运行时才能装配」的判断有误：agent-only 即可。随包 `runtime/macos-arm64` 为真装配（node 26 + dsh 0.2.2-rc.5 裁剪内核 + 93 个 @ondra 包）；新增 `tool/check_runtime_boot.mjs` 真跑 --version + --dump-config（93 插件、五新包在位），P8 ① 已可复跑验证并接入 gates.yml。门禁 105 项（88 .mjs + 17 .py）本地 macOS + ubuntu CI 全绿；flutter test macOS +871 / Windows CI 850 通过 0 失败；analyze 0 error；v1.0.2 已发布。真正剩余：W28–W30 需 Windows 宿主复现（命令工具/沙箱授权在官方 dsh 内核，非 Ondra 插件）；P8 ②③④ 与真机演示属排除环节；read_history/memory_fact 为可选增强，@ondra 插件可编辑源在仓内 plugin-profile/node_modules/@ondra（git 跟踪），但非手册钉死任务卡。",
-    "§18 全端共性问题新工程方案：**S1** `ondra-ledger`(B-1..B-9/37)、**S2** `ondra-impulse`(A-1..A-8/35)、**S3** `ondra-folio`(F-1..F-7/29)、**S4** `ondra-settings-catalog`(C-1..C-10/40) **四个服务插件全部完成并接入 patch/种子清单(97 包)**。UI Widget/三档布局渲染按 §18.10 由用户团队负责；§18.7 联动验收需真机(Windows/mac/Web)属用户排除项。"
+    "§18 全端共性问题新工程方案：**S1** `ondra-ledger`(B-1..B-9/37)、**S2** `ondra-impulse`(A-1..A-8/35)、**S3** `ondra-folio`(F-1..F-7/29)、**S4** `ondra-settings-catalog`(C-1..C-10/40) **四个服务插件全部完成并接入 patch/种子清单(97 包)**。UI Widget/三档布局渲染按 §18.10 由用户团队负责；§18.7 联动验收需真机(Windows/mac/Web)属用户排除项。",
+    "§21 内置 GitHub 加速 `ondra-gh-accel`【源码侧已完成 2026-12-09】：三档后端(relay/embedded/external)×两种接管(system-proxy/hosts)，只服务 GitHub 三个根域(G1)；settings 全默认(enabled=false 出厂不改系统)、非法回退计数；端点走 adapter(ENDPOINTS.catalog 空=该档不可用，禁止猜路径探测)；服务 status/caps/plan/start/stop/verify 齐备，端点未实装时全档 fail-closed(endpoint-unverified)、caps 置灰、verify 12 行 via=direct；G2/G5 GPL-3.0-only 独立发版、主仓无 steam 符号、包内无二进制无 UI(G4)。门禁 tool/check_gh_accel.mjs(50 断言)。真实反代/证书/hosts/GPL 子进程属真机运行态(§21.10 验收脚本 + §21.9 S2–S5)，不在源码侧门禁内。"
   ],
   "updatedAt": "2026-12-09",
   "testStatus": "+871 ~5: All tests passed!",
@@ -234,13 +235,14 @@
     "新增 §18 S2：`ondra-impulse` 主动开口机会编排（91 mjs + 17 py 全绿）。一次机会状态机 idle→inspect(只读)→chosen→model.complete(恰一次)→reserve→send→commit→mirror；Inspection.modelCalls/writes 为字面量 0；Outcome 五终态穷举；发送失败 fail-closed 释放且同 tickId 不重发；沉默即终态不追问；rescue 把悬预留交账本 sweep 回收不补发。端口按软依赖处理（缺模型/账本即 blocked/silenced 并打日志）。",
     "新增 §18 S3：`ondra-folio` 完整人设包按需读取（92 mjs + 17 py 全绿）。修通道不修工具：工具返回一律 FolioWire→WireText(字符串) 单一线格式，wireToBlocks 为全端唯一适配器、恒返回可迭代 text 块，结构上消除 blocks is not iterable/SessionFormatError。index 只列路径/字节/说明不返正文；page 白名单读、默认 16KiB 上限 64KiB 分页、六类 folio.error 可读中文不泄漏栈。",
     "新增 §18 S4：`ondra-settings-catalog` 设置目录与搜索服务（93 mjs + 17 py 全绿，不含 Widget）。目录=配置声明只读投影(snapshot.writes:0)；派生搜索(归一化全角/大小写/空白，同义词仅来自 keywords，命中优先级 id>title>keyword)；revision 随 schema 变化自增；locate 返回锚点；六种控件元数据；helpRef 有则显示无则静默；available=false 不渲染但 reasons() 可查。至此 §18 S1–S4 全部落地。",
-    "新增 §18.7 联动验收（服务层）：`tool/check_linkage.mjs`（17 断言，全部 94 mjs + 17 py 绿）。同一轮串起四插件：造到期候选→巡查(modelCalls=0)→成稿一次→预留→发送→会话一条+镜像一条同id→used=会话=镜像 次数一致→三处正文唯一逐字同→同轮 folio_page 读附件→下一轮请求同带「发出那句+附件正文」→设置搜「字号」命中并定位且 writes=0→失败路径三处0条/reserved释放/可再来。跨端(Windows/mac/Web 真机)部分属用户排除的真机演示项。"
+    "新增 §18.7 联动验收（服务层）：`tool/check_linkage.mjs`（17 断言，全部 94 mjs + 17 py 绿）。同一轮串起四插件：造到期候选→巡查(modelCalls=0)→成稿一次→预留→发送→会话一条+镜像一条同id→used=会话=镜像 次数一致→三处正文唯一逐字同→同轮 folio_page 读附件→下一轮请求同带「发出那句+附件正文」→设置搜「字号」命中并定位且 writes=0→失败路径三处0条/reserved释放/可再来。跨端(Windows/mac/Web 真机)部分属用户排除的真机演示项。",
+    "新增 §21 `ondra-gh-accel`（95 mjs + 17 py 全绿，112 门禁）：GitHub 加速内核插件，五条边界(G1–G5)+S1 退出标准服务层可判；接入 patch/种子(98 包)。真实代理运行态留真机。"
   ],
   "health": {
     "baseline": {
       "flutterTest": "+871 ~5: All tests passed!",
       "flutterAnalyze": "13 info / 0 error / 0 warning",
-      "gatesMjs": 94,
+      "gatesMjs": 95,
       "gatesPy": 17,
       "windowsTest": "850 passed / 26 skipped / 0 failed (run 48264986187)",
       "runtimeBoot": "macos-arm64 agent-only：--version 0.2.2-rc.5 + dump-config 93 @ondra / 五新包在位 + compatibility.json 覆盖本机随包 dsh 版本（macos rc.5 + closure rc.3）+ 真实 mount 无插件行被禁用（18 断言）",
