@@ -26,6 +26,16 @@ jobs:
           # 使用这个显式豁免，发布 job 仍保留 FATAL 检查。
           $env:ONDRA_ALLOW_NO_RUNTIME = '1'
           flutter build windows --debug
+      # 记忆库、导入导出、状态面板的读数走 sqlite3 命令行。
+      # 发行版随包带一份；runner 上没有，装一个到 C:\ProgramData\chocolatey\bin
+      # （ondraSqliteCli 的平台候选里正好有这一条）。Windows 上属于正常缺省，
+      # 装上后这些「真库往返」测试才能在 Windows 真正跑起来，而不是被跳成 0/空。
+      - name: 安装 sqlite3（记忆与导入导出测试依赖的命令行工具）
+        shell: pwsh
+        run: |
+          choco install sqlite -y --no-progress
+          $env:Path = "C:\ProgramData\chocolatey\bin;$env:Path"
+          sqlite3 --version
       - run: flutter test
         env:
           ONDRA_TEST_HEADLESS: '1'

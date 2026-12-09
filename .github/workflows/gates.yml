@@ -129,6 +129,10 @@ jobs:
       - name: explain caller
         run: node tool/check_explain_caller.mjs
 
+      # G 窗口模型侧入口：read_history 工具必须注册给宿主、只转调 readHistory 不绕五把锁。
+      - name: read_history tool
+        run: node tool/check_read_history_tool.mjs
+
       # 导入唯一写入口（§2.2 R-ON-03）：transfer 必须走 memory.importFacts，不许自己拼 SQL。
       - name: import entry
         run: node tool/check_import_entry.mjs
@@ -163,6 +167,12 @@ jobs:
 
       - name: version consistency
         run: dart tool/check_version.dart
+
+      # P8 退出标准①：随包 agent-only 运行时真能启动（--version）并装配出完整
+      # profile（--dump-config 组合树里五个新包在位）。不需要 906MB 大包。
+      # 无匹配平台的 runtime/<plat>-<arch> 时 SKIP 退出 0，不当作失败。
+      - name: runtime boot (agent-only)
+        run: node tool/check_runtime_boot.mjs
 
       - name: flutter tests
         run: |

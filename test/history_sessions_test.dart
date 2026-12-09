@@ -25,6 +25,12 @@ Map<String, Object?> _event(
   Object? time,
 }) => {'type': type, 'data': data, 'seq': ?seq, 'time': ?time};
 
+/// 路径比较用平台无关的写法：把分隔符统一成 `/` 再比。
+/// 测试用 `'$dir/子路径'` 手拼（Dart 的 File 接受 `/`），而 `readSessions`
+/// 走真实目录枚举、子级用的是 `Platform.pathSeparator`；Windows 上两者一字
+/// 之差（`/` vs `\`）并不是「指向不同文件」，不该判红。
+String _norm(String path) => path.replaceAll(r'\', '/');
+
 void main() {
   late Directory temp;
   late String dshHome;
@@ -413,7 +419,7 @@ void main() {
     ], project: 'two');
     final items = await readSessions(dshHome: dshHome);
     expect(items.length, 2);
-    expect(items.any((s) => s.sourcePath == second.path), isTrue);
+    expect(items.any((s) => _norm(s.sourcePath) == _norm(second.path)), isTrue);
     expect(first.path, isNot(second.path));
 
     for (final item in items) {
@@ -422,7 +428,10 @@ void main() {
         dshHome: dshHome,
         sourcePath: item.sourcePath,
       );
-      expect(entries.single.text, item.sourcePath == first.path ? '工作一' : '工作二');
+      expect(
+        entries.single.text,
+        _norm(item.sourcePath) == _norm(first.path) ? '工作一' : '工作二',
+      );
     }
   });
 
@@ -454,7 +463,7 @@ void main() {
 
     final items = await readSessions(dshHome: dshHome);
     expect(items.map((item) => item.id), ['user-session']);
-    expect(items.single.sourcePath, user.path);
+    expect(_norm(items.single.sourcePath), _norm(user.path));
     expect(
       await readSessionMessages(
         'ondra-warmup-123',

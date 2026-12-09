@@ -4,8 +4,8 @@
 /// 都在这里。P1 起旧模型 UI 已拆除，这里保留自带的极简结构，让目录数据仍可读、
 /// 可被配置工具消费，而不再借 `ondra-settings` 的模型类型（那些类型随 UI 一起删了）。
 ///
-/// 地址刻意留空：合作方给的地址各不相同，写一个假的反而会让人以为能用。
-/// 添加后会自动进编辑器，请先填地址。
+/// 地址已指定北辰（见下方 `baseUrl`，含 `/v1`；按官网域名推定，落地前以合作方后台
+/// 「API 地址」为准）。`models` 仍留空：等合作方给正式模型 id，空时进编辑器补，不写假 id。
 enum BeichenProviderCategory { partner }
 
 class BeichenModelPreset {
@@ -45,16 +45,11 @@ const List<BeichenProviderPreset> beichenPresets = [
     id: 'partner',
     name: '合作 API',
     category: BeichenProviderCategory.partner,
-    baseUrl: '',
-    apiKeyEnv: 'PARTNER_API_KEY',
-    models: [
-      BeichenModelPreset('partner-chat', contextWindow: '128K', maxTokens: '8K'),
-      BeichenModelPreset(
-        'partner-reasoner',
-        contextWindow: '128K',
-        maxTokens: '32K',
-      ),
-    ],
-    note: '地址与模型名按合作方给的目录填；换一家改这个文件即可',
+    baseUrl: 'https://api.beichenapi.com/v1', // 待合作方确认
+    apiKeyEnv: 'BEICHEN_API_KEY',
+    // models 留空：待合作方给正式模型 id；空数组时「添加预设」自动进编辑器补，
+    // 不写假 id（如 gpt-4o），否则用户以为开箱能用、配完才发现 404。
+    models: [],
+    note: '已指定北辰；换合作方时改 catalog.dart 与插件配置两处，字段一一对应',
   ),
 ];

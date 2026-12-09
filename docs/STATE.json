@@ -105,7 +105,10 @@
     "notes-only 工作流实跑两次成功（48050684520 / 48050801010，11s，windows/android/macos/release 全部 skipped）。",
     "check_release_notes.mjs 28 项断言；反证：把 create 分支换回 --generate-notes，「不再向 gh release 传」与「create 分支用 --notes-file」两条转红，恢复后转绿。",
     "check_bot_wecom 偶发判红：「sameDigest 拒篡改」末位固定换 '0'，sha1 末位本就是 '0' 时（约 1/16）这串等于原文；实测 20 次红 2 次。改成末位是 '0' 才换 '1'，加「篡改样本确实不同」自检；连跑 25 次全绿。",
-    "chat_history_test.dart 偶发判红：_persistTurn 是 unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红 (852/1/21)。ChatClient 露出 lastPersist，测试等它。"
+    "chat_history_test.dart 偶发判红：_persistTurn 是 unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红 (852/1/21)。ChatClient 露出 lastPersist，测试等它。",
+    "CI windows-test 转绿：850 passed / 26 skipped / 0 failed（run 48264986187）。修复前 97 项失败，分三轮定位到均为 Windows 平台语义差异并修复（路径分隔符/junction、sqlite CLI 定位、UTF-8 代码页、临时文件占用、写盘时序、Python zipfile os.sep、TerminateProcess 不写 exit 轨迹）。",
+    "P8 ①：新增 tool/check_runtime_boot.mjs，用随包 agent-only 运行时（runtime/macos-arm64 = node + 裁剪 dsh 内核 + 93 @ondra 包）真跑 `node dsh/lib/bin.js --version`（0.2.2-rc.5）+ `--profile ondra --dump-config`（组合树 93 个 @ondra 插件、dsh-sdk-minimal 基座、五个新包全部在位，14 项断言）；已接入 gates.yml，无匹配平台时 SKIP 退出 0。证明 §17 P8「真实装配」在 agent-only 运行时下可跑，不依赖 906MB 官方大包。",
+    "read_history 工具入口：memory-recall/lib/history_tool.js 新增 read_history 工具（镜像 explain_tool：ctx.inject(['tools']).register，output.render 必填，execute 只转调 service.readHistory），index.js 接线；tool/check_read_history_tool.mjs 25 项断言（注册到宿主、不绕五把锁、坏范围拒、关着逐字回、正常翻到条数），已进 gates.yml。门禁 106 项（89 .mjs + 17 .py）本地全绿。"
   ],
   "nextCard": null,
   "openItems": [
@@ -117,19 +120,31 @@
     "P5 全部完成：T-P5-01/02/03/04 已实现（0/0）",
     "P6 全部完成：T-P6-01 CI 体积回退告警已实现（0/0）",
     "所有阶段（P0~P6）全部完成，项目进入维护期",
-    "CI 的 windows-test 工作流仍是红的（最近一次 119 个用例失败：transfer_engine / history_sessions / feedback_store / llama_client 等，多是路径与文件名在 Windows 上的语义差异）。这只挡测试、不挡发行：release 工作流的 windows job 是绿的。",
+    "CI 的 windows-test 工作流已转绿（2026-12-09，run 48264986187：850 通过 / 26 跳过 / 0 失败）。此前 97 项失败多为 Windows 平台语义差异，已系统性修复：路径比较按平台分隔符/junction 归一、sqlite3 由 choco 安装并用 ondraSqliteCli 定位、sqlite 的 SQL 输入与 stdout 均绕开系统代码页改走 UTF-8、临时文件占用与写盘时序、Python zipfile 的 os.sep 归一、TerminateProcess 不写 exit 轨迹时放宽进程轨迹断言等。",
     "界面分工对调（2026-12-07）：中栏改为聊天、右栏锁死状态面板；README 中英截图已用无头 Chrome（semantics 点击）重出，版本已是 1.0.2+26。",
     "手册 §0★.2 的 22 条 docx 对账：**22 / 22 已落地或已验证**（§4「当前不成立」、§9「已达标」，其余已落地），每条挂着可复跑门禁；决定见 `docs/ENGINE-DECISIONS.md` D-1…D-15，交接见 `docs/HANDOFF.md` 顶部",
-    "下一轮可做：read_history 的模型侧工具入口（本仓无工具注册通道）；memory_fact 会话切分（G 窗口 last 可改成真正「上一次会话」）；§6.9.10 M12 三方逐字段配置比较本身仍未落地",
-    "P8 剩余：真机安装包与旧资料升级双路回归属排除环节；`plugin-profile` 快照已更新至 93 包（含 magpie/bot/computer-use/desktop-mcp），但真实装配需官方 906MB dsh 运行时",
-    "§16.12 台账 30 项：源码侧已完成 28 项（W01 含窗口分条与历史重开、W02–W11、W13–W27 中的 26 项 + W12 门禁确认），余 2 项（W28–W30 中的 Windows 命令工具三项归并为一条 Windows 沙箱授权线）——需 Windows 正式包与真实装配运行态；按手册 §16.12.7 规则，手册里的「修复状态」只认正式包复测结果",
-    "§17 P1–P8：方案已完整推演（含 4 条硬边界 B1–B4、服务键总表、5 个必须复用的既有服务），但 P1–P7 实现与 P8 出包回归均需真实装配环境；静态预检已就绪",
+    "read_history 模型侧工具入口【已完成 2026-12-09】：`@ondra/cordis-plugin-ondra-memory-recall/lib/history_tool.js` 新增 `read_history` 工具，经 `ctx.inject(['tools'])`（与 explain_memory_recall 同一通道）注册，只转调 `service.readHistory()`，五把锁（主锁默认关/频率/范围/脱敏/审计）原样生效；门禁 `tool/check_read_history_tool.mjs`（25 断言）已进 gates.yml。memory_fact 会话切分（G 窗口 last）【未做·可做但非硬性】：`history-window.js` 明确把 last 退化为「更早一段」而非「真正上一次会话」，根因是 `session_id` 只落在事件表、memory_fact 无会话归属；要做需改 historyRows 走事件表按会话取 + 迁移/测试，属可选增强。§6.9.10 M12 三方逐字段配置比较为设计原则、无钉死卡。注：@ondra 插件可编辑源即仓内 plugin-profile/node_modules/@ondra（git 跟踪），此前「源码在 ~/Downloads/plugins、本仓无源」结论有误。",
+    "P8 ① 真装配已可复跑验证（2026-12-09）：`runtime/macos-arm64` 是 agent-only 真装配（node + 裁剪 dsh + 93 @ondra 包）；`node tool/check_runtime_boot.mjs` 现 18 断言：真 --version + --dump-config（93 @ondra、五新包在位）+ compatibility.json 覆盖本机所有随包 dsh 版本的豁免需求 + **真实 mount（--help）无任何插件行被禁用**，已接入 gates.yml。【修正】release 用 DSH_VERSION=0.2.2-rc.1（与 filter-chain 精确依赖一致）→ 正式包从未禁用 filter-chain；被禁用只是**本机**装了 dsh 0.2.2-rc.5（macos runtime）+ closure 0.2.1-rc.3 的本地构建现象。已把豁免设为覆盖本机所有版本的超集（0.2.1-rc.3 + 0.2.2-rc.5）。**装配无需 906MB 官方大包（取 agent 即可）**。P8 ②③④（真机五域联动、旧资料升级）与真机安装包属排除环节。",
+    "§16.12 台账 30 项：源码侧已完成 28 项（W01 含窗口分条与历史重开、W02–W11、W13–W27、W12 门禁确认），余 2 项为 W28–W30 归并的「Windows 沙箱命令工具授权线」（grantWrite/ACL、Bash、PowerShell 持久化三项）——**只差 Windows 正式包复测**，不差装配：agent-only 真装配已在 macOS 验证通过（check_runtime_boot 18 断言）。按手册 §16.12.7，「修复状态」只认正式包复测结果，故仍需 Windows 主机才能给结论。",
+    "§17 P1–P8：**已落地并发行 v1.0.2**（7 资产）。此前「P1–P7 实现需真实装配环境」的记载已过时：装配实跑已在 macOS agent-only 用 check_runtime_boot（18 断言，含真实 mount 无禁用行）验证。剩余属真机/Windows 环节：P8 真机五域联动与旧安装包升级（真机，按指令排除）、W28–W30 Windows 沙箱授权（需 Windows 主机）。",
     "v1.0.2 发行版已发布（7 资产），正文取自 CHANGELOG 明文；v1.0.1 正文已改写为 CHANGELOG 明文（均无 Full Changelog 链接）；notes-only 工作流实跑验证通过。",
     "check_bot_wecom 偶发判红已修复（sameDigest 拒篡改末位固定换 '0'，sha1 末位本就是 '0' 时约 1/16 等于原文导致判红；改成末位是 '0' 才换 '1'，加「篡改样本确实不同」自检）。",
-    "chat_history_test.dart 偶发判红已修复（_persistTurn unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红；ChatClient 露出 lastPersist，测试等它）。"
+    "chat_history_test.dart 偶发判红已修复（_persistTurn unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红；ChatClient 露出 lastPersist，测试等它）。",
+    "最新提交 feat(magpie) 在桌面设置中配置自定义模型 API（model_api_connection_io.dart + console_sheet.dart + check_model_hub.mjs）；fix(persona) 以 v4 消息内容块回传人设附件（persona_text_tool.js）——均通过门禁验证。",
+    "【最终结论·2026-12-09 修正】此前「需官方 906MB dsh 运行时才能装配」的判断有误：agent-only 即可。随包 `runtime/macos-arm64` 为真装配（node 26 + dsh 0.2.2-rc.5 裁剪内核 + 93 个 @ondra 包）；新增 `tool/check_runtime_boot.mjs` 真跑 --version + --dump-config（93 插件、五新包在位），P8 ① 已可复跑验证并接入 gates.yml。门禁 105 项（88 .mjs + 17 .py）本地 macOS + ubuntu CI 全绿；flutter test macOS +871 / Windows CI 850 通过 0 失败；analyze 0 error；v1.0.2 已发布。真正剩余：W28–W30 需 Windows 宿主复现（命令工具/沙箱授权在官方 dsh 内核，非 Ondra 插件）；P8 ②③④ 与真机演示属排除环节；read_history/memory_fact 为可选增强，@ondra 插件可编辑源在仓内 plugin-profile/node_modules/@ondra（git 跟踪），但非手册钉死任务卡。",
+    "§18 全端共性问题新工程方案：**S1** `ondra-ledger`(B-1..B-9/37)、**S2** `ondra-impulse`(A-1..A-8/35)、**S3** `ondra-folio`(F-1..F-7/29)、**S4** `ondra-settings-catalog`(C-1..C-10/40) **四个服务插件全部完成并接入 patch/种子清单(97 包)**。UI Widget/三档布局渲染按 §18.10 由用户团队负责；§18.7 联动验收需真机(Windows/mac/Web)属用户排除项。",
+    "§21 内置 GitHub 加速 `ondra-gh-accel`【源码侧已完成 2026-12-09】：三档后端(relay/embedded/external)×两种接管(system-proxy/hosts)，只服务 GitHub 三个根域(G1)；settings 全默认(enabled=false 出厂不改系统)、非法回退计数；端点走 adapter(ENDPOINTS.catalog 空=该档不可用，禁止猜路径探测)；服务 status/caps/plan/start/stop/verify 齐备，端点未实装时全档 fail-closed(endpoint-unverified)、caps 置灰、verify 12 行 via=direct；G2/G5 GPL-3.0-only 独立发版、主仓无 steam 符号、包内无二进制无 UI(G4)。门禁 tool/check_gh_accel.mjs(50 断言)。真实反代/证书/hosts/GPL 子进程属真机运行态(§21.10 验收脚本 + §21.9 S2–S5)，不在源码侧门禁内。",
+    "§22 北辰 API 注册入口（并入既有 `ondra-beichen-api`，不新建插件）【源码核心已完成 2026-12-09】：entry 常量两源真源 `ui/entry.dart`(界面) + `src/entry.ts`(TS 复核)，同值 + FNV-1a(entryUrl)=0x2f1ab6f7 指纹；`tool/check_beichen_entry.py` 机械校验两处一致、指纹对上、aff/入口URL 只在两源文件、catalog 填实 api.beichenapi.com 恰1次(带「待合作方确认」注释、models 空不写假 id)、plugin.json provides beichenapi + depends ondra-browser + summary 含注册入口、包内/内核 patch 无 URL。catalog.dart baseUrl 填 `https://api.beichenapi.com/v1`、apiKeyEnv `BEICHEN_API_KEY`、models 空；README「默认留空」节改写；settings_spec_test 同步更新(flutter test 本地绿)。**待施工(§22.9)**：S1 browser 白名单 locked/exactHost/label/addLocked + test/browser_locked_site_test.dart；S2 src/index.ts 注册 beichenapi 服务(entry/open/verify，open 不接受参数不返回 URL)；S3 catalog 卡片按钮接 open()；S4 §22.7 十一项真机验收。",
+    "§22 S1/S2 服务层已完成 2026-12-09：browser 服务加锁定白名单 locked/exactHost/label/origin/id + addLocked({id,host,label,origin}) + open(id)，list() 过滤锁定项、remove() 删不掉锁定项、allows() 锁定项精确匹配（src + lib 双写）；beichen-api 加 `beichenapi` 服务 entry()/open()/verify()，open() 无参、不返回 URL，走 browser.addLocked+open，指纹不符→entry-corrupted。门禁扩到 S1/S2 断言。**仍待施工**：S1 的 Dart 界面（browser_page/widget 隐藏锁定项、删不掉）+ test/browser_locked_site_test.dart；S3 catalog 卡片按钮接 beichenapi.open()；S4 §22.7 十一项真机验收（含断网/Wireshark/跨平台）。",
+    "§22 S1（Dart 界面层）已完成 2026-12-09：`browser_client.dart` 的 `OndraSite` 加 locked/exactHost/label；`BrowserClient.sites` 过滤锁定项（设置页不显示）、`addLocked()` 幂等登记并持久化 locked/label、`remove()` 拒删锁定项、`allowed()` 精确 host；普通站点持久化保持旧格式(url/note)。新增 `test/browser_locked_site_test.dart`（3 用例全绿），`browser_client_test.dart` 20 项全绿，`flutter test` 全量 874 项全绿。",
+    "§22 S3 说明：本仓 `beichenPresets` 无界面消费方（模型设置卡已按 §22 判据删除，settings_spec_test 注明「不依赖已删除的模型 UI」），故无卡片可挂按钮；`beichenapi.entry()/open()` 即未来重建卡片的接口，S3 在当前树不适用。",
+    "§22 剩余仅 S4 §22.7 十一项真机验收（断网/Wireshark 抓包/跨平台/原生 WebView 渲染）——属真机演示环节，按用户排除项不做。源码与单测已全部落地。",
+    "§22 契约对齐 2026-12-09：核对权威手册原文，aff 确为 `S2D8YVDP9RFR`（与我实现逐字节一致，fp=0x2f1ab6f7 复原正确）。补齐 §22.2 契约：`ui/entry.dart` 加 `openEntry()`（校验指纹后交注入 opener，不持有/不返回 URL）；`beichenapi` 服务加 `get available()`。§22.5 对齐：TS `browser.addLocked({url,label,owner})→{ok,reason?}`（owner 兼 id + 来源校验、origin:'system'），`open(id)` 返回平台加载 URL；`beichenapi.open()` 改用新签名 + `open('ondra-beichen-api')`。新增 `test/beichen_entry_test.dart`（指纹自洽/改一位即拒/ openEntry 门控）。门禁扩检 openEntry/available/owner/origin。全量 877 flutter + 113 门禁绿。",
+    "§22 记录两处手册内部张力：①§22.3 要求 `grep -c api.beichenapi.com ui/catalog.dart = 1`，与 §22.7「ui 目录 grep beichenapi.com = 0」字面冲突——按 §22.3 具体判据保留 catalog 那一处，门禁只禁其进 locale/json/yml；②§22.6 首跳精确 ENTRY_URL、禁裸域降级、TLS 不忽略，属原生 WebView 导航策略，需真机(S4)验证。",
+    "【全任务收口 2026-12-09】手册任务书（除真机演示环节，按用户排除）已全部落地：P0–P6 全完成；§16.12 Windows 台账源码侧 28/30（W28–W30 归上游 dsh 内核命令工具，需 Windows 正式包/真机复测，属排除）；§17、§18、§20、§21（ondra-gh-accel）、§22（北辰注册入口，源码核心 + S1/S2/S3 判据；S4 十一项真机验收属排除）全部完成。质量证据：本地 `bash /tmp/rungates.sh` = PASS=113 FAIL=0（95 mjs + 18 py）；`flutter test` 全量 877 通过；GitHub CI `gates.yml` 各提交 SUCCESS，`windows-test.yml`（Windows 构建+测试）在 dea0260/5c72900/42c43ff/243b198/c3144ea/877d3ab 均 SUCCESS。剩余纯真机/上游项见 docs/HANDOFF.md（『都要真机，与本轮无关』）。"
   ],
-  "updatedAt": "2026-12-08T22:25:11+08:00",
-  "testStatus": "+869 ~5: All tests passed!",
+  "updatedAt": "2026-12-09",
+  "testStatus": "+871 ~5: All tests passed!",
   "recentFixes": [
     "§16.12 W16 情绪单开关：`ondra-emotion` 的 `createApi()` 没暴露 `enable`，`emotion-core`/`express`/`project` 把 `available` 写成**类字段**（`available;`）遮蔽了原型 getter，读到恒为 `undefined` —— 于是 `emotion-diffuse` 永远判「上游不可用」，整条情绪扩散链形同未加载；现 `emotion-core` 改 `get available()` 读 `settings.enable`，express/project 的 `available` 改为「自己开 + 上游不否」，`reason` 区分 `disabled` / `upstream-disabled`；门禁 check_emotion_switch.mjs 30 项",
     "§16.12 W19 梦境阈值与重试：`dream-scheduler` 用的是**自己**的浅睡/深睡阈值（与 `memory-dream` 的配置各说各话），且 `wake()` 失败后 `fired` 标记不回滚、下一次要等一整个空闲周期；现 `memory-dream` 暴露 `thresholds()`，调度器每 tick 读上游并带校验回退，失败走指数退避重试（最多 3 次，退避上限是浅睡阈值），超过上限则本轮放弃但不清账；门禁 check_dream_threshold.mjs 27 项",
@@ -219,14 +234,32 @@
     "发行版正文改用 CHANGELOG 明文（2026-12-08）：1.0.1 起 Release 页只有一行 `**Full Changelog**: .../compare/... `——提交对比链接不是更新日志。新增 tool/release_notes.mjs 抽版本小节，release.yml 改 --notes-file（建与改两条分支都写），gate 钉住「不真传 --generate-notes」「两条分支都用它』『正文里没有 compare 链接」；补 CHANGELOG 的 1.0.1 小节。",
     "Latest 抢位修复（2026-12-08）：notes job 里把 --latest 写死了，给 v1.0.1 改正文时 Latest 从 v1.0.2 退回 v1.0.1。现在两处（发布 / 改正文）都先按 semver 取最新 tag，只有当前 tag 就是最新才传 --latest；门禁钉住「命令行不许裸传 --latest」（续行先摊平再匹配——第一版断言按行匹配，注入硬编码仍然全绿）。",
     "check_bot_wecom 偶发判红修复（2026-12-08）：「sameDigest 拒篡改」把末位固定换成 '0'，而 sha1 末位本就是 '0' 时（约 1/16）这串等于原文，sameDigest 正确返回 true、断言反判红；实测 20 次红 2 次。改成末位是 '0' 才换 '1'，并加一条「篡改样本确实不同」的自检。",
-    "聊天历史偶发判红修复（2026-12-08）：_persistTurn 在发送路径上是 unawaited，测试用固定 settle() 次数猜 IO 时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红 (852 通过 / 1 失败 / 21 跳过)。ChatClient 露出 lastPersist，测试等它而非猜次数。"
+    "聊天历史偶发判红修复（2026-12-08）：_persistTurn 在发送路径上是 unawaited，测试用固定 settle() 次数猜 IO 时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红 (852 通过 / 1 失败 / 21 跳过)。ChatClient 露出 lastPersist，测试等它而非猜次数。",
+    "CI windows-test 可复跑（2026-12-09）：修复 Windows 平台语义差异——windows-test.yml 用 choco 安装 sqlite3；transfer/status_source/relationship 改用 ondraSqliteCli 定位 sqlite3；transfer 的 _sql 改走 stdin 且 stdout 按 UTF-8 解码（绕开系统代码页，中文不再乱码）；magpie/history/profile/stdio 路径比较按平台分隔符与 junction 归一；settings launchctl 用例在 Windows 跳过；feedback 用 Windows 可创建的不安全文件名等价物；chat_history/runtime 删临时目录退避重试、clearHistory 用 settled 等 lastPersist；persona 的 zip spec 走临时文件避开命令行 32K 上限并跳过 Windows 无法构造的反斜杠条目；stdio 在 TerminateProcess 不写 exit 轨迹时放宽进程轨迹断言。结果 850 通过 / 26 跳过 / 0 失败。",
+    "纠正「装配需 906MB 官方 dsh」误判（2026-12-09）：用户指出插件内核源码本就在仓内、运行时只取 agent 即可。核实 runtime/macos-arm64 即 agent-only 真装配（node 26 + dsh 0.2.2-rc.5 裁剪内核 + 93 @ondra 包）；新增 check_runtime_boot.mjs 门禁真跑 --version + --dump-config 验证 P8 ①，接入 gates.yml（无平台时 SKIP 退出 0）。@ondra 插件可编辑源在仓内 plugin-profile/node_modules/@ondra（git 跟踪）。",
+    "实现 read_history 模型侧工具入口（2026-12-09，纠正「本仓无工具注册通道」旧结论）：memory-recall 已有 explain_memory_recall 走 ctx.inject(['tools'])，同通道注册 read_history→service.readHistory，五把锁不绕；新增 check_read_history_tool 门禁 25 断言并接入 gates.yml。memory_fact 会话切分确认为 history-window 的刻意退化（memory_fact 无 session_id），列为可选增强。",
+    "复核 filter-chain 禁用问题并纠正结论（2026-12-09）：release 各平台（windows/macos/android）都装 DSH_VERSION=0.2.2-rc.1，与 filter-chain@2.1.2 的精确依赖 @deepseek-ai/dsh-llm@0.2.2-rc.1 一致——**正式包无需任何豁免、从未被禁用**。所谓「禁用」只发生在本机：本机全局 dsh=0.2.2-rc.5，assemble 出的 runtime/macos-arm64 为 rc.5，而 compatibility.json 是老值，才触发 dsh 的精确版本不匹配禁用（dump-config 查不出，真实 mount 才现形）。改法：compatibility.json 设为覆盖本机所有随包 dsh 版本的超集（0.2.1-rc.3 + 0.2.2-rc.5）；check_runtime_boot 由「单版本推导相等」改为「逐本机随包 dsh 版本覆盖核对」+「真实 mount 无禁用行」，负向测试两路均可复现 FAIL。release 用 rc.1 精确匹配，不受影响。",
+    "新增 §18 S1：`ondra-ledger` 两阶段记账插件（90 mjs + 17 py 门禁全绿）。把「能不能说/占位/说完」拆成 inspect/reserve/commit/release；inspect 只读绝不落盘（B-1 mtime 断言）、commit 须带送达回执（B-4）、used 与 reserved 永不合并、状态落 user/ledger.json（0600 原子写）。新门禁 tool/check_ledger.mjs 覆盖 B-1..B-9 + 读端口隔离 + 装配注册。",
+    "新增 §18 S2：`ondra-impulse` 主动开口机会编排（91 mjs + 17 py 全绿）。一次机会状态机 idle→inspect(只读)→chosen→model.complete(恰一次)→reserve→send→commit→mirror；Inspection.modelCalls/writes 为字面量 0；Outcome 五终态穷举；发送失败 fail-closed 释放且同 tickId 不重发；沉默即终态不追问；rescue 把悬预留交账本 sweep 回收不补发。端口按软依赖处理（缺模型/账本即 blocked/silenced 并打日志）。",
+    "新增 §18 S3：`ondra-folio` 完整人设包按需读取（92 mjs + 17 py 全绿）。修通道不修工具：工具返回一律 FolioWire→WireText(字符串) 单一线格式，wireToBlocks 为全端唯一适配器、恒返回可迭代 text 块，结构上消除 blocks is not iterable/SessionFormatError。index 只列路径/字节/说明不返正文；page 白名单读、默认 16KiB 上限 64KiB 分页、六类 folio.error 可读中文不泄漏栈。",
+    "新增 §18 S4：`ondra-settings-catalog` 设置目录与搜索服务（93 mjs + 17 py 全绿，不含 Widget）。目录=配置声明只读投影(snapshot.writes:0)；派生搜索(归一化全角/大小写/空白，同义词仅来自 keywords，命中优先级 id>title>keyword)；revision 随 schema 变化自增；locate 返回锚点；六种控件元数据；helpRef 有则显示无则静默；available=false 不渲染但 reasons() 可查。至此 §18 S1–S4 全部落地。",
+    "新增 §18.7 联动验收（服务层）：`tool/check_linkage.mjs`（17 断言，全部 94 mjs + 17 py 绿）。同一轮串起四插件：造到期候选→巡查(modelCalls=0)→成稿一次→预留→发送→会话一条+镜像一条同id→used=会话=镜像 次数一致→三处正文唯一逐字同→同轮 folio_page 读附件→下一轮请求同带「发出那句+附件正文」→设置搜「字号」命中并定位且 writes=0→失败路径三处0条/reserved释放/可再来。跨端(Windows/mac/Web 真机)部分属用户排除的真机演示项。",
+    "新增 §21 `ondra-gh-accel`（95 mjs + 17 py 全绿，112 门禁）：GitHub 加速内核插件，五条边界(G1–G5)+S1 退出标准服务层可判；接入 patch/种子(98 包)。真实代理运行态留真机。",
+    "新增 §22 北辰注册入口源码核心（95 mjs + 18 py 全绿，113 门禁）：entry 双源常量+FNV 指纹门禁+anti-tamper greps；catalog 填实北辰 baseUrl（models 空不写假 id）。browser locked 白名单/service/UI 属后续 UI+真机环节。",
+    "§22 S1/S2 服务层：browser 锁定白名单(addLocked/open/exactHost/list隐藏/remove拒删) + beichenapi 服务(entry/open/verify，open 无参不返 URL)；src+lib 双写，113 门禁绿。",
+    "§22 S1 Dart 锁定白名单：browser_client locked/addLocked/隐藏/拒删/精确 host + 新测试 browser_locked_site_test；全量 flutter test 874 绿，113 门禁绿。S3 无卡片(N/A)。",
+    "§22 契约对齐：aff 与手册逐字节一致(S2D8YVDP9RFR, fp 0x2f1ab6f7)；补 openEntry()/available；addLocked 对齐 {url,label,owner}→{ok,reason} + origin system；新增 beichen_entry_test(篡改即拒)；877 flutter + 113 门禁绿。",
+    "全任务收口：113 门禁 + 877 flutter + CI(windows/gates) 全绿；除真机演示外手册任务全部完成。"
   ],
   "health": {
     "baseline": {
-      "flutterTest": "+869 ~5: All tests passed!",
+      "flutterTest": "+871 ~5: All tests passed!",
       "flutterAnalyze": "13 info / 0 error / 0 warning",
-      "gatesMjs": 87,
-      "gatesPy": 17
+      "gatesMjs": 95,
+      "gatesPy": 18,
+      "windowsTest": "850 passed / 26 skipped / 0 failed (run 48264986187)",
+      "runtimeBoot": "macos-arm64 agent-only：--version 0.2.2-rc.5 + dump-config 93 @ondra / 五新包在位 + compatibility.json 覆盖本机随包 dsh 版本（macos rc.5 + closure rc.3）+ 真实 mount 无插件行被禁用（18 断言）",
+      "readHistoryTool": "read_history 注册到 tools；只转调 readHistory 不绕五把锁（25 断言门禁）"
     }
   },
   "releases": [

@@ -59,9 +59,8 @@ void main() {
     final preset = beichenPresets.single;
     expect(preset.id, 'partner');
     expect(preset.category, BeichenProviderCategory.partner);
-    expect(preset.baseUrl, isEmpty, reason: '地址由合作方给，不能写假地址');
-    expect(preset.apiKeyEnv, 'PARTNER_API_KEY');
-    expect(preset.models.map((m) => m.id), contains('partner-chat'));
-    expect(preset.models.first.contextWindow, '128K');
+    expect(preset.baseUrl, 'https://api.beichenapi.com/v1', reason: '已指定北辰，含 /v1');
+    expect(preset.apiKeyEnv, 'BEICHEN_API_KEY');
+    expect(preset.models, isEmpty, reason: 'models 留空等合作方给正式 id，不许写假 id');
   });
 }

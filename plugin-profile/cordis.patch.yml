@@ -402,6 +402,27 @@
       name: '@ondra/cordis-plugin-ondra-proactive-gate'
       inject:
         - ondra-path-layout
+    # §18.4 主动开口两阶段账本：inspect 只读、reserve/commit/release 分离，commit 须带送达回执。
+    - id: ondra-ledger
+      name: '@ondra/cordis-plugin-ondra-ledger'
+      inject:
+        - ondra-path-layout
+    # §18.3 主动开口机会编排：定时检查→选题→恰一次成稿→记账→投递→镜像。
+    - id: ondra-impulse
+      name: '@ondra/cordis-plugin-ondra-impulse'
+      inject:
+        - ondra-ledger
+    # §18.5 完整人设包按需读取：一种线格式 + 全端唯一 wireToBlocks 适配器。
+    - id: ondra-folio
+      name: '@ondra/cordis-plugin-ondra-folio'
+      inject:
+        - ondra-persona-loader
+    # §18.6 设置页目录与搜索服务（只读投影，不含 Widget；值写入仍走 ondra-settings）。
+    - id: ondra-settings-catalog
+      name: '@ondra/cordis-plugin-ondra-settings-catalog'
+    # §21 内置 GitHub 加速（三档后端 × 两种接管，只服务 GitHub 域名；GPL-3.0-only 独立发版）。
+    - id: ondra-gh-accel
+      name: '@ondra/cordis-plugin-ondra-gh-accel'
     - id: ondra-proactive-quota
       name: '@ondra/cordis-plugin-ondra-proactive-quota'
       inject:

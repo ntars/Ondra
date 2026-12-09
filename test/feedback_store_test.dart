@@ -58,7 +58,13 @@ void main() {
   test('copies at most three attachments, safely names duplicate basenames, and makes unique reports', () async {
     final first = await source('a/same.png', [0, 1, 2, 255]);
     final second = await source('b/same.png', [9, 8, 7]);
-    final unsafe = await source('c/bad"\nname.png', [3, 4]);
+    // Windows 不允许文件名含 `"` 或换行（连源文件都建不出来）；用两个空格
+    // 代替——它们同样是「非 [a-zA-Z0-9._-] 字符」，脱敏后同样得到 bad__name.png，
+    // 两端断言一致，脱敏逻辑都能真跑到。
+    final unsafe = await source(
+      Platform.isWindows ? 'c/bad  name.png' : 'c/bad"\nname.png',
+      [3, 4],
+    );
     final results = await Future.wait([
       write(paths: [first.path, second.path, unsafe.path]),
       write(paths: [first.path]),

@@ -35,7 +35,7 @@ class _Bundle extends CachingAssetBundle {
 
 const _makeZip = r'''
 import json, stat, struct, sys, zipfile
-path, spec = sys.argv[1], json.loads(sys.argv[2])
+path, spec = sys.argv[1], json.load(open(sys.argv[2], encoding='utf-8'))
 with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as z:
     for entry in spec['entries']:
         info = zipfile.ZipInfo(entry['name'].replace('\x00', '!'))
@@ -98,27 +98,31 @@ void main() {
   }) async {
     final path = '${temp.path}/${filename ?? 'pack-${sequence++}.skill.zip'}';
     final prefix = wrapper.isEmpty ? '' : '$wrapper/';
+    // spec 走临时文件而不是命令行参数：Windows 命令行上限 32K，条目数上限
+    // 用例要传 2048 个条目，内联 JSON 会触发 “filename or extension too long”。
+    final specFile = File('${temp.path}/spec-${sequence++}.json');
+    await specFile.writeAsString(jsonEncode({
+      'entries': [
+        {
+          'name': '${prefix}meta.json',
+          'text': jsonEncode(meta ?? {'slug': slug, 'name': 'Hero'}),
+        },
+        if (skill != null) {'name': '${prefix}SKILL.md', 'text': skill},
+        {
+          'name': '${prefix}references/context.txt',
+          'text': 'unchanged reference',
+        },
+        ...extra,
+      ],
+      'corrupt': corrupt,
+      'oversize': oversize,
+    }));
     final result = await Process.run('python3', [
       '-I',
       '-c',
       _makeZip,
       path,
-      jsonEncode({
-        'entries': [
-          {
-            'name': '${prefix}meta.json',
-            'text': jsonEncode(meta ?? {'slug': slug, 'name': 'Hero'}),
-          },
-          if (skill != null) {'name': '${prefix}SKILL.md', 'text': skill},
-          {
-            'name': '${prefix}references/context.txt',
-            'text': 'unchanged reference',
-          },
-          ...extra,
-        ],
-        'corrupt': corrupt,
-        'oversize': oversize,
-      }),
+      specFile.path,
     ]);
     expect(result.exitCode, 0, reason: '${result.stderr}');
     return path;
@@ -206,7 +210,13 @@ if (!result.detail || result.detail.id !== 'hero' || result.detail.skillChars ==
       expect(outside.readAsStringSync(), 'keep');
       expect(Directory(store.root).listSync(), isEmpty);
       expect(Directory(store.kernelRoot).listSync(), isEmpty);
-    });
+    }, skip:
+        Platform.isWindows && malicious == r'folder\escape'
+        // Python 的 zipfile.ZipInfo 会把 os.sep 换成 '/'：Windows 上 r'folder\escape'
+        // 写进 ZIP 前就变成了安全的嵌套路径 folder/escape，构造不出「字面反斜杠名」
+        // 这个攻击向量。该向量在 POSIX（os.sep='/'）上仍被本用例覆盖。
+        ? 'Windows 上 Python zipfile 将 \\ 归一为 /，无法构造字面反斜杠条目名'
+        : false);
   }
 
   test('拒绝软链及其后续文件，绝不写出 staging', () async {

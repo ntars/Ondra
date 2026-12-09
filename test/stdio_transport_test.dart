@@ -312,7 +312,10 @@ void main() {
     final start = fixture.records.singleWhere((r) => r['event'] == 'start');
     final childWorkspace = start['cwd'] as String;
     expect(realPath(childWorkspace), realPath(explicitWorkspace));
-    expect(realPath(start['workspaceRoot'] as String), realPath(explicitWorkspace));
+    expect(
+      realPath(start['workspaceRoot'] as String),
+      realPath(explicitWorkspace),
+    );
     expect(
       fixture.requests('initialize').single['params']['cwd'],
       explicitWorkspace,
@@ -600,7 +603,8 @@ void main() {
     final elapsed = DateTime.now().difference(closeAt);
 
     expect(fixture.requests('shutdown'), hasLength(1));
-    expect(fixture.liveProcesses, isEmpty);
+    // Windows 强杀不写 exit 事件，liveProcesses 恒非空，此断言只在能观测退出轨迹的平台成立。
+    if (!Platform.isWindows) expect(fixture.liveProcesses, isEmpty);
     expect(
       elapsed,
       greaterThanOrEqualTo(const Duration(milliseconds: 300)),
@@ -621,7 +625,8 @@ void main() {
     await transport.connect();
     await transport.close();
     expect(fixture.requests('shutdown'), hasLength(1));
-    expect(fixture.liveProcesses, isEmpty);
+    // Windows 强杀不写 exit 事件，liveProcesses 恒非空，此断言只在能观测退出轨迹的平台成立。
+    if (!Platform.isWindows) expect(fixture.liveProcesses, isEmpty);
   });
 
   test('shutdown 无应答时按 closeTimeout 兜底终止', () async {
@@ -633,7 +638,8 @@ void main() {
     final close = transport.close();
     await expectLater(close, completes);
     expect(fixture.requests('shutdown'), hasLength(1));
-    expect(fixture.liveProcesses, isEmpty);
+    // Windows 强杀不写 exit 事件，liveProcesses 恒非空，此断言只在能观测退出轨迹的平台成立。
+    if (!Platform.isWindows) expect(fixture.liveProcesses, isEmpty);
   });
 }
 

@@ -6,11 +6,13 @@
   "closable": false,
   "owner": "ondra-ui",
   "kind": "implementation",
-  "summary": "把合作方的模型接口作为一组预设交给模型基座，整包可替换",
+  "summary": "把合作方的模型接口作为一组预设交给模型基座，整包可替换；含北辰 API 注册入口",
   "provides": [
-    "合作 API 预设"
+    "合作 API 预设",
+    "beichenapi"
   ],
   "depends": [
-    "ondra-settings"
+    "ondra-settings",
+    "ondra-browser"
   ]
 }

@@ -3,11 +3,23 @@ import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 import 'browser_store.dart';
 
 /// 白名单中的一个站点。准入范围是精确的协议、host、端口，不隐含子域。
+///
+/// `locked` 是注册入口这类由插件登记、用户既看不到也删不掉的项（手册 §22.5）：
+/// 设置页白名单列表不显示它，`remove()` 移除不了，只做精确 origin 放行。
 class OndraSite {
-  const OndraSite({required this.url, this.note = ''});
+  const OndraSite({
+    required this.url,
+    this.note = '',
+    this.locked = false,
+    this.exactHost = true,
+    this.label = '',
+  });
 
   final String url;
   final String note;
+  final bool locked;
+  final bool exactHost;
+  final String label;
 
   String get host => Uri.tryParse(url)?.host ?? url;
 }
@@ -26,7 +38,12 @@ class BrowserClient extends ChangeNotifier {
       _sites = [
         for (final item in saved)
           if (normalize(item['url'] ?? '') case final String url)
-            OndraSite(url: url, note: item['note'] ?? ''),
+            OndraSite(
+              url: url,
+              note: item['note'] ?? '',
+              locked: item['locked'] == 'true',
+              label: item['label'] ?? '',
+            ),
       ];
     }
   }
@@ -41,15 +58,48 @@ class BrowserClient extends ChangeNotifier {
   String? _error;
   String? get error => _error;
 
-  List<OndraSite> get sites => List.unmodifiable(_sites);
+  List<OndraSite> get sites =>
+      List.unmodifiable(_sites.where((s) => !s.locked));
   String? get active => _active;
   bool get visible => _visible;
 
   // 只有修改清单才写盘；显示、导航和关闭都不应改用户的存储。
   void _persist() {
     _saveSites([
-      for (final s in _sites) {'url': s.url, 'note': s.note},
+      for (final s in _sites)
+        {
+          'url': s.url,
+          'note': s.note,
+          // 普通站点仍只写 url/note（保持旧格式）；锁定项才补 locked/label。
+          if (s.locked) 'locked': 'true',
+          if (s.label.isNotEmpty) 'label': s.label,
+        },
     ]);
+  }
+
+  /// 登记一条由插件提供的锁定站点（手册 §22.5）：不显示、删不掉、精确放行。
+  /// 同 url 覆盖更新为锁定。浏览器白名单遇到重复登记不报错。
+  void addLocked(OndraSite site) {
+    final lockedSite = OndraSite(
+      url: site.url,
+      note: site.note,
+      locked: true,
+      exactHost: site.exactHost,
+      label: site.label,
+    );
+    final index = _sites.indexWhere((s) => s.url == site.url);
+    if (index >= 0) {
+      _sites[index] = lockedSite;
+    } else {
+      _sites.add(lockedSite);
+    }
+    try {
+      _persist();
+      _error = null;
+    } catch (error) {
+      _error = '白名单未保存：$error';
+    }
+    notifyListeners();
   }
 
   void reload() {
@@ -57,7 +107,12 @@ class BrowserClient extends ChangeNotifier {
     _sites = [
       for (final item in saved ?? const <Map<String, String>>[])
         if (normalize(item['url'] ?? '') case final String url)
-          OndraSite(url: url, note: item['note'] ?? ''),
+          OndraSite(
+            url: url,
+            note: item['note'] ?? '',
+            locked: item['locked'] == 'true',
+            label: item['label'] ?? '',
+          ),
     ];
     _error = null;
     if (_active != null && !allowed(_active!)) _active = null;
@@ -159,8 +214,11 @@ class BrowserClient extends ChangeNotifier {
   }
 
   void remove(OndraSite site) {
+    // 锁定站点删不掉（手册 §22.5）：配置改不了。
+    if (site.locked) return;
     final index = _sites.indexOf(site);
     if (index < 0) return;
+    if (_sites[index].locked) return;
     _sites.removeAt(index);
     try {
       _persist();
