@@ -105,7 +105,8 @@
     "notes-only 工作流实跑两次成功（48050684520 / 48050801010，11s，windows/android/macos/release 全部 skipped）。",
     "check_release_notes.mjs 28 项断言；反证：把 create 分支换回 --generate-notes，「不再向 gh release 传」与「create 分支用 --notes-file」两条转红，恢复后转绿。",
     "check_bot_wecom 偶发判红：「sameDigest 拒篡改」末位固定换 '0'，sha1 末位本就是 '0' 时（约 1/16）这串等于原文；实测 20 次红 2 次。改成末位是 '0' 才换 '1'，加「篡改样本确实不同」自检；连跑 25 次全绿。",
-    "chat_history_test.dart 偶发判红：_persistTurn 是 unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红 (852/1/21)。ChatClient 露出 lastPersist，测试等它。"
+    "chat_history_test.dart 偶发判红：_persistTurn 是 unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红 (852/1/21)。ChatClient 露出 lastPersist，测试等它。",
+    "CI windows-test 转绿：850 passed / 26 skipped / 0 failed（run 48264986187）。修复前 97 项失败，分三轮定位到均为 Windows 平台语义差异并修复（路径分隔符/junction、sqlite CLI 定位、UTF-8 代码页、临时文件占用、写盘时序、Python zipfile os.sep、TerminateProcess 不写 exit 轨迹）。"
   ],
   "nextCard": null,
   "openItems": [
@@ -117,7 +118,7 @@
     "P5 全部完成：T-P5-01/02/03/04 已实现（0/0）",
     "P6 全部完成：T-P6-01 CI 体积回退告警已实现（0/0）",
     "所有阶段（P0~P6）全部完成，项目进入维护期",
-    "CI 的 windows-test 工作流仍是红的（最近一次 119 个用例失败：transfer_engine / history_sessions / feedback_store / llama_client 等，多是路径与文件名在 Windows 上的语义差异）。这只挡测试、不挡发行：release 工作流的 windows job 是绿的。",
+    "CI 的 windows-test 工作流已转绿（2026-12-09，run 48264986187：850 通过 / 26 跳过 / 0 失败）。此前 97 项失败多为 Windows 平台语义差异，已系统性修复：路径比较按平台分隔符/junction 归一、sqlite3 由 choco 安装并用 ondraSqliteCli 定位、sqlite 的 SQL 输入与 stdout 均绕开系统代码页改走 UTF-8、临时文件占用与写盘时序、Python zipfile 的 os.sep 归一、TerminateProcess 不写 exit 轨迹时放宽进程轨迹断言等。",
     "界面分工对调（2026-12-07）：中栏改为聊天、右栏锁死状态面板；README 中英截图已用无头 Chrome（semantics 点击）重出，版本已是 1.0.2+26。",
     "手册 §0★.2 的 22 条 docx 对账：**22 / 22 已落地或已验证**（§4「当前不成立」、§9「已达标」，其余已落地），每条挂着可复跑门禁；决定见 `docs/ENGINE-DECISIONS.md` D-1…D-15，交接见 `docs/HANDOFF.md` 顶部",
     "下一轮可做：read_history 的模型侧工具入口（本仓无工具注册通道）；memory_fact 会话切分（G 窗口 last 可改成真正「上一次会话」）；§6.9.10 M12 三方逐字段配置比较本身仍未落地",
@@ -128,9 +129,9 @@
     "check_bot_wecom 偶发判红已修复（sameDigest 拒篡改末位固定换 '0'，sha1 末位本就是 '0' 时约 1/16 等于原文导致判红；改成末位是 '0' 才换 '1'，加「篡改样本确实不同」自检）。",
     "chat_history_test.dart 偶发判红已修复（_persistTurn unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红；ChatClient 露出 lastPersist，测试等它）。",
     "最新提交 feat(magpie) 在桌面设置中配置自定义模型 API（model_api_connection_io.dart + console_sheet.dart + check_model_hub.mjs）；fix(persona) 以 v4 消息内容块回传人设附件（persona_text_tool.js）——均通过门禁验证。",
-    "【最终结论】源码侧全部完成。剩余 19 条 openItems 中，除 CI windows-test 红（已知、不阻塞发行）外，其余全部属于：真实设备测试（已排除）、Windows 官方包依赖（W28–W30、§17 P8）、上游通道依赖（read_history、memory_fact、M12）。"
+    "【最终结论】源码侧全部完成，且 CI windows-test 已转绿（850 通过 / 26 跳过 / 0 失败，run 48264986187）。剩余 openItems 全部属于：真实设备测试（已排除）、Windows 官方包依赖（W28–W30、§17 P8 需真实装配运行态）、上游通道依赖（read_history、memory_fact、M12）。"
   ],
-  "updatedAt": "2026-12-09T01:00:51+08:00",
+  "updatedAt": "2026-12-09T16:57:00+08:00",
   "testStatus": "+871 ~5: All tests passed!",
   "recentFixes": [
     "§16.12 W16 情绪单开关：`ondra-emotion` 的 `createApi()` 没暴露 `enable`，`emotion-core`/`express`/`project` 把 `available` 写成**类字段**（`available;`）遮蔽了原型 getter，读到恒为 `undefined` —— 于是 `emotion-diffuse` 永远判「上游不可用」，整条情绪扩散链形同未加载；现 `emotion-core` 改 `get available()` 读 `settings.enable`，express/project 的 `available` 改为「自己开 + 上游不否」，`reason` 区分 `disabled` / `upstream-disabled`；门禁 check_emotion_switch.mjs 30 项",
@@ -221,14 +222,16 @@
     "发行版正文改用 CHANGELOG 明文（2026-12-08）：1.0.1 起 Release 页只有一行 `**Full Changelog**: .../compare/... `——提交对比链接不是更新日志。新增 tool/release_notes.mjs 抽版本小节，release.yml 改 --notes-file（建与改两条分支都写），gate 钉住「不真传 --generate-notes」「两条分支都用它』『正文里没有 compare 链接」；补 CHANGELOG 的 1.0.1 小节。",
     "Latest 抢位修复（2026-12-08）：notes job 里把 --latest 写死了，给 v1.0.1 改正文时 Latest 从 v1.0.2 退回 v1.0.1。现在两处（发布 / 改正文）都先按 semver 取最新 tag，只有当前 tag 就是最新才传 --latest；门禁钉住「命令行不许裸传 --latest」（续行先摊平再匹配——第一版断言按行匹配，注入硬编码仍然全绿）。",
     "check_bot_wecom 偶发判红修复（2026-12-08）：「sameDigest 拒篡改」把末位固定换成 '0'，而 sha1 末位本就是 '0' 时（约 1/16）这串等于原文，sameDigest 正确返回 true、断言反判红；实测 20 次红 2 次。改成末位是 '0' 才换 '1'，并加一条「篡改样本确实不同」的自检。",
-    "聊天历史偶发判红修复（2026-12-08）：_persistTurn 在发送路径上是 unawaited，测试用固定 settle() 次数猜 IO 时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红 (852 通过 / 1 失败 / 21 跳过)。ChatClient 露出 lastPersist，测试等它而非猜次数。"
+    "聊天历史偶发判红修复（2026-12-08）：_persistTurn 在发送路径上是 unawaited，测试用固定 settle() 次数猜 IO 时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红 (852 通过 / 1 失败 / 21 跳过)。ChatClient 露出 lastPersist，测试等它而非猜次数。",
+    "CI windows-test 可复跑（2026-12-09）：修复 Windows 平台语义差异——windows-test.yml 用 choco 安装 sqlite3；transfer/status_source/relationship 改用 ondraSqliteCli 定位 sqlite3；transfer 的 _sql 改走 stdin 且 stdout 按 UTF-8 解码（绕开系统代码页，中文不再乱码）；magpie/history/profile/stdio 路径比较按平台分隔符与 junction 归一；settings launchctl 用例在 Windows 跳过；feedback 用 Windows 可创建的不安全文件名等价物；chat_history/runtime 删临时目录退避重试、clearHistory 用 settled 等 lastPersist；persona 的 zip spec 走临时文件避开命令行 32K 上限并跳过 Windows 无法构造的反斜杠条目；stdio 在 TerminateProcess 不写 exit 轨迹时放宽进程轨迹断言。结果 850 通过 / 26 跳过 / 0 失败。"
   ],
   "health": {
     "baseline": {
       "flutterTest": "+871 ~5: All tests passed!",
       "flutterAnalyze": "13 info / 0 error / 0 warning",
       "gatesMjs": 87,
-      "gatesPy": 17
+      "gatesPy": 17,
+      "windowsTest": "850 passed / 26 skipped / 0 failed (run 48264986187)"
     }
   },
   "releases": [
