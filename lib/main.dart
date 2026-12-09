@@ -15,7 +15,6 @@ import 'app/model_warmup.dart';
 import 'app/ondra_app.dart';
 import 'app/runtime_seed.dart';
 import 'app/window_geometry.dart';
-import 'design/font_face.dart';
 import 'plugins/ondra-core/ondra-ui/ondra-settings/ondra-persona/ui/persona_client.dart';
 import 'plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
 import 'plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport.dart';
@@ -65,13 +64,9 @@ Future<void> main() async {
   // 只做「首帧必须已经知道」的事。开屏卡死的根因就在这一段：内核连接、
   // 插件扫描和首次解压曾经全部排在 `runApp()` 前面，而 Windows runner
   // 要等第一帧才显示窗口，用户因此只能看到一块不动的启动层。
-  //
-  // 字体要在首帧前装：字体族一旦被首帧用过，中途注册会让已排好版的文字
-  // 按旧字体测量、按新字体绘制，出现一次跳变。装不上就降级到系统字体。
   // 移动端持久数据目录要在任何数据落盘之前定好（prefs / 密钥 / 模型清单都
   // 以 ondraUserHome 为根）。桌面平台是空操作。
   await initMobileHome();
-  await OndraFont.load();
   // 桌面端在这里把窗口定成 960×600；web 上是空实现。
   await applyWindowGeometry();
 

@@ -14,7 +14,7 @@ ThemeData ondraTheme(Brightness brightness) {
     brightness: brightness,
     scaffoldBackgroundColor: s.content,
     canvasColor: s.content,
-    // 内嵌 MiSans 只收了界面用字；仓库不带字体文件时，整段文字都落到这条回退链。
+    // 随包 MiSans 覆盖常用字；CJK 扩展 B 及以后的生僻字落到这条回退链（覆盖问题，非加载问题）。
     fontFamily: ondraFontFamily,
     fontFamilyFallback: ondraFontFallback,
     splashFactory: NoSplash.splashFactory,

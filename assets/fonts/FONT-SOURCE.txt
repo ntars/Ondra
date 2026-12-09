@@ -1,0 +1,12 @@
+字体：MiSans VF
+版本：Version 4.009（name 表 ID 5 读数）
+原始文件名：MiSansVF.ttf
+来源：https://hyperos.mi.com/font/zh/download/
+下载日期：2026-12-09
+字节数：20093424
+sha256：0ddef90648998900175cfdca9a6f087a2544c182f130b0ad4f7e94a03a115e79
+字形数：29773
+可变轴：wght 150–700（default 330，覆盖 330 / 380 两档）
+改动：无。按下载原样入库，未裁剪字符集、未转换格式、未修改 name 表。
+许可：见同目录 LICENSE-MiSans.txt（《MiSans 字体知识产权许可协议》）
+版权：Copyright © 2020-2025 Beijing Xiaomi Mobile Software Co.,Ltd. All Rights Reserved.
