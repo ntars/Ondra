@@ -21,11 +21,13 @@ export interface AllowedSite {
   locked?: boolean
   /** 锁定项只做精确 host 匹配，不放行子域。 */
   exactHost?: boolean
-  /** 锁定项的展示名（只在内部用，不进用户白名单列表）。 */
+  /** 锁定项的展示名（副标题用它，不显示域名，§22.5）。 */
   label?: string
+  /** 来源：系统插件登记 or 用户手动添加。 */
+  origin?: 'system' | 'user'
   /** 锁定项的完整入口 URL（只给平台层加载，不对外返回）。 */
-  origin?: string
-  /** 锁定项稳定标识，`open(id)` 用它定位。 */
+  url?: string
+  /** 稳定标识：锁定项用 owner 作为 id。 */
   id?: string
 }
 
@@ -45,7 +47,7 @@ class BrowserService extends Service {
     const host = normalize(url)
     if (!host) return '地址不合法'
     if (this.sites.some(s => s.host === host)) return '已在白名单里'
-    this.sites.push({ host })
+    this.sites.push({ host, origin: 'user' })
     return null
   }
 
@@ -67,28 +69,33 @@ class BrowserService extends Service {
 
   /**
    * 登记一条锁定白名单（注册入口专用，§22.5）：不显示、删不掉、只精确匹配。
-   * 幂等：同 id 覆盖更新。返回 `{ error? }`。
+   * 只允许系统插件调用；`owner` 既作稳定 id 又作来源校验。幂等（同 owner 覆盖）。
    */
-  addLocked(input: { id: string; host: string; label: string; origin: string }): { error?: string } {
-    const host = normalize(input.host)
-    if (!host) return { error: '地址不合法' }
-    const existing = this.sites.find(s => s.id === input.id)
-    if (existing) {
-      existing.host = host
-      existing.locked = true
-      existing.exactHost = true
-      existing.label = input.label
-      existing.origin = input.origin
-      return {}
+  addLocked(input: { url: string; label: string; owner: string }): { ok: boolean; reason?: string } {
+    if (!input || typeof input.owner !== 'string' || input.owner === '')
+      return { ok: false, reason: 'owner-required' }
+    const host = normalize(input.url)
+    if (!host) return { ok: false, reason: '地址不合法' }
+    const id = input.owner
+    const rec: AllowedSite = {
+      id,
+      host,
+      url: input.url,
+      locked: true,
+      exactHost: true,
+      label: input.label,
+      origin: 'system',
     }
-    this.sites.push({ id: input.id, host, locked: true, exactHost: true, label: input.label, origin: input.origin })
-    return {}
+    const existing = this.sites.find(s => s.id === id)
+    if (existing) Object.assign(existing, rec)
+    else this.sites.push(rec)
+    return { ok: true }
   }
 
-  /** 打开一条锁定白名单（按 id）：返回给平台层加载的 URL；对 host 端不暴露。 */
+  /** 打开一条锁定白名单（按 id）：返回平台层加载的 URL；对宿主端不暴露。 */
   open(id: string): string | null {
     const s = this.sites.find(x => x.id === id)
-    return s ? (s.origin ?? `https://${s.host}`) : null
+    return s ? (s.url ?? `https://${s.host}`) : null
   }
 }
 

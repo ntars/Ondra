@@ -54,15 +54,20 @@ class PartnerApiService extends Service {
   }
 }
 
-const ENTRY_ID = 'beichen-register'
+const ENTRY_ID = 'ondra-beichen-api'
 
-/** 北辰注册入口服务（§22.2）：entry/open/verify。open 无参、不返回 URL。 */
+/** 北辰注册入口服务（§22.2）：entry/open/verify/available。open 无参、不返回 URL。 */
 class BeichenApiService extends Service {
   private ctxRef: Context
 
   constructor(ctx: Context) {
     super(ctx, ENTRY_SERVICE_KEY)
     this.ctxRef = ctx
+  }
+
+  /** 入口可用性：指纹一致即可用（宿主据此决定按钮是否出现）。 */
+  get available(): boolean {
+    return verifyEntry()
   }
 
   /** 入口描述（界面按钮名）。不含 URL。 */
@@ -76,8 +81,8 @@ class BeichenApiService extends Service {
     const browser = (this.ctxRef as unknown as { get?: (k: string) => any }).get?.('browser')
     if (!browser) return { ok: false, reason: 'browser-unavailable' }
     if (typeof browser.addLocked !== 'function') return { ok: false, reason: 'whitelist-missing' }
-    const reg = browser.addLocked({ id: ENTRY_ID, host: new URL(entryUrl).host, label: '北辰 API', origin: entryUrl })
-    if (reg && reg.error) return { ok: false, reason: reg.error }
+    const reg = browser.addLocked({ url: entryUrl, label: '北辰 API', owner: ENTRY_ID })
+    if (reg && reg.ok === false) return { ok: false, reason: reg.reason }
     if (typeof browser.open === 'function') {
       browser.open(ENTRY_ID)
       return { ok: true }

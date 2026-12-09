@@ -139,15 +139,17 @@ def main():
     idx_ts = read(os.path.join(PKG, 'src', 'index.ts'))
     check('src/index.ts 定义 beichenapi 服务键', "ENTRY_SERVICE_KEY = 'beichenapi'" in idx_ts)
     check('src/index.ts 有 entry/open/verify', all(k in idx_ts for k in ('entry()', 'async open()', 'verify()')))
+    check('src/index.ts 有 available getter', 'get available()' in idx_ts)
     check('open() 无参（不接受 URL 参数）', re.search(r'async open\(\s*\)', idx_ts) is not None)
     check('src/index.ts 从 ./entry.js 导入校验', "from './entry.js'" in idx_ts)
     check('lib/entry.js 提供 verifyEntry', 'verifyEntry' in read(os.path.join(PKG, 'lib', 'entry.js')))
     check('lib/index.js 镜像 beichenapi 服务', 'beichenapi' in read(os.path.join(PKG, 'lib', 'index.js')))
+    check('ui/entry.dart 提供 openEntry()', 'openEntry(' in read(ENTRY_DART))
 
     # 4c) 浏览器锁定白名单（§22.5 S1 服务层）：addLocked / exactHost / locked / open(id)
     BROWSE = os.path.join(ROOT, 'lib', 'plugins', 'ondra-core', 'ondra-ui', 'ondra-browser')
     br_ts = read(os.path.join(BROWSE, 'src', 'index.ts'))
-    for token in ('addLocked', 'exactHost', 'locked', 'open(id'):
+    for token in ('addLocked', 'exactHost', 'locked', 'open(id', "owner: string", "origin: 'system'"):
         check(f'browser 服务含 {token}', token in br_ts)
     br_js = read(os.path.join(BROWSE, 'lib', 'index.js'))
     check('browser lib 镜像 addLocked', 'addLocked' in br_js)
