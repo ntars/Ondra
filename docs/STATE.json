@@ -121,7 +121,7 @@
     "CI 的 windows-test 工作流已转绿（2026-12-09，run 48264986187：850 通过 / 26 跳过 / 0 失败）。此前 97 项失败多为 Windows 平台语义差异，已系统性修复：路径比较按平台分隔符/junction 归一、sqlite3 由 choco 安装并用 ondraSqliteCli 定位、sqlite 的 SQL 输入与 stdout 均绕开系统代码页改走 UTF-8、临时文件占用与写盘时序、Python zipfile 的 os.sep 归一、TerminateProcess 不写 exit 轨迹时放宽进程轨迹断言等。",
     "界面分工对调（2026-12-07）：中栏改为聊天、右栏锁死状态面板；README 中英截图已用无头 Chrome（semantics 点击）重出，版本已是 1.0.2+26。",
     "手册 §0★.2 的 22 条 docx 对账：**22 / 22 已落地或已验证**（§4「当前不成立」、§9「已达标」，其余已落地），每条挂着可复跑门禁；决定见 `docs/ENGINE-DECISIONS.md` D-1…D-15，交接见 `docs/HANDOFF.md` 顶部",
-    "下一轮可做：read_history 的模型侧工具入口（本仓无工具注册通道）；memory_fact 会话切分（G 窗口 last 可改成真正「上一次会话」）；§6.9.10 M12 三方逐字段配置比较本身仍未落地",
+    "下一轮可做（2026-12-09 复核：均非本仓可完成）：read_history 的模型侧工具入口需改 @ondra 插件内核的工具注册通道；memory_fact 会话切分（G 窗口 last）需改插件内核；§6.9.10 M12 三方逐字段配置比较为设计原则、无钉死卡与退出判据。关键事实：`@ondra/cordis-plugin-*` 的可编辑源码在本机缺失的外部插件目录 `~/Downloads/plugins`，仓库与 plugin-profile 仅存构建产物，故 read_history / memory_fact 两项无法在本仓实现。",
     "P8 剩余：真机安装包与旧资料升级双路回归属排除环节；`plugin-profile` 快照已更新至 93 包（含 magpie/bot/computer-use/desktop-mcp），但真实装配需官方 906MB dsh 运行时",
     "§16.12 台账 30 项：源码侧已完成 28 项（W01 含窗口分条与历史重开、W02–W11、W13–W27 中的 26 项 + W12 门禁确认），余 2 项（W28–W30 中的 Windows 命令工具三项归并为一条 Windows 沙箱授权线）——需 Windows 正式包与真实装配运行态；按手册 §16.12.7 规则，手册里的「修复状态」只认正式包复测结果",
     "§17 P1–P8：方案已完整推演（含 4 条硬边界 B1–B4、服务键总表、5 个必须复用的既有服务），但 P1–P7 实现与 P8 出包回归均需真实装配环境；静态预检已就绪",
@@ -129,9 +129,9 @@
     "check_bot_wecom 偶发判红已修复（sameDigest 拒篡改末位固定换 '0'，sha1 末位本就是 '0' 时约 1/16 等于原文导致判红；改成末位是 '0' 才换 '1'，加「篡改样本确实不同」自检）。",
     "chat_history_test.dart 偶发判红已修复（_persistTurn unawaited，测试用固定 settle() 猜时序——同一份提交 main 的 gates 绿、tag v1.0.2 的 gates 红；ChatClient 露出 lastPersist，测试等它）。",
     "最新提交 feat(magpie) 在桌面设置中配置自定义模型 API（model_api_connection_io.dart + console_sheet.dart + check_model_hub.mjs）；fix(persona) 以 v4 消息内容块回传人设附件（persona_text_tool.js）——均通过门禁验证。",
-    "【最终结论】源码侧全部完成，且 CI windows-test 已转绿（850 通过 / 26 跳过 / 0 失败，run 48264986187）。剩余 openItems 全部属于：真实设备测试（已排除）、Windows 官方包依赖（W28–W30、§17 P8 需真实装配运行态）、上游通道依赖（read_history、memory_fact、M12）。"
+    "【最终结论·2026-12-09】源码侧全部完成并跨平台验证：104 项静态门禁（87 .mjs + 17 .py）本地 macOS 与 ubuntu-latest CI（gates run 48266406684）均全绿；flutter test 本地 +871 ~5、Windows CI 850 通过 / 26 跳过 / 0 失败（run 48266406580）；flutter analyze 0 error / 0 warning；v1.0.2 已发布（7 资产）。剩余项均非本仓可完成：真实设备测试（已排除）；W28–W30 官方命令工具与 §17 P8 真实装配需官方 906MB dsh 运行时 + Windows 宿主；read_history 工具入口与 memory_fact 会话切分需改 @ondra 插件内核，其可编辑源码在缺失的 ~/Downloads/plugins（本仓仅构建产物）；M12 三方比较为设计原则、无钉死卡。"
   ],
-  "updatedAt": "2026-12-09T16:57:00+08:00",
+  "updatedAt": "2026-12-09T17:16:00+08:00",
   "testStatus": "+871 ~5: All tests passed!",
   "recentFixes": [
     "§16.12 W16 情绪单开关：`ondra-emotion` 的 `createApi()` 没暴露 `enable`，`emotion-core`/`express`/`project` 把 `available` 写成**类字段**（`available;`）遮蔽了原型 getter，读到恒为 `undefined` —— 于是 `emotion-diffuse` 永远判「上游不可用」，整条情绪扩散链形同未加载；现 `emotion-core` 改 `get available()` 读 `settings.enable`，express/project 的 `available` 改为「自己开 + 上游不否」，`reason` 区分 `disabled` / `upstream-disabled`；门禁 check_emotion_switch.mjs 30 项",
