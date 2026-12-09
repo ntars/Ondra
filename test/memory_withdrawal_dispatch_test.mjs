@@ -71,6 +71,7 @@ async function start() {
     for (const name of ['store-sqlite', 'memory-core', 'memory-dedupe', 'memory-audit', 'diary', 'forget-right']) {
         await ctx.plugin(await plugin(name), name === 'store-sqlite' ? { path: dbPath } : {});
     }
+    await ctx.plugin(await plugin('memory-recall'), { historyWindow: true });
     // Only the two model services are synthetic. Selection and retries use
     // the same Magpie service as the installed desktop application.
     const { MagpieService } = await importAt(path.join(profile, 'node_modules/@ondra/cordis-plugin-ondra-magpie/lib/service.js'));
@@ -182,7 +183,69 @@ try {
     const after = wire.slice(first);
     assert.ok(after.some(call => call.route === 'extract' && has(call.body, another)));
     assert.ok(after.some(call => call.route === 'fallback' && !has(call.body, another) && has(call.body, allowed)));
+    // Real tools registry + native v4 executor: checks the output schema,
+    // validates returned values and renders the same blocks sent to the model.
+    let currentRole = 'actor-A';
+    host.ctx.provide('ondra-persona-loader', {active:() => ({id:currentRole})});
+    const tools = host.ctx.get('tools');
+    assert.ok(tools.get('read_history'), 'read_history was not registered');
+    const withdraw = '撤回的校验号紫树887，约定寄给 fixture@example.invalid。';
+    const imported = '旧机撤回的青苗441，转给 archive@example.invalid。';
+    const stale = '失效版本不进入模型窗口。';
+    const publicFact = text => active.addFact({text,scope:'public',category:'event'});
+    const staleFact = publicFact(stale);
+    host.db.prepare("UPDATE memory_fact SET status='superseded', archived=0, sealed=0 WHERE id=?").run(staleFact.id);
+    const withdrawn = publicFact(withdraw);
+    active.forget(withdrawn.id,'fixture',{confirm:'forget'});
+    publicFact('另一条仍在的笔记：'+withdraw);
+    publicFact(imported+' 可以保留这部分。');
+    publicFact('公开联系地址 public@example.invalid。');
+    const long = '入库已截短的银枝773，约定寄给 long@example.invalid。' + '测试字'.repeat(90);
+    const longFact = publicFact(long);
+    active.forget(longFact.id,'fixture',{confirm:'forget'});
+    publicFact('另一条长记录：'+long);
+    const ownerText = '甲角色看得到这条有出处的私聊。';
+    const orphanText = '来源不明的私人记忆。';
+    active.addFact({text:orphanText,scope:'owner',category:'event'});
+    await host.send('ondra-role-A',ownerText);
+    const captured = host.db.prepare('SELECT id,meta FROM memory_raw WHERE text=? ORDER BY created_at DESC LIMIT 1').get(ownerText);
+    assert.deepEqual(JSON.parse(captured.meta).historyOwner,{sessionId:'ondra-role-A',personaId:'actor-A'});
+    active.addFact({text:ownerText,scope:'owner',category:'event',rawId:captured.id});
+    const { fingerprints } = await importAt(path.join(profile,
+        'node_modules/@ondra/cordis-plugin-ondra-memory-core/lib/dispatch-withdrawals.js'));
+    fs.writeFileSync(path.join(path.dirname(dbPath),'transfer-withdrawals.json'),
+        JSON.stringify({version:1,receipts:[fingerprints([imported])]}));
+    async function readWindow(scope, limit, sessionId) {
+        const agent = sessionId && host.server.sessions.get(sessionId)?.handle.agent;
+        const batch = await host.ctx.get('tools').execute({
+            agent,
+            calls:[{type:'tool-call', id:'fixture-history', name:'read_history', arguments:JSON.stringify({scope,limit})}],
+            signal: new AbortController().signal,
+        });
+        const result = batch.results[0].result;
+        assert.ok(!result.isError, JSON.stringify(result));
+        assert.equal(result.content.length,1);
+        assert.equal(result.content[0].type,'text');
+        return result.content[0].text;
+    }
+    const window = await readWindow('current',100,'ondra-role-A');
+    assert.ok(window.includes(ownerText) && !window.includes(orphanText), window);
+    assert.ok(window.includes('另一条仍在的笔记：［已忘记］') && window.includes('可以保留这部分。'), window);
+    assert.ok(window.includes('***@example.invalid') && !window.includes('public@example.invalid'), window);
+    assert.ok(![stale,'紫树887','青苗441','银枝773','约定寄给'].some(term=>window.includes(term)), window);
+    currentRole = 'actor-B';
+    await host.send('ondra-role-B','独立会话。');
+    const otherWindow = await readWindow('current',100,'ondra-role-B');
+    assert.ok(otherWindow.includes('可以保留这部分。') && !otherWindow.includes(ownerText), otherWindow);
+    await host.send('external-sdk-chat','第三个 SDK 会话。');
+    const external = await readWindow('current',100,'external-sdk-chat');
+    assert.ok(!external.includes(ownerText) && !external.includes(orphanText),external);
+    await host.close();
+    host = await start();
+    const previousPage = await readWindow('last',1);
+    assert.ok(!previousPage.includes('青苗441') && !previousPage.includes('紫树887'), previousPage);
     host.db.prepare("insert into memory_tombstone(id,fact_id,digest,deleted_at) values('legacy','missing-fact','old-hash',0)").run();
+    assert.equal(await readWindow('current',100), '取记录失败，稍后再试');
     const beforeUncertain = wire.length;
     await assert.rejects(host.send('completely-new-chat-in-old-profile', '继续。'));
     assert.ok(!wire.slice(beforeUncertain).some(call => call.route === 'chat'));
@@ -196,7 +259,7 @@ try {
     const cleanCalls = wire.length;
     await host.send('fresh-history','独立用户的全新聊天。');
     assert.ok(wire.slice(cleanCalls).some(call=>call.route==='chat' && !has(call.body,original)));
-    console.log('Verified owner-visible restoration, active history and fallback projection, restart, old-profile block and fresh-profile chat.');
+    console.log('Verified native read_history role ownership and withdrawals, owner-visible restoration, fallback projection, restart, old-profile block and fresh-profile chat.');
 } finally {
     await host?.close();
     try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }); }
