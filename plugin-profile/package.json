@@ -11,7 +11,7 @@
   },
   "x-ondra-snapshot": {
     "note": "构建输入快照，由 tool/sync_plugin_profile.mjs 生成；插件包以实体形式在 node_modules/@ondra 下，不要在此执行 install",
-    "packages": 94,
+    "packages": 95,
     "order": [
       "@ondra/cordis-plugin-desktop-bridge",
       "@ondra/cordis-plugin-ondra-absence",
@@ -48,6 +48,7 @@
       "@ondra/cordis-plugin-ondra-first-meet",
       "@ondra/cordis-plugin-ondra-forget-right",
       "@ondra/cordis-plugin-ondra-identity",
+      "@ondra/cordis-plugin-ondra-impulse",
       "@ondra/cordis-plugin-ondra-inject-dedupe",
       "@ondra/cordis-plugin-ondra-install-doctor",
       "@ondra/cordis-plugin-ondra-installer",
