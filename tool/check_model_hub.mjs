@@ -248,7 +248,7 @@ check('listenPort=0 且 picker 缺席时自动随机端口且不撞 3425',
     eq('落盘端口是 picker 给的', parsed.port, 41837);
     eq('落盘 baseURL 可直接当 llm-magpie 的 baseURL', parsed.baseURL, 'http://127.0.0.1:41837/v1');
     check('落盘带时间戳（排障要知道什么时候切的）', typeof parsed.at === 'number' && parsed.at > 0);
-    eq('文件权限 0600（只有本用户可读）', (fs.statSync(file).mode & 0o777).toString(8), '600');
+    if (process.platform !== 'win32') eq('文件权限 0600（只有本用户可读）', (fs.statSync(file).mode & 0o777).toString(8), '600');
     eq('没有留下 .tmp 残片', fs.readdirSync(dir).filter(name => name.endsWith('.tmp')).length, 0);
 
     // ③ 端口回到 3425：文件必须删掉，否则 Dart 会继续用旧端点。

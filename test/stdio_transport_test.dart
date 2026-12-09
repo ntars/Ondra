@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ondra/app/magpie_endpoint.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_history_stub.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport_io.dart';
@@ -108,7 +107,7 @@ void main() {
     expect(fixture.requests('initialize'), hasLength(2));
   });
 
-  test('预热使用独立会话，不改用户 sessionId、历史或用量', () async {
+  test('预热走同一模型入口，无须创建聊天或记入会话用量', () async {
     final transport = fixture.transport();
     final usage = <StepUsage>[];
     final usageSub = transport.usage.listen(usage.add);
@@ -121,10 +120,8 @@ void main() {
     await transport.warmupModel();
 
     final prompts = fixture.requests('session/prompt');
-    expect(prompts, hasLength(2));
-    final warmupSession = (prompts.last['params'] as Map)['sessionId'] as String;
-    expect(warmupSession, startsWith('ondra-warmup-'));
-    expect(warmupSession, isNot(userSession));
+    expect(prompts, hasLength(1));
+    expect(fixture.requests('ondra/model/warmup'), hasLength(1));
     expect(transport.sessionId, userSession);
     expect(await transport.send('history').toList(), ['usage']);
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -140,10 +137,10 @@ void main() {
       transport.warmupModel(),
       transport.warmupModel(),
     ]);
-    expect(fixture.requests('session/prompt'), hasLength(1));
+    expect(fixture.requests('ondra/model/warmup'), hasLength(1));
 
     await transport.warmupModel();
-    expect(fixture.requests('session/prompt'), hasLength(2));
+    expect(fixture.requests('ondra/model/warmup'), hasLength(2));
   });
 
   test('预热无正文或内核报错时明确失败，后续真实对话仍可用', () async {
@@ -668,15 +665,6 @@ class _Fixture {
     Directory('$kernelHome/profiles/ondra').createSync(recursive: true);
     return _transport = StdioDshTransport(
       inheritLoginShellEnvironment: false,
-      // 端口探测会真实 bind 3425：开发机同时开着另一个 Ondra 时这里会换端口，
-      // 测试不该因此变红。固定成默认端口 + 不出 patch，把变量关掉。
-      magpiePlan: () async => const MagpieLaunchPlan(
-        endpoint: MagpieEndpoint(
-          port: MagpieEndpoint.defaultPort,
-          baseUrl: MagpieEndpoint.defaultBaseUrl,
-        ),
-        patchPath: null,
-      ),
       binary: node,
       binaryArgs: [
         ...?binaryArgs,

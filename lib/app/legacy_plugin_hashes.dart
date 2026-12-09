@@ -1,4 +1,4 @@
-// Official 1.0.1 / 1.0.2 plugin files replaced by this upgrade.
+// Official 1.0.1 / 1.0.2 plugin files and the upstream user API adapter.
 // SHA-256 of their UTF-8 source with LF line endings.
 const legacyPluginHashes = <String, Set<String>>{
   'node_modules/@ondra/cordis-plugin-ondra-asr/lib/cloud.js': {
@@ -105,6 +105,9 @@ const legacyPluginHashes = <String, Set<String>>{
   },
   'node_modules/@ondra/cordis-plugin-ondra-live/lib/branches/lunar-js.js': {
     '9f5c80479066b3132cf6b8fe31cefdc51b499014a515d3e1ff09289021fb3fee',
+  },
+  'node_modules/@ondra/cordis-plugin-ondra-magpie/lib/user-api.js': {
+    '96b1eb342acc1682ac5c98897931f46b5977f6910110e902b26d94f34198c985',
   },
   'node_modules/@ondra/cordis-plugin-ondra-magpie-llamacpp/lib/index.js': {
     '2d431e609420b8fe6a678ae1d45672196dc6dbf7a48146e565aef8daad94e5ac',

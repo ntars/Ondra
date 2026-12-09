@@ -38,6 +38,30 @@ export function installPluginStatus(root) {
                 }
                 return {receipts};
             }
+            case "ondra/model/warmup": {
+                if (!this.initialized) throw new Error("Initialize the SDK first");
+                const llm = this.ctx.get("llm");
+                const signal = AbortSignal.timeout(45000);
+                let received = false;
+                let outputTokens = 0;
+                let finish;
+                for await (const chunk of llm.adapterStream({
+                    provider: "magpie", model: "group/ntars", signal, system: "", tools: [],
+                    messages: [{ role: "user", content: [{ type: "text", text: "." }] }],
+                    maxTokens: 1
+                })) {
+                    if (["text-delta", "reasoning-delta"].includes(chunk.type) && chunk.text) received = true;
+                    if (chunk.type === "usage") outputTokens = chunk.usage?.outputTokens ?? 0;
+                    if (chunk.type === "finish") {
+                        finish = chunk.reason?.kind;
+                        if (["error", "aborted"].includes(finish))
+                            throw new Error(chunk.reason.failure?.message ?? "模型预热失败");
+                    }
+                }
+                if (!received && !(finish === "length" && outputTokens > 0))
+                    throw new Error("模型预热没有返回正文");
+                return { ready: true };
+            }
             case "ondra/plugins/status": {
                 if (!this.initialized) throw new Error("Initialize the SDK first");
                 const { ondraPluginState, getDshRuntimeVersion } = await import("@deepseek-ai/dsh-app-boot");

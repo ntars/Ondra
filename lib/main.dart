@@ -12,8 +12,6 @@ import 'plugins/ondra-core/ondra-ui/ondra-transfer/ui/restore_startup_page.dart'
 import 'plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_engine.dart';
 import 'app/bundled_runtime.dart';
 import 'app/home_dir.dart';
-import 'app/magpie_endpoint.dart';
-import 'app/magpie_warmup.dart';
 import 'app/model_warmup.dart';
 import 'app/ondra_app.dart';
 import 'app/runtime_seed.dart';
@@ -113,6 +111,17 @@ Future<void> main() async {
   // 首帧已经交出去了，下面这些才可以慢。`initAndroidRuntimeAssets` 在
   // 安卓首启要解压内核闭包；`seedRuntimeProfile` 要铺插件树；内核连接
   // 最长等 8 秒。任何一个都可能是数秒级，绝不能挡在首帧前面。
+  final transport = StdioDshTransport(onReady: (connected, connectionId) {
+    unawaited(modelWarmup.start(ModelWarmupRequest(
+      baseUrl: 'sdk://${connected.provider}/$connectionId',
+      model: connected.modelId,
+      run: (_) async {
+        final timer = Stopwatch()..start();
+        await connected.warmupModel();
+        return ModelWarmupResult(timer.elapsed);
+      },
+    )));
+  });
   final startup = BackgroundStartup(
     onError: (name, error, stack) => _logCrash('main/init:$name', error, stack),
     steps: [
@@ -130,10 +139,6 @@ Future<void> main() async {
       StartupStep('runtime.start', () async {
         // P1 后模型来源由 profile 里的 magpie 插件决定，Dart 侧只负责接上传输层。
         // 与旧的启动绑定一样放在首帧之后，8 秒超时不挡界面。
-        // io 版的构造函数不是 const（要建不可变 environment 映射），分析器按
-        // stub 的 const 构造函数误报，这里显式压掉。
-        // ignore: prefer_const_constructors
-        final transport = StdioDshTransport();
         chatClient.useTransport(transport);
         pluginsClient.readRuntime = transport.readPluginStatus;
         final bootConfiguration = settingsClient.captureKernelConfiguration();
@@ -146,24 +151,7 @@ Future<void> main() async {
           await pluginsClient.load();
         }
       }),
-      // 预热排在内核接通之后、且只在内核真的连上时跑：内核没起来时
-      // magpie 端口上没人监听，打过去只会把预热状态机标成 failed，
-      // 用户看到「模型预热失败」却不知道该怪谁。
-      StartupStep('modelWarmup', () async {
-        if (!chatClient.connected) return;
-        final endpoint = readMagpieEndpoint();
-        await startWarmupFromSources(
-          [
-            ModelWarmupSource(
-              name: 'magpie',
-              baseUrl: endpoint?.baseUrl ?? MagpieEndpoint.defaultBaseUrl,
-              model: magpieDefaultModel,
-            ),
-          ],
-          controller: modelWarmup,
-          run: warmUpMagpie,
-        );
-      }),
+
     ],
   );
   // 不 await：主壳已经可以绘制，内核稍后接通或如实显示失败原因。

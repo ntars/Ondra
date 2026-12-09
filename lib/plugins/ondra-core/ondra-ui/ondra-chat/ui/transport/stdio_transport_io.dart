@@ -4,7 +4,6 @@ import 'dart:io';
 
 import '../../../../../../app/bundled_runtime.dart';
 import '../../../../../../app/home_dir.dart';
-import '../../../../../../app/magpie_endpoint.dart';
 import '../../../../../../app/model_api_connection_io.dart';
 import '../../../../../../app/runtime_seed.dart';
 import '../../../../../../app/scheduled_notifications_io.dart';
@@ -18,22 +17,12 @@ class _KernelLaunch {
     required this.leadingArgs,
     this.bundledRoot,
     this.securityPatch,
-    this.endpointPatch,
-    this.magpiePort,
   });
 
   final String exe;
   final List<String> leadingArgs;
   final String? bundledRoot;
   final String? securityPatch;
-
-  /// magpie 没拿到默认端口时生成的覆盖 patch（`~/.ondra/magpie-endpoint.patch.yml`）。
-  /// `--patch` 可重复，这个放在最后：安全覆盖先落地，端点只改 `baseURL` 一项。
-  final String? endpointPatch;
-
-  /// 交给子进程的 `ONDRA_MAGPIE_PORT`：magpie 插件按这个端口监听，
-  /// 与 [endpointPatch] 里的 `baseURL` 同源。
-  final int? magpiePort;
 
   @override
   String toString() =>
@@ -76,25 +65,6 @@ class _Turn {
   }
 }
 
-class _WarmupTurn {
-  _WarmupTurn({required this.onText});
-
-  final void Function() onText;
-  final done = Completer<void>();
-  bool finished = false;
-
-  void finish([Object? error, StackTrace? stack]) {
-    if (finished) return;
-    finished = true;
-    if (error == null) {
-      done.complete();
-    } else {
-      done.completeError(error, stack);
-    }
-  }
-}
-
-/// 通过自有子进程收发按行分帧的 SDK JSON-RPC。
 class StdioDshTransport
     implements DshTransport, SegmentedTransport, ResumableDshTransport,
         WarmableDshTransport {
@@ -104,6 +74,7 @@ class StdioDshTransport
 
   StdioDshTransport({
     this.binary,
+    this.onReady,
     this.modelId = 'group/ntars',
     this.provider = 'magpie',
     Map<String, String>? environment,
@@ -120,26 +91,18 @@ class StdioDshTransport
     this.previousClosed,
     String? resumeSessionId,
 
-    /// 测试注入：跳过真实的端口探测，直接给启动计划。
-    ///
-    /// 生产里不传，走 [`planMagpieLaunch`]：默认 3425，被占就让系统给一个空闲端口。
-    /// 需要注入的原因是「3425 有没有被占」取决于开发机上正开着几个实例，
-    /// 而测试不该因为开发机同时跑着另一个 Ondra 就红。
-    Future<MagpieLaunchPlan> Function()? magpiePlan,
   }) : environment = Map.unmodifiable(environment ?? Platform.environment),
-       _magpiePlanOverride = magpiePlan,
        binaryArgs = List.unmodifiable(binaryArgs),
        _sessionId = resumeSessionId;
 
   final String? binary;
+  final void Function(StdioDshTransport, int)? onReady;
+  static int _connectionSerial = 0;
   final String modelId;
   final String provider;
 
   /// 提供时替代父进程环境，供子进程、profile 种子和日志共用。
   final Map<String, String> environment;
-
-  /// 见构造函数的 `magpiePlan`。
-  final Future<MagpieLaunchPlan> Function()? _magpiePlanOverride;
 
   /// 是否继承登录 shell 环境。
   final bool inheritLoginShellEnvironment;
@@ -195,7 +158,6 @@ class StdioDshTransport
   _Connection? _connection;
   Future<void> _retired = Future.value();
   _Turn? _active;
-  _WarmupTurn? _warming;
   Future<void>? _warmupTask;
   final _usage = StreamController<StepUsage>.broadcast();
   DateTime? _stepStart;
@@ -275,70 +237,8 @@ class StdioDshTransport
     await connect();
     final connection = _connection;
     if (connection == null) throw StateError('内核未连接');
-    _checkConnection(connection);
-
-    final started = Stopwatch()..start();
-    final sessionId =
-        'ondra-warmup-${DateTime.now().microsecondsSinceEpoch}-${_nextSession++}';
-    late final _WarmupTurn warmup;
-    StreamSubscription<RpcFrame>? sub;
-    Timer? timer;
-    var promptSettled = false;
-    var sawText = false;
-    warmup = _WarmupTurn(
-      onText: () {
-        // 首块正文就是预热完成的时刻；剩余收尾不能拖住用户首句。
-        if (!sawText) {
-          sawText = true;
-          _log('warmup first text after ${started.elapsedMilliseconds}ms');
-        }
-      },
-    );
-    _warming = warmup;
-
-    try {
-      sub = connection.frames.stream.listen(
-        (frame) {
-          if (warmup.finished || frame.method != 'session.event') return;
-          final payload = frame.params;
-          if (payload == null || payload['sessionId'] != sessionId) return;
-          // prompt 应答之前的 turn/end 不可能属于本次预热；和普通轮次
-          // 一样先缓冲到 RPC 受理后再看，避免消费上一条取消回执。
-          if (!promptSettled && isTurnEnd(payload)) return;
-          final error = errorOfSessionEvent(payload);
-          if (error != null) {
-            warmup.finish(StateError(error));
-            return;
-          }
-          if (textOfSessionEvent(payload) != null) warmup.onText();
-          if (isTurnEnd(payload)) {
-            if (!sawText) {
-              warmup.finish(StateError('模型预热没有返回正文'));
-            } else {
-              warmup.finish();
-            }
-          }
-        },
-        onError: (Object error, StackTrace stack) {
-          warmup.finish(error, stack);
-        },
-      );
-      timer = Timer(turnTimeout, () {
-        warmup.finish(TimeoutException('模型预热超时（未收到 turn/end）', turnTimeout));
-      });
-      await _call(connection, 'session/prompt', {
-        'sessionId': sessionId,
-        'contentBlocks': [
-          {'type': 'text', 'text': '你好'},
-        ],
-      });
-      promptSettled = true;
-      await warmup.done.future;
-    } finally {
-      timer?.cancel();
-      await sub?.cancel();
-      if (identical(_warming, warmup)) _warming = null;
-    }
+    await _call(connection, 'ondra/model/warmup', {'provider': provider, 'model': modelId},
+        timeout: turnTimeout, disconnectOnTimeout: false);
   }
 
   /// 所有内核进程共用同一个应用专用工作区。GUI 启动时 cwd 可能是 `/` 或
@@ -395,6 +295,11 @@ class StdioDshTransport
       // 读取同一份 profile。传输层不再解析 provider/密钥，也不写受管段。
       final launch = await _resolveLaunch();
       final userSource = ModelApiConnection.patchFile(_dshHome);
+      final automatic = File('$_dshHome/profiles/$ondraRuntimeProfileName/desktop-model.patch.yml');
+      final route = userSource.existsSync() ? userSource : automatic;
+      if (!route.existsSync() && launch.bundledRoot != null) {
+        throw StateError('缺少桌面模型路由，请重新安装空谷后重试。');
+      }
       _checkConnection(connection);
       _log('launch: $launch');
       final workspace = _workspace;
@@ -420,15 +325,7 @@ class StdioDshTransport
             '--patch',
             launch.securityPatch!,
           ],
-          // 端点覆盖必须排在安全覆盖之后：它只改 `llm-magpie.providers.magpie.baseURL`，
-          // 出现顺序不影响语义，但排在最后便于排障时按序还原。
-          if (userSource.existsSync()) ...[
-            '--patch', userSource.path,
-          ] else if (launch.endpointPatch != null &&
-              File(launch.endpointPatch!).existsSync()) ...[
-            '--patch',
-            launch.endpointPatch!,
-          ],
+          if (route.existsSync()) ...['--patch', route.path],
         ],
         environment: {
           ...childEnvironment,
@@ -438,8 +335,7 @@ class StdioDshTransport
             'ONDRA_RUNTIME_ROOT': Directory(launch.bundledRoot!).parent.path,
           if ((childEnvironment['MAGPIE_API_KEY'] ?? '').isEmpty)
             'MAGPIE_API_KEY': 'ondra-local',
-          // 与 cellPatch 里的 baseURL 同源：插件按这个端口监听，Dart 按这个端口写 patch。
-          if (launch.magpiePort != null) 'ONDRA_MAGPIE_PORT': '${launch.magpiePort}',
+          'ONDRA_DESKTOP_IN_PROCESS': '1',
           'ONDRA_WORKSPACE_ROOT': workspace,
           'PATH': path,
           // 安卓：node 的动态依赖（openssl/icu/…）全在 nativeLibraryDir，
@@ -535,6 +431,7 @@ class StdioDshTransport
       _turnSettled = null;
       connection.ready.complete();
       _log('initialize ok');
+      onReady?.call(this, ++_connectionSerial);
       if ((Platform.isMacOS || Platform.isWindows) &&
           capabilities is Map && capabilities['scheduledReceipts'] == true) {
         final reminders = ScheduledNotifications(Directory('$_dshHome/desktop-receipts'));
@@ -724,47 +621,11 @@ class StdioDshTransport
     }
   }
 
-  /// 启动前把 magpie 端口定下来：默认 3425，被占就让系统给一个空闲端口。
-  ///
-  /// 同一个端口写三处：覆盖 patch 的 `baseURL`、子进程的 `ONDRA_MAGPIE_PORT`、
-  /// 日志。**必须同源**——端口是「Dart 定、内核听」，不是「内核挑、Dart 猜」。
-  /// 目录用 `~/.ondra`：与 `DSH_HOME` 平级，不进 profile（profile 会被种子覆盖）。
-  ///
-  /// 这个函数不该让内核起不来：任何异常都退回默认端口 + 无 patch。
-  Future<MagpieLaunchPlan> _magpieLaunchPlan() async {
-    if (_magpiePlanOverride != null) return await _magpiePlanOverride();
-    try {
-      // `environment` 带进来：用户可以用 `ONDRA_MAGPIE_PORT` 指定固定端口，
-      // 不指定才走「默认 3425 → 被占则随机」。
-      return await planMagpieLaunch(
-        directory: _magpiePlanDirectory(),
-        env: environment,
-      );
-    } catch (_) {
-      return const MagpieLaunchPlan(
-        endpoint: MagpieEndpoint(port: MagpieEndpoint.defaultPort, baseUrl: MagpieEndpoint.defaultBaseUrl),
-        patchPath: null,
-      );
-    }
-  }
-
-  /// `~/.ondra`，取注入的 `environment`（测试用临时 HOME，不能读真实 HOME）。
-  String _magpiePlanDirectory() {
-    final home = environment['HOME'] ?? '';
-    if (home.isEmpty) return '';
-    return '$home${Platform.pathSeparator}.ondra';
-  }
-
   Future<_KernelLaunch> _resolveLaunch() async {
-    final magpie = await _magpieLaunchPlan();
     if (binary != null && binary!.isNotEmpty) {
       return _KernelLaunch(
         exe: binary!,
         leadingArgs: const [],
-        endpointPatch: magpie.patchPath,
-        // 端口等于装配值时不传：插件默认就听 3425，多传一个环境变量只会
-        // 让「为什么这里要传」变成后来人的疑问。
-        magpiePort: magpie.needsPatch ? magpie.endpoint.port : null,
       );
     }
     final fromEnv = environment['ONDRA_DSH_BIN'];
@@ -772,10 +633,6 @@ class StdioDshTransport
       return _KernelLaunch(
         exe: fromEnv,
         leadingArgs: const [],
-        endpointPatch: magpie.patchPath,
-        // 端口等于装配值时不传：插件默认就听 3425，多传一个环境变量只会
-        // 让「为什么这里要传」变成后来人的疑问。
-        magpiePort: magpie.needsPatch ? magpie.endpoint.port : null,
       );
     }
     final bundled = ondraBundledRuntime;
@@ -785,17 +642,11 @@ class StdioDshTransport
         leadingArgs: [bundled.dshEntry],
         bundledRoot: bundled.rootDir,
         securityPatch: bundled.securityPatchPath,
-        endpointPatch: magpie.patchPath,
-        // 端口等于装配值时不传：插件默认就听 3425，多传一个环境变量只会
-        // 让「为什么这里要传」变成后来人的疑问。
-        magpiePort: magpie.needsPatch ? magpie.endpoint.port : null,
       );
     }
     return _KernelLaunch(
       exe: _systemDsh(),
       leadingArgs: const [],
-      endpointPatch: magpie.patchPath,
-      magpiePort: magpie.endpoint.port,
     );
   }
 
@@ -904,12 +755,11 @@ class StdioDshTransport
       _retired = connection.closed.future;
       _lastError = '$error';
       _stepStart = null;
+      _warmupTask = null;
       if (_active?.waitingForPreviousTurn != true) {
         _active?.finish(error, stack);
         _active = null;
       }
-      _warming?.finish(error, stack);
-      _warming = null;
       _log('disconnected: $error');
     }
     for (final pending in connection.pending.values) {
