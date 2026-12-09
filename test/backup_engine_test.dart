@@ -679,11 +679,16 @@ void main() {
   Future<Map<String, (int, String)>> inventory() async {
     final out = <String, (int, String)>{};
     await for (final entity in tmp.list(recursive: true, followLinks: false)) {
-      if (entity is File) {
+      if (entity is! File) continue;
+      try {
         out[entity.path] = (
           (await entity.stat()).modified.microsecondsSinceEpoch,
           base64Encode(await entity.readAsBytes()),
         );
+      } on PathNotFoundException {
+        // SQLite 的 -wal/-shm 等旁文件在扫描期间可能被清理掉（Windows 上尤其
+        // 明显）；列举到但读时已消失的瞬时文件直接跳过，不作为快照内容比较。
+        continue;
       }
     }
     return out;

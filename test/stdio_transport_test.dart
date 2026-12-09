@@ -353,8 +353,8 @@ lines.on('line', (line) => {
 
     final start = fixture.records.singleWhere((r) => r['event'] == 'start');
     final childWorkspace = start['cwd'] as String;
-    expect(realPath(childWorkspace), envWorkspace);
-    expect(realPath(start['workspaceRoot'] as String), envWorkspace);
+    expect(realPath(childWorkspace), realPath(envWorkspace));
+    expect(realPath(start['workspaceRoot'] as String), realPath(envWorkspace));
     expect(
       fixture.requests('initialize').single['params']['cwd'],
       envWorkspace,
@@ -370,8 +370,11 @@ lines.on('line', (line) => {
 
     final start = fixture.records.singleWhere((r) => r['event'] == 'start');
     final childWorkspace = start['cwd'] as String;
-    expect(realPath(childWorkspace), explicitWorkspace);
-    expect(realPath(start['workspaceRoot'] as String), explicitWorkspace);
+    expect(realPath(childWorkspace), realPath(explicitWorkspace));
+    expect(
+      realPath(start['workspaceRoot'] as String),
+      realPath(explicitWorkspace),
+    );
     expect(
       fixture.requests('initialize').single['params']['cwd'],
       explicitWorkspace,
@@ -386,8 +389,8 @@ lines.on('line', (line) => {
     final expected = '${fixture.home.path}/.ondra/workspace';
     final start = fixture.records.singleWhere((r) => r['event'] == 'start');
     final childWorkspace = start['cwd'] as String;
-    expect(realPath(childWorkspace), expected);
-    expect(realPath(start['workspaceRoot'] as String), expected);
+    expect(realPath(childWorkspace), realPath(expected));
+    expect(realPath(start['workspaceRoot'] as String), realPath(expected));
     expect(fixture.requests('initialize').single['params']['cwd'], expected);
   });
 
