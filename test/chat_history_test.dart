@@ -227,8 +227,7 @@ void main() {
       final store = storeAt('wipe.jsonl');
       final client = ChatClient(transport: _EchoTransport(), history: store);
       await client.send('你好');
-      await settle();
-      await settle();
+      await settled(client);
       await client.clearHistory();
       expect(client.messages, isEmpty);
       expect((await store.load()).isEmpty, isTrue);

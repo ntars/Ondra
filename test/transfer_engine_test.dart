@@ -911,9 +911,19 @@ String get _sqliteCli =>
     (throw StateError('缺少 sqlite3 命令行工具：导入导出真库测试需要它'));
 
 Future<String> _sql(String path, String sql) async {
-  final result = await Process.run(_sqliteCli, ['-bail', path, sql]);
-  if (result.exitCode != 0) throw StateError('${result.stderr}');
-  return result.stdout as String;
+  // SQL 走 stdin、输出按 UTF-8 解码：Windows 上把 SQL 当命令行参数会被按系统
+  // code page 编码成乱码；`Process.run` 默认又按 code page 解码 stdout，中文
+  // 读回来同样乱码。两步都绕开系统代码页。
+  final p = await Process.start(_sqliteCli, ['-bail', path]);
+  p.stdin.add(utf8.encode(sql));
+  await p.stdin.close();
+  final outFuture = p.stdout.transform(utf8.decoder).join();
+  final errFuture = p.stderr.transform(utf8.decoder).join();
+  final code = await p.exitCode;
+  final out = await outFuture;
+  final err = await errFuture;
+  if (code != 0) throw StateError(err);
+  return out;
 }
 
 Future<void> _seedDb(String dbPath, {bool withRows = true}) async {

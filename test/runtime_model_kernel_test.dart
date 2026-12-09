@@ -31,7 +31,17 @@ void main() {
   });
 
   tearDown(() async {
-    await home.delete(recursive: true);
+    // Windows 上刚被结束的内核进程可能还短暂占着临时目录里的文件（握手/落盘），
+    // 直接删会 errno 32；退避重试直到释放。
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await home.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        if (attempt >= 5) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
   });
 
   List<Map<String, dynamic>> records() => File('${home.path}/protocol.jsonl')
