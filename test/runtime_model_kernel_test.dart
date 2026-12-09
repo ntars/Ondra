@@ -105,7 +105,7 @@ void main() {
         'MAGPIE_API_KEY': 'injected-test-secret',
       },
     );
-    addTearDown(transport.stop);
+    addTearDown(transport.close);
     await transport.connect();
     expect(transport.lastError, isNull);
     return transport;

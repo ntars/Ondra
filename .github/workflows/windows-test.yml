@@ -4,6 +4,13 @@ name: windows-test
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'windows/**'
+      - 'plugin-profile/**'
+      - 'tool/assemble_runtime.mjs'
+      - '.github/workflows/windows-test.yml'
   workflow_dispatch:
 jobs:
   test:
@@ -11,6 +18,12 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

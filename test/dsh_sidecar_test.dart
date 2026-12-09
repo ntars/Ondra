@@ -73,7 +73,7 @@ void main() {
     // 唯一不允许的是流挂死（上层有 30s 兜底，到这里说明收尾了）。
     expect(chunks, isA<List<String>>());
 
-    transport.stop();
+    await transport.close();
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('ChatClient 挂上真实 transport 后不再是离线态', () async {
@@ -130,7 +130,7 @@ void main() {
     expect(usages.last.tokens.totalTokens, greaterThan(0));
 
     await sub.cancel();
-    transport.stop();
+    await transport.close();
   }, timeout: const Timeout(Duration(minutes: 3)));
 }
 

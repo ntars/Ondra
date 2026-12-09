@@ -261,12 +261,18 @@ $route    - id: group
       expect(read(), source);
     }
     write(sample);
-    expect(Process.runSync('chmod', ['444', patch.path]).exitCode, 0);
-    final result = writeProfileConfigFieldResult('tts', 'preset', 'lively');
-    expect(result.ok, isFalse);
-    expect(result.error, contains('只读'));
-    expect(read(), sample);
-    Process.runSync('chmod', ['600', patch.path]);
+    final tool = Platform.isWindows ? 'attrib' : 'chmod';
+    final lock = Platform.isWindows ? '+R' : '444';
+    final unlock = Platform.isWindows ? '-R' : '600';
+    expect(Process.runSync(tool, [lock, patch.path]).exitCode, 0);
+    try {
+      final result = writeProfileConfigFieldResult('tts', 'preset', 'lively');
+      expect(result.ok, isFalse);
+      expect(result.error, contains('只读'));
+      expect(read(), sample);
+    } finally {
+      expect(Process.runSync(tool, [unlock, patch.path]).exitCode, 0);
+    }
   });
 
   test('真实 profile 快照可以逐项配置，保留其余结构', () {

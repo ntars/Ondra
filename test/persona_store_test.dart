@@ -117,7 +117,7 @@ void main() {
       'corrupt': corrupt,
       'oversize': oversize,
     }));
-    final result = await Process.run('python3', [
+    final result = await Process.run(Platform.isWindows ? 'python' : 'python3', [
       '-I',
       '-c',
       _makeZip,

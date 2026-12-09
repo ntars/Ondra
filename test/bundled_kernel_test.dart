@@ -53,7 +53,7 @@ void main() {
         reason: '用随包运行时启动内核时，initialize 应当成功',
       );
     } finally {
-      transport.stop();
+      await transport.close();
     }
   }, timeout: const Timeout(Duration(minutes: 4)));
 
