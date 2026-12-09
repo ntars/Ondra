@@ -1,0 +1,18 @@
+{
+  "note": "在官方源码上的本地修复；其余文件逐字节等于 PROVENANCE.json。file 相对包目录。",
+  "upstream_version": "0.2.2-rc.1",
+  "changes": [
+    {
+      "package": "dsh-terminal-bash",
+      "file": "lib/index.js",
+      "sha256": "6f7ff61f39c1b6c1a9880d35f6fd6faeacf6317c1db82b5c64ff4f4e53faa572",
+      "reason": "§16.12 W29 明确「未安装 Bash」探测与报错；W30 启动超时按 spawn->ready->write->output->exit 五阶段留痕。",
+      "markers": [
+        "BASH_NOT_FOUND",
+        "STARTUP_PHASES",
+        "lastSpawnStartedAt",
+        "startupTimeout()"
+      ]
+    }
+  ]
+}

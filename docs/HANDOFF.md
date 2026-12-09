@@ -13,17 +13,18 @@
 
 ### 手册剩余项的分类（都要真机，与本轮无关）
 
-| 项 | 为什么本机做不了 |
+| 项 | 状态 |
 |---|---|
-| §16.12 W28 可写工作区授权 | 判定在 Windows 沙箱层（`grantWrite`），macOS 无对应实现 |
-| §16.12 W29 Bash 查找 | 命令工具由 dsh 内核提供，属上游代码，改本项目无效 |
-| §16.12 W30 PowerShell 超时计时 | 同上，卡点在 dsh 内核的终端就绪握手 |
+| §16.12 W28 可写工作区授权 | 源码侧已随仓：`vendor/dsh/.../dsh-sandbox-windows-acl` 的 `grantWrite` + ACL 诊断脚本；判定仍需 Windows 宿主复测 |
+| §16.12 W29 Bash 查找 | 命令工具源码已随仓并打补丁：`BASH_NOT_FOUND`「未安装 Bash」探测（`check_dsh_vendored_kernel.py` 门禁）；正式包行为待 Windows 复测 |
+| §16.12 W30 PowerShell 超时计时 | 同上，启动超时带 `spawn -> ready -> write -> output -> exit` 五阶段轨迹；正式包行为待 Windows 复测 |
 | §17.10 P8 出包与双路回归 | `assemble_runtime` 需要本地 `@deepseek-ai/dsh` 包；ZIP 与双路复测是装机行为 |
 | P8 快照缺 `cordis-plugin-ondra-llm-gateway@2.1.2` | `plugin-profile` dirty 时禁止 `sync`（D-14） |
 | V4 / V10 / V11 等真机验收 | 需真 GGUF、真截屏点击、真未授权应用 |
 
-W28–W30 是**上游缺陷**（dsh 内核的命令工具），本项目能做的只有记录与交接；
-在 Ondra 这一侧改任何东西都不会改变它们的表现。
+W28–W30 此前卡在上游 dsh 内核；按用户「直接引入源码就行」的指示，上游 MIT 源码已
+引入 `vendor/dsh/`（版本钉住 `release.yml` 的 `DSH_VERSION`），装配时覆盖同名闭包包。
+源码侧不再空白；最终结论仍按 §16.12.7 只认 Windows 正式包复测。
 
 # 交接 · 2026-12-07（22 条 docx 对账全部落地）
 
@@ -88,10 +89,11 @@ W28–W30 是**上游缺陷**（dsh 内核的命令工具），本项目能做�
 其余已修项（W03/W04/W05/W06/W07/W08/W09/W13/W14/W15/W16/W19/W20/W22/W23/W26/W27）
 见 `docs/kernel-replication-evidence.md` 第一、二批。
 
-**余项**：W28–W30 Windows 命令工具（Windows 沙箱授权 + 命令工具探测）。**W01 的历史重开与 W25 的读取侧已在本轮补上（见 `check_chat_history.mjs` /
-`test/plugin_layers_test.dart`）。W28–W30 卡在同一个前提**：需要 Windows 正式包、
-真实装配后的内核运行态（插件实际加载结果、沙箱授权判定）。macOS 侧拿不到这些数据，
-硬写只能靠猜——按手册 §16.12.7，猜出来的修复状态比不改更糟。
+**余项**：W28–W30 的**正式包判定**。源码侧已不再是空白：上游 dsh 命令工具源码随仓在
+`vendor/dsh/`（W28 `grantWrite`/ACL 诊断、W29 `BASH_NOT_FOUND` 探测、W30 五阶段轨迹），
+并由 `tool/check_dsh_vendored_kernel.py` 核验来源、补丁与装配覆盖。
+**W01 的历史重开与 W25 的读取侧已在本轮补上**（见 `check_chat_history.mjs` /
+`test/plugin_layers_test.dart`）。按手册 §16.12.7，最终修复状态只认 Windows 正式包复测。
 
 这些都要在**真实装配 + Windows 包**上复测才能判，本机（macOS）只能做源码侧前置条件：
 W01 剩下的一半是内核按段落保存历史，

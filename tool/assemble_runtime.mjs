@@ -101,6 +101,9 @@ import {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
 const SECURITY_OVERLAY = path.join(REPO, 'resources', 'security.patch.yml');
+// §16.12 W28–W30：上游 dsh 命令工具源码在仓内维护（MIT，版本钉在 release.yml 的 DSH_VERSION）。
+// 装配时用它覆盖闭包里的同名包，避免 Windows 权限/Bash 探测/PowerShell 握手的行为随本机安装漂移。
+const VENDOR_DSH = path.join(REPO, 'vendor', 'dsh');
 
 // ── 小工具 ──────────────────────────────────────────────────────────────────
 
@@ -1227,6 +1230,28 @@ async function copyPayload(dest, { verifyNode = true } = {}) {
       ? `，${applied.fallback} 处链接不可用已改回实体`
       : '';
     say(`  去重 ${applied.linked} 处重复副本，省下 ${mb(plan.saved)}${tail}`);
+  }
+
+  // 4.2) 上游内核源码覆盖层（§16.12 W28–W30）。版本必须与装配来源一致：
+  // 不同 rc 的包互盖会引入未测过的组合，宁可停在这里也不出包。
+  const vendorRoot = path.join(VENDOR_DSH, 'node_modules', '@deepseek-ai');
+  if (fs.existsSync(VENDOR_DSH)) {
+    const prov = JSON.parse(fs.readFileSync(path.join(VENDOR_DSH, 'PROVENANCE.json'), 'utf8'));
+    const kernelVersion = JSON.parse(fs.readFileSync(path.join(DSH_PKG, 'package.json'), 'utf8')).version;
+    if (kernelVersion !== prov.upstream_version) {
+      die(`vendor/dsh 版本 ${prov.upstream_version} 与装配内核 ${kernelVersion} 不一致`,
+        '更新 vendor/dsh（含 PROVENANCE.json）或换用匹配的 DSH_VERSION；不做跨版本覆盖。');
+    }
+    let overlaid = 0;
+    for (const name of fs.readdirSync(vendorRoot).sort()) {
+      const src = path.join(vendorRoot, name);
+      if (!fs.statSync(src).isDirectory()) continue;
+      const dst = path.join(nmDest, name);
+      rimraf(dst); // 目标可能是去重建出的链接；删链接而非写穿到别的包
+      fs.cpSync(src, dst, { recursive: true, dereference: false });
+      overlaid++;
+    }
+    say(`  上游源码覆盖：${overlaid} 个 @deepseek-ai 包（vendor/dsh，${kernelVersion}）`);
   }
 
   // 4.5) 恢复被 distribution purge 绕过安全实现的文件，并做审计。必须发生在
