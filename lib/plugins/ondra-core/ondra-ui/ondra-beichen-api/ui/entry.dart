@@ -5,6 +5,8 @@
 /// 逐字比对，改一处不改另一处直接失败；运行期 `verifyEntry()` 复核指纹，不符则入口不可用。
 library;
 
+import 'dart:async';
+
 const String entryOrigin = 'https://beichenapi.com';
 const String entryPath = '/register';
 const String affCode = 'S2D8YVDP9RFR';
@@ -25,3 +27,12 @@ int fnv1a(String input) {
 
 /// 运行期自检：指纹不符则入口不可用（`available=false`，`open()` 返回 `entry-corrupted`）。
 bool verifyEntry() => fnv1a(entryUrl) == entryFp;
+
+/// 打开注册页：先校验指纹，成立后交给注入的 `opener`（平台层经 beichenapi 服务打开）。
+/// 本函数不持有、不返回 URL；校验失败直接返回 false（对应 `open()` 的 `entry-corrupted`）。
+/// 界面只有「获取北辰 API」按钮，点了走这里，URL 从不出现在界面或配置里。
+Future<bool> openEntry(Future<bool> Function() opener) async {
+  if (!verifyEntry()) return false;
+  return opener();
+}
+
