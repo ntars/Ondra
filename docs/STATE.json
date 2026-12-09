@@ -135,7 +135,10 @@
     "§18 全端共性问题新工程方案：**S1** `ondra-ledger`(B-1..B-9/37)、**S2** `ondra-impulse`(A-1..A-8/35)、**S3** `ondra-folio`(F-1..F-7/29)、**S4** `ondra-settings-catalog`(C-1..C-10/40) **四个服务插件全部完成并接入 patch/种子清单(97 包)**。UI Widget/三档布局渲染按 §18.10 由用户团队负责；§18.7 联动验收需真机(Windows/mac/Web)属用户排除项。",
     "§21 内置 GitHub 加速 `ondra-gh-accel`【源码侧已完成 2026-12-09】：三档后端(relay/embedded/external)×两种接管(system-proxy/hosts)，只服务 GitHub 三个根域(G1)；settings 全默认(enabled=false 出厂不改系统)、非法回退计数；端点走 adapter(ENDPOINTS.catalog 空=该档不可用，禁止猜路径探测)；服务 status/caps/plan/start/stop/verify 齐备，端点未实装时全档 fail-closed(endpoint-unverified)、caps 置灰、verify 12 行 via=direct；G2/G5 GPL-3.0-only 独立发版、主仓无 steam 符号、包内无二进制无 UI(G4)。门禁 tool/check_gh_accel.mjs(50 断言)。真实反代/证书/hosts/GPL 子进程属真机运行态(§21.10 验收脚本 + §21.9 S2–S5)，不在源码侧门禁内。",
     "§22 北辰 API 注册入口（并入既有 `ondra-beichen-api`，不新建插件）【源码核心已完成 2026-12-09】：entry 常量两源真源 `ui/entry.dart`(界面) + `src/entry.ts`(TS 复核)，同值 + FNV-1a(entryUrl)=0x2f1ab6f7 指纹；`tool/check_beichen_entry.py` 机械校验两处一致、指纹对上、aff/入口URL 只在两源文件、catalog 填实 api.beichenapi.com 恰1次(带「待合作方确认」注释、models 空不写假 id)、plugin.json provides beichenapi + depends ondra-browser + summary 含注册入口、包内/内核 patch 无 URL。catalog.dart baseUrl 填 `https://api.beichenapi.com/v1`、apiKeyEnv `BEICHEN_API_KEY`、models 空；README「默认留空」节改写；settings_spec_test 同步更新(flutter test 本地绿)。**待施工(§22.9)**：S1 browser 白名单 locked/exactHost/label/addLocked + test/browser_locked_site_test.dart；S2 src/index.ts 注册 beichenapi 服务(entry/open/verify，open 不接受参数不返回 URL)；S3 catalog 卡片按钮接 open()；S4 §22.7 十一项真机验收。",
-    "§22 S1/S2 服务层已完成 2026-12-09：browser 服务加锁定白名单 locked/exactHost/label/origin/id + addLocked({id,host,label,origin}) + open(id)，list() 过滤锁定项、remove() 删不掉锁定项、allows() 锁定项精确匹配（src + lib 双写）；beichen-api 加 `beichenapi` 服务 entry()/open()/verify()，open() 无参、不返回 URL，走 browser.addLocked+open，指纹不符→entry-corrupted。门禁扩到 S1/S2 断言。**仍待施工**：S1 的 Dart 界面（browser_page/widget 隐藏锁定项、删不掉）+ test/browser_locked_site_test.dart；S3 catalog 卡片按钮接 beichenapi.open()；S4 §22.7 十一项真机验收（含断网/Wireshark/跨平台）。"
+    "§22 S1/S2 服务层已完成 2026-12-09：browser 服务加锁定白名单 locked/exactHost/label/origin/id + addLocked({id,host,label,origin}) + open(id)，list() 过滤锁定项、remove() 删不掉锁定项、allows() 锁定项精确匹配（src + lib 双写）；beichen-api 加 `beichenapi` 服务 entry()/open()/verify()，open() 无参、不返回 URL，走 browser.addLocked+open，指纹不符→entry-corrupted。门禁扩到 S1/S2 断言。**仍待施工**：S1 的 Dart 界面（browser_page/widget 隐藏锁定项、删不掉）+ test/browser_locked_site_test.dart；S3 catalog 卡片按钮接 beichenapi.open()；S4 §22.7 十一项真机验收（含断网/Wireshark/跨平台）。",
+    "§22 S1（Dart 界面层）已完成 2026-12-09：`browser_client.dart` 的 `OndraSite` 加 locked/exactHost/label；`BrowserClient.sites` 过滤锁定项（设置页不显示）、`addLocked()` 幂等登记并持久化 locked/label、`remove()` 拒删锁定项、`allowed()` 精确 host；普通站点持久化保持旧格式(url/note)。新增 `test/browser_locked_site_test.dart`（3 用例全绿），`browser_client_test.dart` 20 项全绿，`flutter test` 全量 874 项全绿。",
+    "§22 S3 说明：本仓 `beichenPresets` 无界面消费方（模型设置卡已按 §22 判据删除，settings_spec_test 注明「不依赖已删除的模型 UI」），故无卡片可挂按钮；`beichenapi.entry()/open()` 即未来重建卡片的接口，S3 在当前树不适用。",
+    "§22 剩余仅 S4 §22.7 十一项真机验收（断网/Wireshark 抓包/跨平台/原生 WebView 渲染）——属真机演示环节，按用户排除项不做。源码与单测已全部落地。"
   ],
   "updatedAt": "2026-12-09",
   "testStatus": "+871 ~5: All tests passed!",
@@ -240,7 +243,8 @@
     "新增 §18.7 联动验收（服务层）：`tool/check_linkage.mjs`（17 断言，全部 94 mjs + 17 py 绿）。同一轮串起四插件：造到期候选→巡查(modelCalls=0)→成稿一次→预留→发送→会话一条+镜像一条同id→used=会话=镜像 次数一致→三处正文唯一逐字同→同轮 folio_page 读附件→下一轮请求同带「发出那句+附件正文」→设置搜「字号」命中并定位且 writes=0→失败路径三处0条/reserved释放/可再来。跨端(Windows/mac/Web 真机)部分属用户排除的真机演示项。",
     "新增 §21 `ondra-gh-accel`（95 mjs + 17 py 全绿，112 门禁）：GitHub 加速内核插件，五条边界(G1–G5)+S1 退出标准服务层可判；接入 patch/种子(98 包)。真实代理运行态留真机。",
     "新增 §22 北辰注册入口源码核心（95 mjs + 18 py 全绿，113 门禁）：entry 双源常量+FNV 指纹门禁+anti-tamper greps；catalog 填实北辰 baseUrl（models 空不写假 id）。browser locked 白名单/service/UI 属后续 UI+真机环节。",
-    "§22 S1/S2 服务层：browser 锁定白名单(addLocked/open/exactHost/list隐藏/remove拒删) + beichenapi 服务(entry/open/verify，open 无参不返 URL)；src+lib 双写，113 门禁绿。"
+    "§22 S1/S2 服务层：browser 锁定白名单(addLocked/open/exactHost/list隐藏/remove拒删) + beichenapi 服务(entry/open/verify，open 无参不返 URL)；src+lib 双写，113 门禁绿。",
+    "§22 S1 Dart 锁定白名单：browser_client locked/addLocked/隐藏/拒删/精确 host + 新测试 browser_locked_site_test；全量 flutter test 874 绿，113 门禁绿。S3 无卡片(N/A)。"
   ],
   "health": {
     "baseline": {
