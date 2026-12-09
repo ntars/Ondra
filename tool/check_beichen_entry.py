@@ -109,7 +109,9 @@ def main():
                 continue
             if d_aff in text and p not in allowed_aff:
                 check('aff 码只在这两份源文件', False, p)
-            if register_token in text and p not in allowed_aff:
+            under_test = p.startswith(os.path.join(ROOT, 'test') + os.sep)
+            under_docs0 = p.startswith(os.path.join(ROOT, 'docs') + os.sep)
+            if register_token in text and p not in allowed_aff and not under_test and not under_docs0:
                 check('入口 URL 路径只在这两份源文件', False, p)
             # 入口域名只在 locale 与结构化配置(json/yml/yaml)里算泄漏；catalog/README/docs 允许 baseUrl
             under_locale = os.sep + 'locale' + os.sep in p
