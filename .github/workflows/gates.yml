@@ -130,6 +130,10 @@ jobs:
       - name: explain caller
         run: node tool/check_explain_caller.mjs
 
+      # G 窗口模型侧入口：read_history 工具必须注册给宿主、只转调 readHistory 不绕五把锁。
+      - name: read_history tool
+        run: node tool/check_read_history_tool.mjs
+
       # 导入唯一写入口（§2.2 R-ON-03）：transfer 必须走 memory.importFacts，不许自己拼 SQL。
       - name: import entry
         run: node tool/check_import_entry.mjs
