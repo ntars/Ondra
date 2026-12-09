@@ -23,7 +23,18 @@ void main() {
   });
 
   tearDown(() async {
-    if (temp.existsSync()) await temp.delete(recursive: true);
+    if (!temp.existsSync()) return;
+    // Windows 上文件句柄释放、杀软扫描都可能让删除短暂失败（errno 32）。
+    // 退避重试几次，别把「恰好这一刻还被占用」当成用例失败。
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await temp.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        if (attempt >= 5) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
   });
 
   JsonlChatHistoryStore storeAt(String name) =>

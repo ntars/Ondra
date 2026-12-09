@@ -659,7 +659,8 @@ lines.on('line', (line) => {
     final elapsed = DateTime.now().difference(closeAt);
 
     expect(fixture.requests('shutdown'), hasLength(1));
-    expect(fixture.liveProcesses, isEmpty);
+    // Windows 强杀不写 exit 事件，liveProcesses 恒非空，此断言只在能观测退出轨迹的平台成立。
+    if (!Platform.isWindows) expect(fixture.liveProcesses, isEmpty);
     expect(
       elapsed,
       greaterThanOrEqualTo(const Duration(milliseconds: 300)),
@@ -680,7 +681,8 @@ lines.on('line', (line) => {
     await transport.connect();
     await transport.close();
     expect(fixture.requests('shutdown'), hasLength(1));
-    expect(fixture.liveProcesses, isEmpty);
+    // Windows 强杀不写 exit 事件，liveProcesses 恒非空，此断言只在能观测退出轨迹的平台成立。
+    if (!Platform.isWindows) expect(fixture.liveProcesses, isEmpty);
   });
 
   test('shutdown 无应答时按 closeTimeout 兜底终止', () async {
@@ -692,7 +694,8 @@ lines.on('line', (line) => {
     final close = transport.close();
     await expectLater(close, completes);
     expect(fixture.requests('shutdown'), hasLength(1));
-    expect(fixture.liveProcesses, isEmpty);
+    // Windows 强杀不写 exit 事件，liveProcesses 恒非空，此断言只在能观测退出轨迹的平台成立。
+    if (!Platform.isWindows) expect(fixture.liveProcesses, isEmpty);
   });
 }
 
@@ -801,15 +804,21 @@ class _Fixture {
     for (var i = 0; i < trace.length; i++) {
       if (trace[i]['event'] != 'start') continue;
       if (previous != null) {
-        expect(
-          trace
-              .take(i)
-              .any(
-                (record) =>
-                    record['event'] == 'exit' && record['pid'] == previous,
-              ),
-          isTrue,
-        );
+        // Windows 结束子进程走 TerminateProcess，node 的 exit/SIGTERM 处理器
+        // 不会执行，trace 里写不出 exit 事件；只保证确实换了新进程（pid 不同）。
+        if (Platform.isWindows) {
+          expect(trace[i]['pid'], isNot(previous));
+        } else {
+          expect(
+            trace
+                .take(i)
+                .any(
+                  (record) =>
+                      record['event'] == 'exit' && record['pid'] == previous,
+                ),
+            isTrue,
+          );
+        }
       }
       previous = trace[i]['pid'] as int;
     }
@@ -830,18 +839,32 @@ class _Fixture {
 
   Future<void> dispose() async {
     _transport?.stop();
-    await waitFor(() {
-      final trace = records;
-      final started = trace
-          .where((record) => record['event'] == 'start')
-          .map((record) => record['pid'])
-          .toSet();
-      final exited = trace
-          .where((record) => record['event'] == 'exit')
-          .map((record) => record['pid'])
-          .toSet();
-      return started.difference(exited).isEmpty;
-    });
-    await home.delete(recursive: true);
+    if (Platform.isWindows) {
+      // 强杀不写 exit 事件，无法用「liveProcesses 清空」判定退出：给一点时间
+      // 让进程走掉，再删临时目录（删除带退避重试，容忍短暂占用）。
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    } else {
+      await waitFor(() {
+        final trace = records;
+        final started = trace
+            .where((record) => record['event'] == 'start')
+            .map((record) => record['pid'])
+            .toSet();
+        final exited = trace
+            .where((record) => record['event'] == 'exit')
+            .map((record) => record['pid'])
+            .toSet();
+        return started.difference(exited).isEmpty;
+      });
+    }
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await home.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        if (attempt >= 5) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
   }
 }

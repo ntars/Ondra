@@ -374,9 +374,11 @@ void main() {
     final entries = await readProfilePlugins();
     expect(entries.firstWhere((e) => e.id == 'consumer').enabled, isFalse);
     expect(entries.firstWhere((e) => e.id == 'nested-child').enabled, isFalse);
-    expect(tmp.listSync().whereType<Directory>().map((d) => d.path), [
-      '${tmp.path}/node_modules',
-    ]);
+    // 目录枚举出来的 path 用平台分隔符（Windows 是 `\`），比较前统一成 `/`。
+    expect(
+      tmp.listSync().whereType<Directory>().map((d) => d.path.replaceAll(r'\', '/')),
+      ['${tmp.path.replaceAll(r'\', '/')}/node_modules'],
+    );
   });
 
   test('缺失文件/写入失败返回原因且不改变内容；Web 不伪造写入', () async {

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_views.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_actions.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_model.dart';
+import 'package:ondra/app/sqlite_cli.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_engine_io.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_model.dart';
 
@@ -903,8 +904,14 @@ void main() {
 ///
 /// 不抄完整的 `ondra.db`（25 张表）：这里要验的是「导入导出能不能对上」，
 /// 多建二十张空表只会让失败时的排查变难。
+/// 跨平台解析 sqlite3：优先产品同款 `ondraSqliteCli`（env → 随包 → 各平台常见位置 → PATH）。
+/// 找不到才抛——本机没有 sqlite3 时这组「真库往返」测试没有意义。
+String get _sqliteCli =>
+    ondraSqliteCli ??
+    (throw StateError('缺少 sqlite3 命令行工具：导入导出真库测试需要它'));
+
 Future<String> _sql(String path, String sql) async {
-  final result = await Process.run('/usr/bin/sqlite3', ['-bail', path, sql]);
+  final result = await Process.run(_sqliteCli, ['-bail', path, sql]);
   if (result.exitCode != 0) throw StateError('${result.stderr}');
   return result.stdout as String;
 }
@@ -974,7 +981,7 @@ create table memory_link (
       );
   }
 
-  final p = await Process.start('/usr/bin/sqlite3', [dbPath]);
+  final p = await Process.start(_sqliteCli, [dbPath]);
   p.stdin.write(b.toString());
   await p.stdin.close();
   final code = await p.exitCode;

@@ -301,7 +301,7 @@ void main() {
         ProcessResult(1, 0, '', '');
     expect(await PlatformActions.setAutoLaunch(false), isTrue);
     expect(plist.existsSync(), isFalse);
-  });
+  }, skip: Platform.isWindows ? 'launchctl 是 macOS 自启分支；Windows 走注册表 Run 项' : false);
 
   test('通知命令失败不能报成功；参数转义不执行用户文本', () async {
     Notifier.probe = null;

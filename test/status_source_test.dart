@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/memory_views.dart';
+import 'package:ondra/app/sqlite_cli.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_actions.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
@@ -294,8 +295,12 @@ insert into memory_link (id, from_id, to_id, relation, weight) values ('l-1','m-
 ''');
 }
 
+String get _sqliteCli =>
+    ondraSqliteCli ??
+    (throw StateError('缺少 sqlite3 命令行工具：状态面板真库测试需要它'));
+
 Future<void> _runSql(String dbPath, String sql) async {
-  final p = await Process.start('/usr/bin/sqlite3', [dbPath]);
+  final p = await Process.start(_sqliteCli, [dbPath]);
   p.stdin.write(sql);
   await p.stdin.close();
   final code = await p.exitCode;
