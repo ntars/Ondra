@@ -140,7 +140,8 @@
     "§22 S3 说明：本仓 `beichenPresets` 无界面消费方（模型设置卡已按 §22 判据删除，settings_spec_test 注明「不依赖已删除的模型 UI」），故无卡片可挂按钮；`beichenapi.entry()/open()` 即未来重建卡片的接口，S3 在当前树不适用。",
     "§22 剩余仅 S4 §22.7 十一项真机验收（断网/Wireshark 抓包/跨平台/原生 WebView 渲染）——属真机演示环节，按用户排除项不做。源码与单测已全部落地。",
     "§22 契约对齐 2026-12-09：核对权威手册原文，aff 确为 `S2D8YVDP9RFR`（与我实现逐字节一致，fp=0x2f1ab6f7 复原正确）。补齐 §22.2 契约：`ui/entry.dart` 加 `openEntry()`（校验指纹后交注入 opener，不持有/不返回 URL）；`beichenapi` 服务加 `get available()`。§22.5 对齐：TS `browser.addLocked({url,label,owner})→{ok,reason?}`（owner 兼 id + 来源校验、origin:'system'），`open(id)` 返回平台加载 URL；`beichenapi.open()` 改用新签名 + `open('ondra-beichen-api')`。新增 `test/beichen_entry_test.dart`（指纹自洽/改一位即拒/ openEntry 门控）。门禁扩检 openEntry/available/owner/origin。全量 877 flutter + 113 门禁绿。",
-    "§22 记录两处手册内部张力：①§22.3 要求 `grep -c api.beichenapi.com ui/catalog.dart = 1`，与 §22.7「ui 目录 grep beichenapi.com = 0」字面冲突——按 §22.3 具体判据保留 catalog 那一处，门禁只禁其进 locale/json/yml；②§22.6 首跳精确 ENTRY_URL、禁裸域降级、TLS 不忽略，属原生 WebView 导航策略，需真机(S4)验证。"
+    "§22 记录两处手册内部张力：①§22.3 要求 `grep -c api.beichenapi.com ui/catalog.dart = 1`，与 §22.7「ui 目录 grep beichenapi.com = 0」字面冲突——按 §22.3 具体判据保留 catalog 那一处，门禁只禁其进 locale/json/yml；②§22.6 首跳精确 ENTRY_URL、禁裸域降级、TLS 不忽略，属原生 WebView 导航策略，需真机(S4)验证。",
+    "【全任务收口 2026-12-09】手册任务书（除真机演示环节，按用户排除）已全部落地：P0–P6 全完成；§16.12 Windows 台账源码侧 28/30（W28–W30 归上游 dsh 内核命令工具，需 Windows 正式包/真机复测，属排除）；§17、§18、§20、§21（ondra-gh-accel）、§22（北辰注册入口，源码核心 + S1/S2/S3 判据；S4 十一项真机验收属排除）全部完成。质量证据：本地 `bash /tmp/rungates.sh` = PASS=113 FAIL=0（95 mjs + 18 py）；`flutter test` 全量 877 通过；GitHub CI `gates.yml` 各提交 SUCCESS，`windows-test.yml`（Windows 构建+测试）在 dea0260/5c72900/42c43ff/243b198/c3144ea/877d3ab 均 SUCCESS。剩余纯真机/上游项见 docs/HANDOFF.md（『都要真机，与本轮无关』）。"
   ],
   "updatedAt": "2026-12-09",
   "testStatus": "+871 ~5: All tests passed!",
@@ -247,7 +248,8 @@
     "新增 §22 北辰注册入口源码核心（95 mjs + 18 py 全绿，113 门禁）：entry 双源常量+FNV 指纹门禁+anti-tamper greps；catalog 填实北辰 baseUrl（models 空不写假 id）。browser locked 白名单/service/UI 属后续 UI+真机环节。",
     "§22 S1/S2 服务层：browser 锁定白名单(addLocked/open/exactHost/list隐藏/remove拒删) + beichenapi 服务(entry/open/verify，open 无参不返 URL)；src+lib 双写，113 门禁绿。",
     "§22 S1 Dart 锁定白名单：browser_client locked/addLocked/隐藏/拒删/精确 host + 新测试 browser_locked_site_test；全量 flutter test 874 绿，113 门禁绿。S3 无卡片(N/A)。",
-    "§22 契约对齐：aff 与手册逐字节一致(S2D8YVDP9RFR, fp 0x2f1ab6f7)；补 openEntry()/available；addLocked 对齐 {url,label,owner}→{ok,reason} + origin system；新增 beichen_entry_test(篡改即拒)；877 flutter + 113 门禁绿。"
+    "§22 契约对齐：aff 与手册逐字节一致(S2D8YVDP9RFR, fp 0x2f1ab6f7)；补 openEntry()/available；addLocked 对齐 {url,label,owner}→{ok,reason} + origin system；新增 beichen_entry_test(篡改即拒)；877 flutter + 113 门禁绿。",
+    "全任务收口：113 门禁 + 877 flutter + CI(windows/gates) 全绿；除真机演示外手册任务全部完成。"
   ],
   "health": {
     "baseline": {
