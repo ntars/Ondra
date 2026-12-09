@@ -3,7 +3,7 @@
 name: windows-test
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/**']
   pull_request:
     paths:
       - 'lib/**'
@@ -14,6 +14,7 @@ on:
   workflow_dispatch:
 jobs:
   test:
+    if: github.event_name != 'push' || github.ref_name == 'main' || github.event.repository.fork
     runs-on: windows-latest
     timeout-minutes: 25
     steps:

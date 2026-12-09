@@ -51,3 +51,4 @@ jobs:
           rt="$app/Contents/Resources/runtime/macos-arm64"
           "$rt/node" "$rt/dsh/lib/bin.js" --version
           "$rt/node" test/memory_withdrawal_dispatch_test.mjs "$rt/dsh" "$rt/profile"
+          "$rt/node" test/desktop_model_route_test.mjs "$rt"
