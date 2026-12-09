@@ -398,6 +398,11 @@
       name: '@ondra/cordis-plugin-ondra-impulse'
       inject:
         - ondra-ledger
+    # §18.5 完整人设包按需读取：一种线格式 + 全端唯一 wireToBlocks 适配器。
+    - id: ondra-folio
+      name: '@ondra/cordis-plugin-ondra-folio'
+      inject:
+        - ondra-persona-loader
     - id: ondra-proactive-quota
       name: '@ondra/cordis-plugin-ondra-proactive-quota'
       inject:
