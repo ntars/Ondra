@@ -28,7 +28,7 @@
  *
  * 用法：node tool/check_runtime_boot.mjs
  */
-import { existsSync, mkdtempSync, mkdirSync, symlinkSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, symlinkSync, rmSync, readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -115,6 +115,83 @@ for (const p of ['magpie', 'magpie-llamacpp', 'magpie-ofm', 'bot-core', 'compute
   );
 }
 
+// ── ④ 静态：plugin-profile/compatibility.json 必须与随包 dsh 版本推导一致 ──
+//
+// 本轮真实启动抓到过：随包 dsh 升到 0.2.2-rc.5，而 compatibility.json 仍停留在
+// 0.2.1-rc.3，于是 filter-chain（依 @deepseek-ai/dsh-llm@0.2.2-rc.1）在真实 mount
+// 时被 dsh 静默禁用。dump-config 只打印组合树、不 mount，查不出这种禁用；这里先
+// 用与 sync_plugin_profile.mjs 同一套「按随包版本推导」把提交的文件钉死。
+const rtVer = JSON.parse(readFileSync(join(rtRoot, 'dsh', 'package.json'), 'utf8')).version;
+const derived = {};
+try {
+  const nm = join(root, 'plugin-profile', 'node_modules', '@ondra');
+  for (const dir of readdirSync(nm)) {
+    const mp = join(nm, dir, 'package.json');
+    if (!existsSync(mp)) continue;
+    let manifest;
+    try {
+      manifest = JSON.parse(readFileSync(mp, 'utf8'));
+    } catch {
+      continue;
+    }
+    if (typeof manifest.name !== 'string' || typeof manifest.version !== 'string') continue;
+    const req = { ...manifest.dependencies, ...manifest.peerDependencies };
+    const bad = Object.entries(req).some(
+      ([n, v]) => n.startsWith('@deepseek-ai/dsh-') && typeof v === 'string' && /^[0-9]/.test(v) && v !== rtVer,
+    );
+    if (bad) derived[`${manifest.name}@${manifest.version}`] = [rtVer];
+  }
+} catch {
+  // plugin-profile 缺席时不去编：下面 committed 读也会失败，交给断言报错。
+}
+let committed = null;
+try {
+  committed = JSON.parse(readFileSync(join(root, 'plugin-profile', 'compatibility.json'), 'utf8'));
+} catch {
+  committed = null;
+}
+const normDerived = JSON.stringify(Object.fromEntries(Object.keys(derived).sort().map((k) => [k, derived[k]])));
+const normCommitted = JSON.stringify(
+  committed === null
+    ? null
+    : Object.fromEntries(Object.keys(committed).sort().map((k) => [k, committed[k]])),
+);
+check(
+  `plugin-profile/compatibility.json 与随包 dsh ${rtVer} 推导一致`,
+  committed !== null && normDerived === normCommitted,
+  `期望 ${normDerived} 实际 ${normCommitted}`,
+);
+
+// ── ⑤ 真实 mount：不得禁用任何插件行 ─────────────────────────────────────
+//
+// `--dump-config` 不 mount，兼容性禁用查不出；`--help` 会真正把 profile mount 起来
+// （插件装载日志会出现），dsh 若判定不兼容会打印「disabling profile plugin row」。
+// 这里真跑一次 mount，钉住「没有任何插件行被禁用」。
+const home2 = mkdtempSync(join(tmpdir(), 'ondra-runtime-mount-'));
+let mount;
+try {
+  mkdirSync(join(home2, 'profiles'), { recursive: true });
+  symlinkSync(profileDir, join(home2, 'profiles', 'ondra'), PLATFORM === 'windows' ? 'junction' : 'dir');
+  mount = spawnSync(nodeExe, [dshEntry, '--profile', 'ondra', '--help'], {
+    encoding: 'utf8',
+    env: { ...process.env, DSH_HOME: home2 },
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 120000,
+  });
+} finally {
+  try {
+    rmSync(home2, { recursive: true, force: true });
+  } catch {
+    // 临时目录删不掉只留垃圾，不影响结论。
+  }
+}
+const mountErr = mount?.stderr ?? '';
+const disabledLine = (mountErr.match(/disabling profile plugin row[^\n]*/) ?? [''])[0];
+const incompatibleLine = (mountErr.match(/incompatible with dsh[^\n]*/) ?? [''])[0];
+check('真实 mount（--help）退出码 0', mount?.status === 0, `rc=${mount?.status}`);
+check('真实 mount 无「禁用插件行」（兼容性）', disabledLine === '', disabledLine.slice(0, 300));
+check('真实 mount 无「与 dsh 不兼容」告警', incompatibleLine === '', incompatibleLine.slice(0, 300));
+
 if (fails.length > 0) {
   console.error(`FAIL 随包运行时启动（${fails.length} 项不合规 / ${ok} 项通过）`);
   for (const line of fails) console.error(`  · ${line}`);
@@ -122,5 +199,6 @@ if (fails.length > 0) {
 }
 console.log(
   `OK 随包 agent-only 运行时启动并装配成功（${ok} 项断言：${TARGET} 真 --version`
-  + ` + dump-config 组合 ${ondraRefs} 个 @ondra 插件，五个新包在位）`,
+  + ` + dump-config 组合 ${ondraRefs} 个 @ondra 插件、五新包在位`
+  + ` + compatibility.json 与 ${rtVer} 推导一致 + 真实 mount 无插件行被禁用）`,
 );
