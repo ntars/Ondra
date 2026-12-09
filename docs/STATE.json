@@ -124,7 +124,7 @@
     "界面分工对调（2026-12-07）：中栏改为聊天、右栏锁死状态面板；README 中英截图已用无头 Chrome（semantics 点击）重出，版本已是 1.0.2+26。",
     "手册 §0★.2 的 22 条 docx 对账：**22 / 22 已落地或已验证**（§4「当前不成立」、§9「已达标」，其余已落地），每条挂着可复跑门禁；决定见 `docs/ENGINE-DECISIONS.md` D-1…D-15，交接见 `docs/HANDOFF.md` 顶部",
     "read_history 模型侧工具入口【已完成 2026-12-09】：`@ondra/cordis-plugin-ondra-memory-recall/lib/history_tool.js` 新增 `read_history` 工具，经 `ctx.inject(['tools'])`（与 explain_memory_recall 同一通道）注册，只转调 `service.readHistory()`，五把锁（主锁默认关/频率/范围/脱敏/审计）原样生效；门禁 `tool/check_read_history_tool.mjs`（25 断言）已进 gates.yml。memory_fact 会话切分（G 窗口 last）【未做·可做但非硬性】：`history-window.js` 明确把 last 退化为「更早一段」而非「真正上一次会话」，根因是 `session_id` 只落在事件表、memory_fact 无会话归属；要做需改 historyRows 走事件表按会话取 + 迁移/测试，属可选增强。§6.9.10 M12 三方逐字段配置比较为设计原则、无钉死卡。注：@ondra 插件可编辑源即仓内 plugin-profile/node_modules/@ondra（git 跟踪），此前「源码在 ~/Downloads/plugins、本仓无源」结论有误。",
-    "P8 ① 已可复跑验证（2026-12-09）：`runtime/macos-arm64` 是 agent-only 真装配（node + 裁剪 dsh 内核 + 93 个 @ondra 包），`node tool/check_runtime_boot.mjs` 现为 18 项断言：真 --version + --dump-config（93 @ondra、五个新包在位）+ compatibility.json 与随包 dsh 0.2.2-rc.5 推导一致 + **真实 mount（--help）无任何插件行被禁用**，已接入 gates.yml。本轮真实 mount 抓到并修复：随包 dsh 升到 0.2.2-rc.5 后，compatibility.json 仍停在 0.2.1-rc.3，导致 filter-chain（依 dsh-llm@0.2.2-rc.1）被静默禁用；已把豁免更新到 0.2.2-rc.5。**装配无需 906MB 官方大包（取 agent 即可）**。P8 ②③④（真机五域联动、旧资料升级）与真机安装包属排除环节。",
+    "P8 ① 真装配已可复跑验证（2026-12-09）：`runtime/macos-arm64` 是 agent-only 真装配（node + 裁剪 dsh + 93 @ondra 包）；`node tool/check_runtime_boot.mjs` 现 18 断言：真 --version + --dump-config（93 @ondra、五新包在位）+ compatibility.json 覆盖本机所有随包 dsh 版本的豁免需求 + **真实 mount（--help）无任何插件行被禁用**，已接入 gates.yml。【修正】release 用 DSH_VERSION=0.2.2-rc.1（与 filter-chain 精确依赖一致）→ 正式包从未禁用 filter-chain；被禁用只是**本机**装了 dsh 0.2.2-rc.5（macos runtime）+ closure 0.2.1-rc.3 的本地构建现象。已把豁免设为覆盖本机所有版本的超集（0.2.1-rc.3 + 0.2.2-rc.5）。**装配无需 906MB 官方大包（取 agent 即可）**。P8 ②③④（真机五域联动、旧资料升级）与真机安装包属排除环节。",
     "§16.12 台账 30 项：源码侧已完成 28 项（W01 含窗口分条与历史重开、W02–W11、W13–W27、W12 门禁确认），余 2 项为 W28–W30 归并的「Windows 沙箱命令工具授权线」（grantWrite/ACL、Bash、PowerShell 持久化三项）——**只差 Windows 正式包复测**，不差装配：agent-only 真装配已在 macOS 验证通过（check_runtime_boot 18 断言）。按手册 §16.12.7，「修复状态」只认正式包复测结果，故仍需 Windows 主机才能给结论。",
     "§17 P1–P8：**已落地并发行 v1.0.2**（7 资产）。此前「P1–P7 实现需真实装配环境」的记载已过时：装配实跑已在 macOS agent-only 用 check_runtime_boot（18 断言，含真实 mount 无禁用行）验证。剩余属真机/Windows 环节：P8 真机五域联动与旧安装包升级（真机，按指令排除）、W28–W30 Windows 沙箱授权（需 Windows 主机）。",
     "v1.0.2 发行版已发布（7 资产），正文取自 CHANGELOG 明文；v1.0.1 正文已改写为 CHANGELOG 明文（均无 Full Changelog 链接）；notes-only 工作流实跑验证通过。",
@@ -228,7 +228,7 @@
     "CI windows-test 可复跑（2026-12-09）：修复 Windows 平台语义差异——windows-test.yml 用 choco 安装 sqlite3；transfer/status_source/relationship 改用 ondraSqliteCli 定位 sqlite3；transfer 的 _sql 改走 stdin 且 stdout 按 UTF-8 解码（绕开系统代码页，中文不再乱码）；magpie/history/profile/stdio 路径比较按平台分隔符与 junction 归一；settings launchctl 用例在 Windows 跳过；feedback 用 Windows 可创建的不安全文件名等价物；chat_history/runtime 删临时目录退避重试、clearHistory 用 settled 等 lastPersist；persona 的 zip spec 走临时文件避开命令行 32K 上限并跳过 Windows 无法构造的反斜杠条目；stdio 在 TerminateProcess 不写 exit 轨迹时放宽进程轨迹断言。结果 850 通过 / 26 跳过 / 0 失败。",
     "纠正「装配需 906MB 官方 dsh」误判（2026-12-09）：用户指出插件内核源码本就在仓内、运行时只取 agent 即可。核实 runtime/macos-arm64 即 agent-only 真装配（node 26 + dsh 0.2.2-rc.5 裁剪内核 + 93 @ondra 包）；新增 check_runtime_boot.mjs 门禁真跑 --version + --dump-config 验证 P8 ①，接入 gates.yml（无平台时 SKIP 退出 0）。@ondra 插件可编辑源在仓内 plugin-profile/node_modules/@ondra（git 跟踪）。",
     "实现 read_history 模型侧工具入口（2026-12-09，纠正「本仓无工具注册通道」旧结论）：memory-recall 已有 explain_memory_recall 走 ctx.inject(['tools'])，同通道注册 read_history→service.readHistory，五把锁不绕；新增 check_read_history_tool 门禁 25 断言并接入 gates.yml。memory_fact 会话切分确认为 history-window 的刻意退化（memory_fact 无 session_id），列为可选增强。",
-    "修复随包运行时静默禁用 filter-chain（2026-12-09，真实 mount 抓到）：随包 dsh 已升 0.2.2-rc.5，但 plugin-profile/compatibility.json 精确版本豁免仍停在 0.2.1-rc.3，导致 filter-chain@2.1.2（peer @deepseek-ai/dsh-llm@0.2.2-rc.1）在真实 mount 时被 dsh 禁用——功能线上其实一直是关的，dump-config 查不出。更新豁免为 0.2.2-rc.5，并把 check_runtime_boot 扩到 18 断言：新增「compatibility.json 与随包版本推导一致」+「真实 mount（--help）无插件行被禁用」，负向测试可复现 FAIL。同步更新 README/sync 模板文案为不随版本漂移的表述。"
+    "复核 filter-chain 禁用问题并纠正结论（2026-12-09）：release 各平台（windows/macos/android）都装 DSH_VERSION=0.2.2-rc.1，与 filter-chain@2.1.2 的精确依赖 @deepseek-ai/dsh-llm@0.2.2-rc.1 一致——**正式包无需任何豁免、从未被禁用**。所谓「禁用」只发生在本机：本机全局 dsh=0.2.2-rc.5，assemble 出的 runtime/macos-arm64 为 rc.5，而 compatibility.json 是老值，才触发 dsh 的精确版本不匹配禁用（dump-config 查不出，真实 mount 才现形）。改法：compatibility.json 设为覆盖本机所有随包 dsh 版本的超集（0.2.1-rc.3 + 0.2.2-rc.5）；check_runtime_boot 由「单版本推导相等」改为「逐本机随包 dsh 版本覆盖核对」+「真实 mount 无禁用行」，负向测试两路均可复现 FAIL。release 用 rc.1 精确匹配，不受影响。"
   ],
   "health": {
     "baseline": {
@@ -237,7 +237,7 @@
       "gatesMjs": 89,
       "gatesPy": 17,
       "windowsTest": "850 passed / 26 skipped / 0 failed (run 48264986187)",
-      "runtimeBoot": "macos-arm64 agent-only：--version 0.2.2-rc.5 + dump-config 93 @ondra 插件 / 五新包在位 + compatibility.json 与 0.2.2-rc.5 推导一致 + 真实 mount 无插件行被禁用（18 项断言）",
+      "runtimeBoot": "macos-arm64 agent-only：--version 0.2.2-rc.5 + dump-config 93 @ondra / 五新包在位 + compatibility.json 覆盖本机随包 dsh 版本（macos rc.5 + closure rc.3）+ 真实 mount 无插件行被禁用（18 断言）",
       "readHistoryTool": "read_history 注册到 tools；只转调 readHistory 不绕五把锁（25 断言门禁）"
     }
   },
