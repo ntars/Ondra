@@ -111,10 +111,11 @@ def main():
                 check('aff 码只在这两份源文件', False, p)
             if register_token in text and p not in allowed_aff:
                 check('入口 URL 路径只在这两份源文件', False, p)
-            # 入口域名只在 locale 与结构化配置(json/yml/yaml)里算泄漏；catalog/README 允许 baseUrl
+            # 入口域名只在 locale 与结构化配置(json/yml/yaml)里算泄漏；catalog/README/docs 允许 baseUrl
             under_locale = os.sep + 'locale' + os.sep in p
+            under_docs = p.startswith(os.path.join(ROOT, 'docs') + os.sep)
             if 'beichenapi.com' in text and (under_locale or name.endswith(('.json', '.yml', '.yaml'))) \
-                    and p not in allowed_beichen:
+                    and not under_docs and p not in allowed_beichen:
                 check('beichenapi.com 不得进 locale/json/yml', False, p)
 
     # catalog.dart：api.beichenapi.com 恰 1 次
@@ -131,6 +132,24 @@ def main():
     check('plugin.json depends 含 ondra-browser', 'ondra-browser' in pj.get('depends', []))
     check('plugin.json summary 含注册入口', '注册入口' in pj.get('summary', ''))
     check('plugin.json closable=false 保持', pj.get('closable') is False)
+
+    # 4b) 服务层（§22.2）：src/index.ts 注册 beichenapi，open() 无参、不返回 URL
+    idx_ts = read(os.path.join(PKG, 'src', 'index.ts'))
+    check('src/index.ts 定义 beichenapi 服务键', "ENTRY_SERVICE_KEY = 'beichenapi'" in idx_ts)
+    check('src/index.ts 有 entry/open/verify', all(k in idx_ts for k in ('entry()', 'async open()', 'verify()')))
+    check('open() 无参（不接受 URL 参数）', re.search(r'async open\(\s*\)', idx_ts) is not None)
+    check('src/index.ts 从 ./entry.js 导入校验', "from './entry.js'" in idx_ts)
+    check('lib/entry.js 提供 verifyEntry', 'verifyEntry' in read(os.path.join(PKG, 'lib', 'entry.js')))
+    check('lib/index.js 镜像 beichenapi 服务', 'beichenapi' in read(os.path.join(PKG, 'lib', 'index.js')))
+
+    # 4c) 浏览器锁定白名单（§22.5 S1 服务层）：addLocked / exactHost / locked / open(id)
+    BROWSE = os.path.join(ROOT, 'lib', 'plugins', 'ondra-core', 'ondra-ui', 'ondra-browser')
+    br_ts = read(os.path.join(BROWSE, 'src', 'index.ts'))
+    for token in ('addLocked', 'exactHost', 'locked', 'open(id'):
+        check(f'browser 服务含 {token}', token in br_ts)
+    br_js = read(os.path.join(BROWSE, 'lib', 'index.js'))
+    check('browser lib 镜像 addLocked', 'addLocked' in br_js)
+    check('browser lib 隐藏锁定项（list 过滤 locked）', '!s.locked' in br_js)
 
     # 5) patch yml（插件自己包内的 cordis.patch.yml + 内核 plugin-profile 的都不许带 URL）
     pkg_patch = read(os.path.join(PKG, 'cordis.patch.yml'))
