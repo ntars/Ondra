@@ -33,6 +33,7 @@ class ChatClient extends ChangeNotifier {
         // 写法并关掉那条 lint。
         // ignore: prefer_initializing_formals
         _speakReplies = speakReplies {
+    _listenForProactive(_transport);
     _usageSub = _transport.usage.listen(_ingestUsage);
     // TEMP-DEMO：`?demo=1` 时铺一段演示对话，只为 README 截图。
     if (demoMode) _seedDemo();
@@ -111,6 +112,31 @@ class ChatClient extends ChangeNotifier {
 
   /// 历史是否已经读过。避免每次打开右栏都重读一遍（也避免把新消息冲掉）。
   bool _historyLoaded = false;
+  Future<void>? _historyRestore;
+  final _deliveries = <String>{};
+  StreamSubscription<ChatHistoryRecord>? _proactiveSub;
+
+  void _listenForProactive(DshTransport transport) {
+    _proactiveSub?.cancel();
+    _proactiveSub = null;
+    if (transport is! ProactiveTransport) return;
+    _proactiveSub = (transport as ProactiveTransport).proactiveMessages.listen((record) async {
+      await restoreHistory();
+      if (!identical(transport, _transport) || _proactiveSub == null) return;
+      if (transport is ResumableDshTransport &&
+          (transport as ResumableDshTransport).sessionId != record.sessionId) {
+        return;
+      }
+      final id = record.deliveryId;
+      if (id == null || !_deliveries.add(id)) return;
+      for (final part in record.segments ?? [record.text]) {
+        _messages.add(ChatMessage(role: ChatRole.assistant, text: part));
+      }
+      _hasCompletedTurn = true;
+      notifyListeners();
+      await _history.append([record]);
+    });
+  }
 
   /// 最近一次落盘的 future；没落过盘时为 null。
   ///
@@ -124,16 +150,20 @@ class ChatClient extends ChangeNotifier {
   ///
   /// 只在 `_messages` 为空时铺：用户可能已经在打字/发送了，这时候插入一堆
   /// 旧消息会把他正在看的那条顶走。
-  Future<void> restoreHistory() async {
+  Future<void> restoreHistory() => _historyRestore ??= _restoreHistory();
+
+  Future<void> _restoreHistory() async {
     if (_historyLoaded) return;
     _historyLoaded = true;
     final loaded = await _history.load();
     _historyDropped = loaded.dropped;
+    _deliveries.addAll(loaded.records.map((r) => r.deliveryId).whereType<String>());
     if (loaded.records.isEmpty || _messages.isNotEmpty) {
       notifyListeners();
       return;
     }
-    for (final record in loaded.records) {
+    final start = loaded.records.lastIndexWhere((record) => record.role == 'session');
+    for (final record in loaded.records.skip(start + 1)) {
       final role = switch (record.role) {
         'user' => ChatRole.user,
         'assistant' => ChatRole.assistant,
@@ -293,6 +323,7 @@ class ChatClient extends ChangeNotifier {
     stop();
     _usageSub?.cancel();
     _transport = transport;
+    _listenForProactive(transport);
     // 换传输层意味着不再持有刚才那条连接。否则卸载后状态页仍读到
     // 「内核在线」，而界面上已经没有任何通道能真的说话。
     _connected = false;
@@ -706,6 +737,8 @@ class ChatClient extends ChangeNotifier {
     _connectionGeneration += 1;
     _firstTurnHintTimer?.cancel();
     _usageSub?.cancel();
+    _proactiveSub?.cancel();
+    _proactiveSub = null;
     _transport.dispose();
     _transport.stop();
     super.dispose();
@@ -722,8 +755,10 @@ class ChatClient extends ChangeNotifier {
   /// 连磁盘上的历史一起清掉（隐私操作走这条）。
   Future<void> clearHistory() async {
     clear();
+    _transport.resetSession();
     await lastPersist;
     await _history.clear();
+    _deliveries.clear();
     _historyLoaded = true;
     _historyDropped = 0;
     notifyListeners();
@@ -755,6 +790,9 @@ class ChatClient extends ChangeNotifier {
     // 上下文从这一句起真正归零。之前只调 connect——已连接时它直接返回，
     // 界面像新会话，内核还在原来的上下文里续写。
     _transport.resetSession();
+    if (_transport is ProactiveTransport) {
+      await _history.append([ChatHistoryRecord(role: 'session', text: '', at: DateTime.now().millisecondsSinceEpoch)]);
+    }
   }
 }
 
@@ -934,8 +972,12 @@ abstract class DshTransport {
   Stream<StepUsage> get usage => const Stream.empty();
 }
 
-/// 支持跨连接恢复会话的传输层。`implements` 不会继承 DshTransport 的默认
-/// 成员，所以把可选能力拆出来，避免强制每个测试替身都写一个假 sessionId。
+/// 内核主动投递的消息从连接接收，即使当前没有用户发起的轮次。
+abstract interface class ProactiveTransport {
+  Stream<ChatHistoryRecord> get proactiveMessages;
+}
+
+/// 支持跨连接恢复会话的传输层。
 abstract interface class ResumableDshTransport {
   String? get sessionId;
 }

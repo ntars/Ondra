@@ -23,9 +23,11 @@ class ChatHistoryRecord {
     required this.text,
     required this.at,
     this.segments,
+    this.deliveryId,
+    this.sessionId,
   });
 
-  /// `user` / `assistant` / `system`。
+  /// `user`、`assistant`、`system`，以及新对话的 `session` 分隔记录。
   final String role;
 
   final String text;
@@ -38,11 +40,15 @@ class ChatHistoryRecord {
   /// 这样重开历史时能还原成多个气泡，而不是把三段粘成一段——
   /// 粘起来之后，用户看到的是「一句没有停顿的长话」，那不是他当时看到的。
   final List<String>? segments;
+  final String? deliveryId;
+  final String? sessionId;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'role': role,
     'text': text,
     'at': at,
+    if (deliveryId != null) 'deliveryId': deliveryId,
+    if (sessionId != null) 'sessionId': sessionId,
     if (segments != null && segments!.isNotEmpty) 'seg': segments,
   };
 
@@ -64,7 +70,9 @@ class ChatHistoryRecord {
       ];
       if (segments.isEmpty) segments = null;
     }
-    return ChatHistoryRecord(role: role, text: text, at: at, segments: segments);
+    return ChatHistoryRecord(role: role, text: text, at: at, segments: segments,
+        deliveryId: raw['deliveryId'] is String ? raw['deliveryId'] as String : null,
+        sessionId: raw['sessionId'] is String ? raw['sessionId'] as String : null);
   }
 }
 

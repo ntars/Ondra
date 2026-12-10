@@ -10,6 +10,8 @@ import '../../../../../../app/runtime_seed.dart';
 import '../../../../../../app/login_shell_environment.dart';
 import '../chat_client.dart';
 import '../../../ondra-settings/ui/profile_config.dart';
+import '../chat_history.dart';
+import 'desktop_session_io.dart';
 import 'rpc_frames.dart';
 
 class _KernelLaunch {
@@ -56,6 +58,8 @@ class _Connection {
   final stderrTail = <String>[];
   Object? failure;
   bool opening = true;
+  bool proactiveQueued = false;
+  int? proactiveTurn;
   bool closing = false;
 }
 
@@ -108,7 +112,7 @@ bool _hasCancelCommandText(Object? value, [int depth = 0]) {
 /// 通过自有子进程收发按行分帧的 SDK JSON-RPC。
 class StdioDshTransport
     implements DshTransport, SegmentedTransport, ResumableDshTransport,
-        WarmableDshTransport, ChatBubbleTiming, DailyLifeTransport {
+        WarmableDshTransport, ChatBubbleTiming, ProactiveTransport, DailyLifeTransport {
   double _bubbleSpeed = 6;
   double _nightFactor = 1.6;
   String? _nightStart;
@@ -162,6 +166,7 @@ class StdioDshTransport
     this.workingDirectory,
     this.previousClosed,
     String? resumeSessionId,
+    bool desktopProactive = false,
 
     /// 测试注入：跳过真实的端口探测，直接给启动计划。
     ///
@@ -169,7 +174,9 @@ class StdioDshTransport
     /// 需要注入的原因是「3425 有没有被占」取决于开发机上正开着几个实例，
     /// 而测试不该因为开发机同时跑着另一个 Ondra 就红。
     Future<MagpieLaunchPlan> Function()? magpiePlan,
-  }) : environment = Map.unmodifiable(environment ?? Platform.environment),
+  }) : desktopProactive = desktopProactive &&
+           (Platform.isWindows || Platform.isMacOS || Platform.isLinux),
+       environment = Map.unmodifiable(environment ?? Platform.environment),
        _magpiePlanOverride = magpiePlan,
        binaryArgs = List.unmodifiable(binaryArgs),
        _sessionId = resumeSessionId;
@@ -246,6 +253,14 @@ class StdioDshTransport
   int _nextId = 1;
   static int _nextSession = 1;
   String? _sessionId;
+  final bool desktopProactive;
+  late final _desktop = DesktopSession(_dshHome);
+  final _proactive = StreamController<ChatHistoryRecord>.broadcast();
+  Future<void> _rebinding = Future.value();
+  bool _newDesktopSession = false;
+  @override
+  Stream<ChatHistoryRecord> get proactiveMessages => _proactive.stream;
+  String _newId() => 'ondra-${DateTime.now().microsecondsSinceEpoch}-${_nextSession++}';
   String? _lastError;
   // stop 后的下一轮要排掉旧队列里的 /cancel-turn 命令收尾；成功/超时/失败
   // 都可能留下它，所以标志在取消流程入口无条件置位。
@@ -522,6 +537,7 @@ class StdioDshTransport
             'ONDRA_DAILY_LIFE_ENDPOINT_FILE': file.absolute.path,
           // 与 cellPatch 里的 baseURL 同源：插件按这个端口监听，Dart 按这个端口写 patch。
           if (launch.magpiePort != null) 'ONDRA_MAGPIE_PORT': '${launch.magpiePort}',
+          if (desktopProactive) 'ONDRA_DESKTOP_SESSION_FILE': _desktop.pointer.absolute.path,
           'ONDRA_WORKSPACE_ROOT': workspace,
           'PATH': path,
           // 安卓：node 的动态依赖（openssl/icu/…）全在 nativeLibraryDir，
@@ -546,7 +562,9 @@ class StdioDshTransport
                 connection.pending.remove(frame.id)?.complete(frame);
               } else if (frame.isNotification) {
                 if (connection.ready.isCompleted) _ingestUsage(frame);
-                connection.frames.add(frame);
+                if (!desktopProactive || !_consumeProactive(connection, frame)) {
+                  connection.frames.add(frame);
+                }
               }
             },
             onError: (Object error, StackTrace stack) {
@@ -607,7 +625,11 @@ class StdioDshTransport
       }, timeout: startupTimeout);
       _checkConnection(connection);
       final sessionId = _sessionId;
-      if (sessionId != null) {
+      if (desktopProactive) {
+        _rebinding = _bindDesktop(connection);
+        await _rebinding;
+        _checkConnection(connection);
+      } else if (sessionId != null) {
         await _call(connection, 'session/resume', {'sessionId': sessionId});
         _checkConnection(connection);
       }
@@ -620,6 +642,61 @@ class StdioDshTransport
       connection.opening = false;
       if (connection.failure != null) await _close(connection);
     }
+  }
+
+  Future<void> _bindDesktop(_Connection connection) async {
+    final previous = _sessionId ?? _desktop.saved(_workspace);
+    final id = _sessionId = previous ?? _newId();
+    _desktop.select(id);
+    if (previous != null && !_newDesktopSession) {
+      try {
+        await _call(connection, 'session/resume', {'sessionId': id});
+      } on StateError catch (e) {
+        // A crash can leave a newly selected id before DSH persisted its first event.
+        if (!RegExp(r'not found|does not exist|no persisted session', caseSensitive: false).hasMatch(e.toString())) rethrow;
+        await _call(connection, 'session/working-directory/get', {'sessionId': id});
+      }
+    } else {
+      await _call(connection, 'session/working-directory/get', {'sessionId': id});
+    }
+    if (_sessionId != id) return;
+    _newDesktopSession = false;
+    try {
+      for (final record in _desktop.replay(id)) {
+        _proactive.add(record);
+      }
+    } on Object catch (error) {
+      _log('主动收件记录读取失败：$error');
+    }
+  }
+
+  bool _consumeProactive(_Connection connection, RpcFrame frame) {
+    final payload = frame.params;
+    if (frame.method != 'session.event' || payload == null || payload['sessionId'] != _sessionId) return false;
+    final event = payload['event'];
+    if (event is! Map || event['data'] is! Map) return false;
+    final data = event['data'] as Map;
+    final type = event['type'];
+    if (type == 'plugin:ondra/proactive') {
+      final record = DesktopSession.delivery(data, data['segments']);
+      if (record != null) _proactive.add(record);
+      return true;
+    }
+    if (type == 'agent/inbox/spliced' && data['inserted'] is List) {
+      for (final message in data['inserted'] as List) {
+        if (message is Map && message['source'] is Map &&
+            message['source']['kind'] == 'ondra-proactive') {
+          connection.proactiveQueued = true;
+        }
+      }
+    }
+    if (type == 'turn/start' && connection.proactiveQueued) {
+      connection.proactiveTurn = data['turn'] as int?;
+      connection.proactiveQueued = false;
+    }
+    if (connection.proactiveTurn == null) return false;
+    if (type == 'turn/end' && data['turn'] == connection.proactiveTurn) connection.proactiveTurn = null;
+    return true;
   }
 
   void _ingestUsage(RpcFrame frame) {
@@ -647,8 +724,19 @@ class StdioDshTransport
   @override
   void resetSession() {
     if (_active != null) stop();
-    _sessionId = null;
+    _sessionId = desktopProactive ? _newId() : null;
     _stepStart = null;
+    if (desktopProactive) {
+      _newDesktopSession = true;
+      _desktop.select(_sessionId!);
+      final connection = _connection;
+      if (connection != null && connection.ready.isCompleted && !connection.closing && connection.failure == null) {
+        connection.proactiveQueued = false;
+        connection.proactiveTurn = null;
+        _rebinding = _bindDesktop(connection);
+        unawaited(_rebinding.catchError((Object error) => _log('新会话绑定失败：$error')));
+      }
+    }
   }
 
   @override
@@ -741,8 +829,8 @@ class StdioDshTransport
       if (turn.done) return;
       final connection = _connection!;
       _checkConnection(connection);
-      final sessionId = _sessionId ??=
-          'ondra-${DateTime.now().microsecondsSinceEpoch}-${_nextSession++}';
+      await _rebinding;
+      final sessionId = _sessionId ??= _newId();
       _stepStart = null;
       final mustDrainCancel = _cancelPendingDrain;
       // 只作用于紧邻 stop 的下一轮；之后到达的回执已无归属，直接丢弃。
@@ -1063,6 +1151,17 @@ class StdioDshTransport
           } on TimeoutException {
             // A kernel that accepted shutdown but failed to exit still must
             // not keep the next model runtime from opening the same database.
+          }
+        }
+        if (!exited && Platform.isWindows && !shutdownAccepted) {
+          // Windows terminates a process immediately on kill(). The SDK handles EOF
+          // and can still flush the last native turn when the RPC channel has failed.
+          try {
+            await process.stdin.close().timeout(const Duration(milliseconds: 500));
+            await process.exitCode.timeout(const Duration(milliseconds: 500));
+            exited = true;
+          } on Object {
+            // A stalled/broken child still has the bounded kill path below.
           }
         }
         if (!exited) {

@@ -18,7 +18,7 @@
  */
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const ONDRA = new URL('../plugin-profile/node_modules/@ondra', import.meta.url).pathname.replace(/\/$/, '');
 
@@ -63,7 +63,7 @@ function makeGate(settings = {}, reuseFile) {
         settings: config,
         log,
         clock: () => undefined,
-        path: () => ({ fileIn: (_layer, name) => file.replace(/[^/]+$/, name), prepareFile: () => {} }),
+        path: () => ({ fileIn: (_layer, name) => join(dirname(file), name), prepareFile: () => {} }),
         now: () => NOON,
     });
     // 门禁自己在断言里要用到这份路径（验磁盘内容、验重启复用）。

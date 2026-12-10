@@ -106,10 +106,7 @@ Future<void> main() async {
       StartupStep('runtime.start', () async {
         // P1 后模型来源由 profile 里的 magpie 插件决定，Dart 侧只负责接上传输层。
         // 与旧的启动绑定一样放在首帧之后，8 秒超时不挡界面。
-        // io 版的构造函数不是 const（要建不可变 environment 映射），分析器按
-        // stub 的 const 构造函数误报，这里显式压掉。
-        // ignore: prefer_const_constructors
-        final transport = StdioDshTransport();
+        final transport = StdioDshTransport(desktopProactive: true);
         chatClient.useTransport(transport);
         final bootConfiguration = settingsClient.captureKernelConfiguration();
         await chatClient.connect().timeout(

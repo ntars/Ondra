@@ -62,7 +62,12 @@ class JsonlChatHistoryStore implements ChatHistoryStore {
   }
 
   @override
-  Future<void> append(List<ChatHistoryRecord> records) async {
+  Future<void> append(List<ChatHistoryRecord> records) =>
+      _pending = _pending.then((_) => _append(records));
+
+  Future<void> _pending = Future.value();
+
+  Future<void> _append(List<ChatHistoryRecord> records) async {
     if (records.isEmpty) return;
     try {
       await _file.parent.create(recursive: true);
@@ -83,7 +88,9 @@ class JsonlChatHistoryStore implements ChatHistoryStore {
   }
 
   @override
-  Future<void> clear() async {
+  Future<void> clear() => _pending = _pending.then((_) => _clear());
+
+  Future<void> _clear() async {
     try {
       if (_file.existsSync()) await _file.delete();
     } catch (_) {}

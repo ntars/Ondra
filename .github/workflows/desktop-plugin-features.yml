@@ -76,6 +76,8 @@ jobs:
           }
       - name: Test configuration and Daily Life through the bundled kernel
         run: flutter test --no-pub test/plugin_config_test.dart test/profile_plugins_test.dart test/daily_life_pane_test.dart test/desktop_daily_life_runtime_test.dart
+      - name: Verify autonomous opening, delivery, and reply interruption
+        run: flutter test --no-pub test/desktop_proactive_runtime_test.dart
       - name: Check upgrade of an existing profile
         run: flutter test --no-pub test/bundled_runtime_test.dart --plain-name '升级补进每日生活装配条目'
       - name: Build Windows runner

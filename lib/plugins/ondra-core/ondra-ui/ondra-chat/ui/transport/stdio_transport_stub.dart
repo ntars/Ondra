@@ -21,6 +21,7 @@ class StdioDshTransport
     String? workingDirectory,
     Future<void>? previousClosed,
     String? resumeSessionId,
+    bool desktopProactive = false,
     Duration requestTimeout = const Duration(seconds: 30),
     Duration turnTimeout = const Duration(minutes: 10),
     Duration closeTimeout = const Duration(seconds: 5),
