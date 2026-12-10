@@ -25,6 +25,10 @@ on:
         description: '只重写这个已发布 tag 的正文（如 1.0.2；留空则照常构建三端）'
         required: false
         default: ''
+      target_tag:
+        description: '为某个已存在的 tag 重建三端资产（用 main 上的 workflow、检出该 tag 的代码；留空则用触发 ref）'
+        required: false
+        default: ''
   push:
     tags: ["[0-9]*"]
 
@@ -48,13 +52,15 @@ jobs:
       DSH_VERSION: "0.2.2-rc.1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref }}
 
       # tag 主版本与 pubspec 主版本一致，构建号取 pubspec 的 +N；出包前校验，防止误发。
       - name: 校验 tag 与 pubspec 构建号一致
         shell: pwsh
         run: |
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
-            $tag = $env:GITHUB_REF_NAME
+            $tag = "${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}"
             $versionLine = Get-Content pubspec.yaml |
               Where-Object { $_ -match '^\s*version:\s*[^#]+' } |
               Select-Object -First 1
@@ -132,7 +138,7 @@ jobs:
         run: |
           # Release 目录是裸 exe + 一堆 dll + data/，必须整目录一起带，
           # 少一个 dll 双击就起不来。
-          $tag = "${{ github.ref_name }}"
+          $tag = "${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}"
           # 附带 VC++ 运行库 DLL：缺库机器解压后连应用都起不来，runner 的 System32 里有，压进包里兜底。
           Copy-Item C:/Windows/System32/MSVCP140.dll `
             -Destination build/windows/x64/runner/Release/ -ErrorAction SilentlyContinue
@@ -150,7 +156,7 @@ jobs:
       - name: 打 Windows 安装程序（exe）
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}"
+          $tag = "${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}"
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             choco install innosetup --no-progress -y
@@ -180,6 +186,8 @@ jobs:
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -225,12 +233,12 @@ jobs:
         run: |
           flutter build apk --release --target-platform android-arm64
           cp build/app/outputs/flutter-apk/app-release.apk \
-            "Ondra-${GITHUB_REF_NAME}-android-arm64.apk"
+            "Ondra-${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}-android-arm64.apk"
       - name: Build universal
         run: |
           flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk \
-            "Ondra-${GITHUB_REF_NAME}-android-universal.apk"
+            "Ondra-${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}-android-universal.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -244,6 +252,8 @@ jobs:
       DSH_VERSION: "0.2.2-rc.1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -268,7 +278,7 @@ jobs:
 
       - name: Package
         run: |
-          tag="${GITHUB_REF_NAME}"
+          tag="${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}"
           app="build/macos/Build/Products/Release/空谷 Ondra.app"
           # --norsrc --noextattr：不带资源叉。用 --sequesterRsrc 的话解压端会
           # 多出几百个 ._* 与 __MACOSX/，WinRAR 还会误判压缩包损坏。
@@ -298,6 +308,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref }}
+        with:
           sparse-checkout: |
             CHANGELOG.md
             tool/release_notes.mjs
@@ -321,7 +333,7 @@ jobs:
           # 下载页头条就退回 v1.0.1 了——改文字不该改变谁是新的。
           NEWEST=$( { gh release list --repo "$GITHUB_REPOSITORY" --limit 200 \
               --json tagName --jq '.[].tagName'; echo "$TAG"; } \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 )
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 )
           if [ "$TAG" = "$NEWEST" ]; then
             FLAG="--latest"
           else
@@ -342,6 +354,8 @@ jobs:
       # 更新说明来自仓库里的 CHANGELOG.md —— 这个 job 原先只下产物，
       # 拿不到文件，所以正文只能靠 `--generate-notes` 的提交对比链接。
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref }}
         with:
           sparse-checkout: |
             CHANGELOG.md
@@ -375,7 +389,7 @@ jobs:
       - name: 取更新说明（CHANGELOG 明文）
         working-directory: dist
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}
           NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
         run: |
           node ../tool/release_notes.mjs "$TAG" --out "$NOTES"
@@ -386,7 +400,7 @@ jobs:
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}
           NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
         run: |
           # 只有「当前最新的那个版本」才配 Latest。
@@ -394,7 +408,7 @@ jobs:
           # 下载页头条就退回 v1.0.1 了——改文字不该改变谁是新的。
           NEWEST=$( { gh release list --repo "$GITHUB_REPOSITORY" --limit 200 \
               --json tagName --jq '.[].tagName'; echo "$TAG"; } \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 )
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 )
           if [ "$TAG" = "$NEWEST" ]; then
             FLAG="--latest"
           else
