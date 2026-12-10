@@ -86,6 +86,65 @@ void main() {
       if (tempHome.existsSync()) tempHome.deleteSync(recursive: true);
     });
 
+    test('升级补进每日生活装配条目，保留用户配置并可重试', () {
+      if (runtime == null) {
+        markTestSkipped('没有 runtime/ 产物');
+        return;
+      }
+      const package = '@ondra/cordis-plugin-ondra-daily-life';
+      final target = '${tempHome.path}/profiles/$ondraRuntimeProfileName';
+      final bundled = File('${runtime.profileDir}/cordis.patch.yml')
+          .readAsStringSync();
+      final patch = File('$target/cordis.patch.yml');
+      final installed = File('$target/package.json');
+      final owned = File('$target/.ondra-seed.json');
+      expect(
+        seedRuntimeProfile(dshHome: tempHome.path).outcome,
+        RuntimeSeedOutcome.seeded,
+      );
+
+      final declaration = RegExp(
+        r'^    - id: ondra-daily-life\r?\n(?:^      [^\r\n]*\r?\n)+',
+        multiLine: true,
+      );
+      expect(declaration.allMatches(bundled), hasLength(1));
+      final original = '${bundled.replaceFirst(declaration, '')}\n# 用户的配置备注\n';
+      patch.writeAsStringSync(original);
+      final metadata =
+          jsonDecode(installed.readAsStringSync()) as Map<String, dynamic>;
+      final snapshot = metadata['x-ondra-snapshot'] as Map<String, dynamic>;
+      final oldOrder = (snapshot['order'] as List)..remove(package);
+      snapshot['packages'] = oldOrder.length;
+      installed.writeAsStringSync(jsonEncode(metadata));
+      final baseline =
+          jsonDecode(owned.readAsStringSync()) as Map<String, dynamic>;
+      baseline['order'] = oldOrder;
+      baseline['files']['package.json'] = sha256
+          .convert(installed.readAsBytesSync())
+          .toString();
+      owned.writeAsStringSync(jsonEncode(baseline));
+
+      final blocked = Directory('${patch.path}.seed.tmp')..createSync();
+      seedRuntimeProfile(dshHome: tempHome.path);
+      expect(patch.readAsStringSync(), original);
+      expect(installed.readAsStringSync(), isNot(contains(package)));
+      blocked.deleteSync();
+
+      expect(
+        seedRuntimeProfile(dshHome: tempHome.path).outcome,
+        RuntimeSeedOutcome.seeded,
+      );
+      final merged = patch.readAsStringSync();
+      expect(merged, startsWith(original));
+      expect(declaration.allMatches(merged), hasLength(1));
+      expect(installed.readAsStringSync(), contains(package));
+      expect(
+        seedRuntimeProfile(dshHome: tempHome.path).outcome,
+        RuntimeSeedOutcome.alreadyPresent,
+      );
+      expect(patch.readAsStringSync(), merged);
+    });
+
     test('空目录里铺一次，得到完整的 profile', () {
       if (runtime == null) {
         markTestSkipped('没有 runtime/ 产物');

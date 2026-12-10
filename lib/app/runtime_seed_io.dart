@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import '../plugins/ondra-core/ondra-ui/ondra-plugins/ui/profile_plugins_io.dart'
+    show appendBundledPluginEntries;
 import 'profile_order_merge.dart';
 
 import 'bundled_runtime.dart';
@@ -77,13 +79,13 @@ RuntimeSeedResult seedRuntimeProfile({String? dshHome}) {
       changed.addAll(
         _fillMissing(Directory(runtime.profileDir), Directory(target)),
       );
-      changed.addAll(
-        _upgradeOwnedFiles(Directory(runtime.profileDir), Directory(target)),
-      );
       // W24：插件文件补进来了，还得登记进启用清单——文件在、清单里没有，
       // 内核就不加载，界面上看不出任何异常。
       changed.addAll(
         _mergePluginOrder(Directory(runtime.profileDir), Directory(target)),
+      );
+      changed.addAll(
+        _upgradeOwnedFiles(Directory(runtime.profileDir), Directory(target)),
       );
     } on FileSystemException {
       // 单个文件失败不覆盖已有内容；已经完成的补缺/升级仍按 seeded 返回，
@@ -203,18 +205,21 @@ List<String>? _snapshotOrderOf(File file) {
 /// 三份清单：旧版默认（上次记录的 `order`）、新版默认（源快照）、
 /// 用户当前（目标 `package.json`）。判定规则见 [mergePluginOrder]。
 ///
+/// 先追加装配条目，再登记包清单。中途失败时，下次启动可继续补登记。
 /// 写入走「临时文件 → 解析回验 → 原子替换」：清单被写坏一次，内核就起不来，
 /// 而用户手里没有第二份可回滚的清单。
 List<String> _mergePluginOrder(Directory source, Directory target) {
   final sep = Platform.pathSeparator;
   const rel = 'package.json';
   final targetFile = File('${target.path}$sep$rel');
-  final sourceOrder = _snapshotOrderOf(File('${source.path}$sep$rel'));
+  final sourceFile = File('${source.path}$sep$rel');
+  final sourceOrder = _snapshotOrderOf(sourceFile);
   final currentOrder = _snapshotOrderOf(targetFile);
   // 任何一边读不出来就不动：宁可新插件晚一轮生效，也不要把清单写坏。
   if (sourceOrder == null || currentOrder == null) return const [];
 
   List<String> oldDefaults = const [];
+  String? ownedPackageHash;
   try {
     final manifest = jsonDecode(
       File(_ownedManifestPath(target.path)).readAsStringSync(),
@@ -224,6 +229,10 @@ List<String> _mergePluginOrder(Directory source, Directory target) {
         for (final id in manifest['order'] as List)
           if (id is String && id.trim().isNotEmpty) id,
       ];
+    }
+    if (manifest is Map && manifest['files'] is Map) {
+      final value = manifest['files'][rel];
+      if (value is String) ownedPackageHash = value;
     }
   } catch (_) {
     oldDefaults = const [];
@@ -236,28 +245,55 @@ List<String> _mergePluginOrder(Directory source, Directory target) {
   );
   if (!merge.changed) return const [];
 
+  final changed = <String>[];
   try {
     final raw = jsonDecode(targetFile.readAsStringSync());
     if (raw is! Map) return const [];
     final snapshot = raw['x-ondra-snapshot'];
     if (snapshot is! Map) return const [];
+    const patch = 'cordis.patch.yml';
+    final targetPatch = File('${target.path}$sep$patch');
+    final bundledPatch = File('${source.path}$sep$patch');
+    if (targetPatch.existsSync() && bundledPatch.existsSync()) {
+      final original = targetPatch.readAsStringSync();
+      final appended = appendBundledPluginEntries(
+        current: original,
+        bundled: bundledPatch.readAsStringSync(),
+        packages: merge.added.toSet(),
+      );
+      if (appended != original) {
+        final temp = File('${targetPatch.path}.seed.tmp');
+        temp.writeAsStringSync(appended, flush: true);
+        temp.renameSync(targetPatch.path);
+        changed.add(patch);
+      }
+    }
     snapshot['order'] = merge.order;
     snapshot['packages'] = merge.order.length;
-    final text = '${const JsonEncoder.withIndent('  ').convert(raw)}\n';
+    final useStock =
+        ownedPackageHash == _sha256OfFile(targetFile) &&
+        jsonEncode(merge.order) == jsonEncode(sourceOrder);
+    final text = useStock
+        ? sourceFile.readAsStringSync()
+        : '${const JsonEncoder.withIndent('  ').convert(raw)}\n';
     final temp = File('${target.path}$sep.ondra-package.json.tmp');
     temp.writeAsStringSync(text, flush: true);
     // 回验：写坏了的清单比没写的清单危险得多（内核直接起不来）。
     final check = jsonDecode(temp.readAsStringSync());
     final after = (check is Map ? check['x-ondra-snapshot'] : null);
-    if (after is! Map || (after['order'] as List?)?.length != merge.order.length) {
+    if (after is! Map ||
+        (after['order'] as List?)?.length != merge.order.length) {
       temp.deleteSync();
-      return const [];
+      return changed;
     }
     temp.renameSync(targetFile.path);
-    return const [rel];
+    changed.add(rel);
   } on FileSystemException {
-    return const [];
+    // 用户配置仍留在原文件，下一次启动可以继续登记。
+  } on FormatException {
+    // 现有结构超出安全合并范围时保留当前装配层。
   }
+  return changed;
 }
 
 /// 只替换仍与上次随包种子逐字节一致、且新快照确实不同的文件。
@@ -310,6 +346,16 @@ List<String> _upgradeOwnedFiles(Directory source, Directory target) {
       if (!destination.existsSync()) continue;
       final ownedHash = rawFiles[rel];
       if (ownedHash is! String) continue;
+      if (rel == 'package.json') {
+        final before = _snapshotOrderOf(destination);
+        final after = _snapshotOrderOf(entity);
+        // 启用清单由 _mergePluginOrder 管理。即使登记暂时失败，也要留待下次重试。
+        if (before != null &&
+            after != null &&
+            jsonEncode(before) != jsonEncode(after)) {
+          continue;
+        }
+      }
       if (_sha256OfFile(destination) != ownedHash) {
         // 用户改过或自己升级过：保留本地版本。
         continue;
@@ -425,7 +471,14 @@ void _updateOwnedSnapshot(
       '$target${Platform.pathSeparator}'
       '${rel.replaceAll('/', Platform.pathSeparator)}',
     );
-    if (file.existsSync()) files[rel] = _sha256OfFile(file);
+    if (!file.existsSync()) continue;
+    final hash = _sha256OfFile(file);
+    if (rel == 'package.json') {
+      // 合并过的清单可能含用户改动。只有随包原文才归应用管理。
+      final bundled = File('$source${Platform.pathSeparator}$rel');
+      if (!bundled.existsSync() || _sha256OfFile(bundled) != hash) continue;
+    }
+    files[rel] = hash;
   }
   for (final rel in _userOwnedProfileFiles) {
     files.remove(rel);

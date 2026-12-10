@@ -343,6 +343,44 @@ class _Document {
   ].join();
 }
 
+/// 把本次新增包的随包条目追加到用户装配层，保留已声明的插件和原有文本。
+String appendBundledPluginEntries({
+  required String current,
+  required String bundled,
+  required Set<String> packages,
+}) {
+  final target = _Document(current);
+  final stock = _Document(bundled);
+  final existing = target.entries
+      .expand((entry) => [entry.id, entry.package])
+      .toSet();
+  final additions = <String>[];
+  for (final entry in stock.entries) {
+    if (entry.parents.isNotEmpty ||
+        !packages.contains(entry.package) ||
+        existing.contains(entry.id) ||
+        existing.contains(entry.package)) {
+      continue;
+    }
+    additions.addAll(
+      stock.lines.sublist(entry.start, entry.end).map((line) => line.text),
+    );
+    existing.addAll([entry.id, entry.package]);
+  }
+  if (additions.isEmpty) return current;
+  final eol = target.lines
+      .firstWhere((line) => line.eol.isNotEmpty, orElse: () => _Line('', '\n'))
+      .eol;
+  final separator =
+      current.isEmpty || current.endsWith('\n') || current.endsWith('\r')
+      ? ''
+      : eol;
+  final merged =
+      '$current$separator${['- insert:', ...additions, ''].join(eol)}';
+  _Document(merged);
+  return merged;
+}
+
 Future<List<ProfilePluginEntry>> readProfilePlugins() async {
   final file = _patchFile();
   if (!file.existsSync()) return const [];

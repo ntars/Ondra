@@ -40,6 +40,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install unzip for the Windows Flutter setup
+        if: runner.os == 'Windows'
+        run: choco install unzip --yes --no-progress
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -51,6 +54,8 @@ jobs:
       - run: node tool/assemble_runtime.mjs
       - name: Test configuration and Daily Life through the bundled kernel
         run: flutter test --no-pub test/plugin_config_test.dart test/profile_plugins_test.dart test/daily_life_pane_test.dart test/desktop_daily_life_runtime_test.dart
+      - name: Check upgrade of an existing profile
+        run: flutter test --no-pub test/bundled_runtime_test.dart --plain-name '升级补进每日生活装配条目'
       - name: Build Windows runner
         if: runner.os == 'Windows'
         run: flutter build windows --debug --no-pub
