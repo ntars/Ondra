@@ -173,6 +173,18 @@ const List<OndraSettingSpec> ondraSettingSpecs = [
     ],
   ),
 
+  OndraSettingSpec(
+    key: 'dialog.timeMode',
+    label: '对话时间',
+    description: '剧情时间会接着上一幕聊；现实时间会告诉角色每条消息是什么时候发来的。',
+    kind: OndraSettingKind.choice,
+    defaultValue: 'story',
+    options: [
+      OndraSettingOption('story', '剧情时间'),
+      OndraSettingOption('real', '现实时间'),
+    ],
+  ),
+
   // ── 情绪 ────────────────────────────────────────────────────────────────
   // 这四项的落点是 `ondra-emotion`（合并版插件）的配置段，段 id `emotion`。
   // 它只管「表现」，不管「记录」：关掉总开关后情绪照样结算落盘，

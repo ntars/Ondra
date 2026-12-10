@@ -705,7 +705,8 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
           children: [
             _specRow('dialog.busySend'),
             _specRow('dialog.enterSend'),
-            _specRow('dialog.replyLength', showDivider: false),
+            _specRow('dialog.replyLength'),
+            _specRow('dialog.timeMode', showDivider: false),
           ],
         ),
         const SizedBox(height: 20),

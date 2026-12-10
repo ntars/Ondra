@@ -64,6 +64,11 @@ void main() {
     }
 
     expect(push({'dialog.replyLength': '2'}), {'dialogue.max-tokens': 8192});
+    for (final option in ondraSettingSpec('dialog.timeMode').options) {
+      expect(push({'dialog.timeMode': option.value}), {
+        'prompt-inject.time-mode': option.value,
+      });
+    }
     expect(push({'voice.timbre': 'warm'}), {'tts.preset': 'soft'});
   });
 
@@ -274,6 +279,7 @@ void main() {
     // 这台机器上；而这张表的用途恰恰是「内核不在也能提前发现写错位置」。
     // 内核升级导致字段改名时，这条会失败——那正是要它失败的时候。
     const sections = <String, Set<String>>{
+      'prompt-inject': {'time-mode'},
       // 2026-12-02 新增：合并版 `ondra-emotion` 装进 profile 后登记的四项。
       // 快照取自该包 `src/settings.ts` 的 `CONFIG_SECTION_ID` 与 `KEY_PAIRS`。
       'emotion': {
