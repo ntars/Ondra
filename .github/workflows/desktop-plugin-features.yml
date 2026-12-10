@@ -27,7 +27,7 @@ jobs:
         include:
           - os: windows-latest
             runtime: runtime/windows-x64
-          - os: macos-latest
+          - os: macos-15
             runtime: runtime/macos-arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
