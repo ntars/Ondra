@@ -306,9 +306,10 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.notes_tag != ''
     runs-on: ubuntu-latest
     steps:
+      # 这个 job 只取 CHANGELOG 与发版脚本，产物从 artifact 拿，所以**不**检出 tag：
+      # tag 1.0.0 打点时还没有 tool/release_notes.mjs，检出 tag 会让脚本 404。
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref }}
           sparse-checkout: |
             CHANGELOG.md
             tool/release_notes.mjs
