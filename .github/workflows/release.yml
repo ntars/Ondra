@@ -5,7 +5,8 @@
 # 免得本机与 CI 的 Flutter 版本漂移出不一致的包。
 #
 # 用法：
-#   1. 推一个 `v*` 的 tag：三个 job 构建完，自动挂到该 tag 的发行版上；
+#   1. 推一个 tag（形如 `1.0.0`、`1.1.0-beta.1`，纯数字、无 `v` 前缀）：
+#      三个 job 构建完，自动挂到该 tag 的发行版上；
 #      发行版已存在（比如先手工写了说明）就只补资产，不覆盖说明。
 #   2. 或者 Actions → Release build → Run workflow：只出 Artifacts，不动发行版。
 #
@@ -21,11 +22,11 @@ on:
   workflow_dispatch:
     inputs:
       notes_tag:
-        description: '只重写这个已发布 tag 的正文（如 v1.0.2；留空则照常构建三端）'
+        description: '只重写这个已发布 tag 的正文（如 1.0.2；留空则照常构建三端）'
         required: false
         default: ''
   push:
-    tags: ["v*"]
+    tags: ["[0-9]*"]
 
 permissions:
   contents: write
@@ -64,8 +65,9 @@ jobs:
             $pubVer = ($versionLine -replace '^\s*version:\s*', '' -replace '\+.*$', '').Trim()
 
             # 两种 tag 形状都合法，但校验方式不同：
-            #   vX.Y.Z（正式发行，如 v1.0.0）—— 尾部没有构建号，tag 与 pubspec 主版本相同。
-            if ($tag -eq "v$pubVer") {
+            #   X.Y.Z（正式发行，如 1.0.0）—— 纯数字、无 v 前缀，tag 与 pubspec 主版本相同。
+            #   X.Y.Z-beta.N（预发布）—— 剥掉后缀后与 pubspec 主版本相同。
+            if ($tag -eq $pubVer -or $tag.StartsWith("$pubVer-")) {
               Write-Host "tag $tag 与 pubspec $pubVer+$pubBuild 对应，构建号取 pubspec"
             }
             elseif ($tag -match '\.(\d+)$' -and $Matches[1] -eq $pubBuild) {
@@ -130,7 +132,7 @@ jobs:
         run: |
           # Release 目录是裸 exe + 一堆 dll + data/，必须整目录一起带，
           # 少一个 dll 双击就起不来。
-          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $tag = "${{ github.ref_name }}"
           # 附带 VC++ 运行库 DLL：缺库机器解压后连应用都起不来，runner 的 System32 里有，压进包里兜底。
           Copy-Item C:/Windows/System32/MSVCP140.dll `
             -Destination build/windows/x64/runner/Release/ -ErrorAction SilentlyContinue
@@ -148,7 +150,7 @@ jobs:
       - name: 打 Windows 安装程序（exe）
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $tag = "${{ github.ref_name }}"
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             choco install innosetup --no-progress -y
@@ -223,12 +225,12 @@ jobs:
         run: |
           flutter build apk --release --target-platform android-arm64
           cp build/app/outputs/flutter-apk/app-release.apk \
-            "Ondra-${GITHUB_REF_NAME#v}-android-arm64.apk"
+            "Ondra-${GITHUB_REF_NAME}-android-arm64.apk"
       - name: Build universal
         run: |
           flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk \
-            "Ondra-${GITHUB_REF_NAME#v}-android-universal.apk"
+            "Ondra-${GITHUB_REF_NAME}-android-universal.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -266,7 +268,7 @@ jobs:
 
       - name: Package
         run: |
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${GITHUB_REF_NAME}"
           app="build/macos/Build/Products/Release/空谷 Ondra.app"
           # --norsrc --noextattr：不带资源叉。用 --sequesterRsrc 的话解压端会
           # 多出几百个 ._* 与 __MACOSX/，WinRAR 还会误判压缩包损坏。
@@ -305,7 +307,7 @@ jobs:
           TAG: ${{ inputs.notes_tag }}
           NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
         run: |
-          node tool/release_notes.mjs "${TAG#v}" --out "$NOTES"
+          node tool/release_notes.mjs "$TAG" --out "$NOTES"
           echo "----- $NOTES -----"
           cat "$NOTES"
       - name: 写回发行版
@@ -376,7 +378,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
         run: |
-          node ../tool/release_notes.mjs "${TAG#v}" --out "$NOTES"
+          node ../tool/release_notes.mjs "$TAG" --out "$NOTES"
           echo "----- $NOTES -----"
           cat "$NOTES"
 
