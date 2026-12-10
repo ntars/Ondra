@@ -29,6 +29,7 @@ class OndraPage extends StatelessWidget {
     this.tone = OndraPageTone.plain,
     this.padding = const EdgeInsets.fromLTRB(20, 0, 20, 20),
     this.scroll = true,
+    this.showScrollThumb = false,
   });
 
   final String title;
@@ -38,6 +39,7 @@ class OndraPage extends StatelessWidget {
   final OndraPageTone tone;
   final EdgeInsets padding;
   final bool scroll;
+  final bool showScrollThumb;
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +112,11 @@ class OndraPage extends StatelessWidget {
           ),
           Expanded(
             child: scroll
-                ? OndraScroll(padding: padding, child: child)
+                ? OndraScroll(
+                    padding: padding,
+                    thumbVisibility: showScrollThumb,
+                    child: child,
+                  )
                 : Padding(padding: padding, child: child),
           ),
         ],

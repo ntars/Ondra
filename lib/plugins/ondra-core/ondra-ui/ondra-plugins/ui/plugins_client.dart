@@ -18,6 +18,7 @@ class OndraPluginInfo {
     required this.enabled,
     required this.glyph,
     required this.desc,
+    this.packageDescription = '',
     this.profileBacked = false,
     this.blockedReason,
     this.runtime = PluginRuntimeState.unknown,
@@ -33,6 +34,10 @@ class OndraPluginInfo {
   final bool enabled;
   final String glyph;
   final String desc;
+  final String packageDescription;
+
+  String get fullDescription =>
+      packageDescription.isEmpty ? desc : packageDescription;
   final bool profileBacked;
   final String? blockedReason;
 
@@ -114,7 +119,13 @@ class PluginsClient extends ChangeNotifier {
           // 同名时保留清单的展示名，但状态必须取自真实装配层。
           enabled: p.enabled,
           glyph: bundled?.glyph ?? '',
-          desc: bundled?.desc ?? _brief(p.desc),
+          desc: switch (p.id) {
+            'computer-use' => 'Mac 开启后允许读取空谷自身窗口标题，系统可能提示授权。',
+            'desktop-mcp' => '允许本机 MCP 客户端读取空谷窗口标题。需要先开启电脑操作。',
+            'magpie-llamacpp' => '本地 GGUF 推理需要 llama-server、经校验的运行时清单及已选择的 GGUF 模型。',
+            _ => bundled?.desc ?? _brief(p.desc),
+          },
+          packageDescription: p.desc,
           profileBacked: true,
           blockedReason: reason,
         );

@@ -207,6 +207,12 @@
       inject:
         - ondra-path-layout
         - ondra-emotion-core
+    - id: ondra-daily-life
+      name: '@ondra/cordis-plugin-ondra-daily-life'
+      inject:
+        - ondra-clock
+        - ondra-path-layout
+        - ondra-life-rhythm
     - id: ondra-live
       name: '@ondra/cordis-plugin-ondra-live'
       inject:

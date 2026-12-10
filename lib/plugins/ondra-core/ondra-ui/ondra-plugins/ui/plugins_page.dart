@@ -1,8 +1,17 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:ondra/plugins/ondra-extensions/ondra-daily-life/ui/daily_life_pane.dart';
+
+import '../../../../../../app/platform_capabilities.dart';
 import '../../../../../design/text_i18n.dart';
 
+import './plugin_config_catalog.dart';
+import './plugin_config_dialog.dart';
+import './plugin_display_names.dart';
 import './plugins_client.dart';
 import './profile_plugins.dart';
+import '../../../../../design/dialog.dart';
 import '../../../../../design/glyph.dart';
 import '../../../../../design/page_frame.dart';
 import '../../../../../design/primitives.dart';
@@ -23,10 +32,56 @@ import '../../../../../design/tokens.dart';
 ///
 /// 空的分类也照样列出来：它回答「装进来的插件会落在哪」，藏起来反而让人以为
 /// 只有这些。开关只对可关闭的分类出现——关掉框架或内核等于关掉应用本身。
-class PluginsPage extends StatelessWidget {
+class PluginsPage extends StatefulWidget {
   const PluginsPage({super.key, this.client});
 
   final PluginsClient? client;
+
+  @override
+  State<PluginsPage> createState() => _PluginsPageState();
+}
+
+class _PluginsPageState extends State<PluginsPage> {
+  static const _dailyLifeId = 'ondra-daily-life';
+  String _query = '';
+  bool _dailyLifeOpen = false;
+  final _search = TextEditingController();
+  final _listScroll = ScrollController();
+  final _extensionsGroup = GlobalKey();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _listScroll.dispose();
+    super.dispose();
+  }
+
+  void _showExtensions() {
+    final header = _extensionsGroup.currentContext;
+    if (header != null) {
+      Scrollable.ensureVisible(
+        header,
+        duration: const Duration(milliseconds: 250),
+      );
+    }
+  }
+
+  void _closeDailyLife() {
+    setState(() => _dailyLifeOpen = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showExtensions();
+    });
+  }
+
+  Future<void> _edit(OndraPluginInfo entry, PluginConfigSpec spec) async {
+    final changed = await OndraDialog.show<bool>(
+      context,
+      PluginConfigDialog(id: entry.id, spec: spec),
+    );
+    if (changed == true && mounted) {
+      OndraToast.show(context, '已保存。重启空谷后生效。', ok: true);
+    }
+  }
 
   static const List<_Group> _groups = [
     _Group('framework', '应用核心', 'cordis/'),
@@ -40,58 +95,83 @@ class PluginsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
 
-    final plugins = client ?? pluginsClient;
+    final plugins = widget.client ?? pluginsClient;
     return AnimatedBuilder(
       animation: plugins,
       builder: (context, _) {
-        final entries = plugins.entries;
+        if (_dailyLifeOpen) {
+          return OndraPage(
+            key: const ValueKey('daily-life-detail'),
+            title: pluginDisplayName(_dailyLifeId, '每日生活'),
+            scroll: false,
+            actions: [
+              OndraSmallButton(
+                label: '返回插件扩展',
+                filled: false,
+                onTap: _closeDailyLife,
+              ),
+            ],
+            child: const Material(
+              type: MaterialType.transparency,
+              child: DailyLifePane(),
+            ),
+          );
+        }
+        final entries = plugins.entries.where((entry) {
+          if (_query.isEmpty) return true;
+          final title = pluginConfigCatalog[entry.id]?.title ?? '';
+          final name = pluginDisplayName(entry.id, entry.name);
+          return '$name ${entry.name} ${entry.id} $title'
+              .toLowerCase()
+              .contains(_query);
+        }).toList();
 
         return OndraPage(
+          key: const ValueKey('plugins-list'),
           title: '插件扩展',
-          subtitle: entries.isEmpty
+          scroll: false,
+          padding: EdgeInsets.zero,
+          actions: [
+            if (entries.any((entry) => entry.group == 'extensions'))
+              OndraSmallButton(
+                label: '跳到扩展插件',
+                filled: false,
+                onTap: _showExtensions,
+              ),
+          ],
+          subtitle: _query.isNotEmpty
+              ? '${entries.length} 项匹配'
+              : entries.isEmpty
               ? '清单未加载'
               // W25：「配置启用」与「实际启动」必须分开说。合成一句会让
               // 「108 项已启用、实际却关着持续命令行」看起来完全正常。
               : '${entries.length} 项 · ${plugins.enabledCount} 项配置启用 · '
-                  '${pluginRuntimeSummary([
-                    for (final e in entries)
-                      (enabled: e.enabled, runtime: e.runtime),
-                  ])}',
+                    '${pluginRuntimeSummary([for (final e in entries) (enabled: e.enabled, runtime: e.runtime)])}',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (plugins.error != null)
+              if (plugins.entries.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-                  child: Text(
-                    plugins.error!,
-                    style: ondraText(11, color: s.ink40, height: 16 / 11),
+                  padding: const EdgeInsets.fromLTRB(28, 0, 28, 14),
+                  child: OndraField(
+                    controller: _search,
+                    hint: '搜索插件',
+                    height: 40,
+                    fontSize: 13,
+                    prefixIcon: Glyph(Glyphs.search, size: 16, color: s.ink40),
+                    onChanged: (text) {
+                      if (_listScroll.hasClients) _listScroll.jumpTo(0);
+                      setState(() => _query = text.trim().toLowerCase());
+                    },
                   ),
                 ),
-              if (plugins.notice != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-                  child: Text(
-                    plugins.notice!,
-                    style: ondraText(11, color: s.ink40, height: 16 / 11),
-                  ),
+              Expanded(
+                child: OndraScroll(
+                  controller: _listScroll,
+                  thumbVisibility: true,
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                  child: _pluginList(s, entries, plugins),
                 ),
-              for (var g = 0; g < _groups.length; g++) ...[
-                if (g > 0) const SizedBox(height: 22),
-                _GroupHeader(
-                  group: _groups[g],
-                  count: entries.where((e) => e.group == _groups[g].key).length,
-                ),
-                ..._rowsOf(s, entries, _groups[g].key, plugins),
-              ],
-              const SizedBox(height: 22),
-              Text(
-                '这里显示随包清单与本机装配配置，不代表运行时已加载。'
-                '身份、路径、持久化存储、人设与运行时等基础项受保护；'
-                '仍被已启用插件依赖的条目会拒绝关闭。\n'
-                '开关只修改本机 profile 的完整条目，下次重启内核后生效。'
-                '不会自动重启或中断对话；请等待当前回复完成后再重启应用。',
-                style: ondraText(11, color: s.ink30, height: 16 / 11),
               ),
             ],
           ),
@@ -99,6 +179,52 @@ class PluginsPage extends StatelessWidget {
       },
     );
   }
+
+  Widget _pluginList(
+    OndraSkin s,
+    List<OndraPluginInfo> entries,
+    PluginsClient plugins,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (plugins.error != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+          child: Text(
+            plugins.error!,
+            style: ondraText(11, color: s.ink40, height: 16 / 11),
+          ),
+        ),
+      if (plugins.notice != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+          child: Text(
+            plugins.notice!,
+            style: ondraText(11, color: s.ink40, height: 16 / 11),
+          ),
+        ),
+      for (var g = 0; g < _groups.length; g++)
+        if (_query.isEmpty ||
+            entries.any((entry) => entry.group == _groups[g].key)) ...[
+          if (g > 0) const SizedBox(height: 22),
+          _GroupHeader(
+            key: _groups[g].key == 'extensions' ? _extensionsGroup : null,
+            group: _groups[g],
+            count: entries.where((e) => e.group == _groups[g].key).length,
+          ),
+          ..._rowsOf(s, entries, _groups[g].key, plugins),
+        ],
+      const SizedBox(height: 22),
+      Text(
+        '启动状态来自当前内核，开关表示下次启动采用的设置。'
+        '身份、路径、持久化存储、人设与运行时等基础项受保护；'
+        '仍被已启用插件依赖的条目会拒绝关闭。\n'
+        '开关只修改本机 profile 的完整条目，下次重启内核后生效。'
+        '不会自动重启或中断对话；请等待当前回复完成后再重启应用。',
+        style: ondraText(11, color: s.ink30, height: 16 / 11),
+      ),
+    ],
+  );
 
   List<Widget> _rowsOf(
     OndraSkin s,
@@ -121,14 +247,30 @@ class PluginsPage extends StatelessWidget {
     return [
       for (var i = 0; i < items.length; i++) ...[
         if (i > 0) _InsetHairline(color: s.lineFaint),
-        _PluginRow(
-          entry: items[i],
-          onChanged: plugins.saving
-              ? null
-              : (v) => plugins.toggle(items[i].id, v),
-        ),
+        _row(items[i], plugins),
       ],
     ];
+  }
+
+  Widget _row(OndraPluginInfo entry, PluginsClient plugins) {
+    final spec = pluginConfigCatalog[entry.id];
+    final canConfigureDailyLife =
+        entry.id == _dailyLifeId &&
+        entry.profileBacked &&
+        entry.enabled &&
+        ondraCapabilities.localModel;
+    return _PluginRow(
+      key: ValueKey(entry.id),
+      entry: entry,
+      onChanged: plugins.saving
+          ? null
+          : (value) => plugins.toggle(entry.id, value),
+      onConfigure: canConfigureDailyLife
+          ? () => setState(() => _dailyLifeOpen = true)
+          : entry.profileBacked && spec != null && ondraCapabilities.localModel
+          ? () => _edit(entry, spec)
+          : null,
+    );
   }
 }
 
@@ -142,7 +284,7 @@ class _Group {
 }
 
 class _GroupHeader extends StatelessWidget {
-  const _GroupHeader({required this.group, required this.count});
+  const _GroupHeader({super.key, required this.group, required this.count});
 
   final _Group group;
   final int count;
@@ -229,10 +371,16 @@ class _PluginIcon extends StatelessWidget {
 }
 
 class _PluginRow extends StatefulWidget {
-  const _PluginRow({required this.entry, required this.onChanged});
+  const _PluginRow({
+    super.key,
+    required this.entry,
+    required this.onChanged,
+    this.onConfigure,
+  });
 
   final OndraPluginInfo entry;
   final ValueChanged<bool>? onChanged;
+  final VoidCallback? onConfigure;
 
   @override
   State<_PluginRow> createState() => _PluginRowState();
@@ -241,15 +389,40 @@ class _PluginRow extends StatefulWidget {
 class _PluginRowState extends State<_PluginRow> {
   bool _hover = false;
 
+  void _showDescription() {
+    final entry = widget.entry;
+    final skin = OndraSkin.of(context);
+    unawaited(
+      OndraDialog.show<void>(
+        context,
+        OndraDialog(
+          title: pluginDisplayName(entry.id, entry.name),
+          width: 480,
+          content: SelectionArea(
+            child: Text(
+              entry.fullDescription.isEmpty
+                  ? '此插件没有提供说明。'
+                  : entry.fullDescription,
+              style: ondraText(13, color: skin.ink60, height: 20 / 13),
+            ),
+          ),
+          actions: const [OndraDialogButton(label: '关闭')],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     final e = widget.entry;
+    final name = pluginDisplayName(e.id, e.name);
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.basic,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
+    return InkWell(
+      onTap: _showDescription,
+      onHover: (hover) => setState(() => _hover = hover),
+      borderRadius: BorderRadius.circular(OndraRadius.md),
+      hoverColor: Colors.transparent,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
@@ -269,9 +442,7 @@ class _PluginRowState extends State<_PluginRow> {
                     children: [
                       Flexible(
                         child: Text(
-                          e.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          name,
                           style: ondraText(
                             13,
                             weight: 500,
@@ -282,12 +453,19 @@ class _PluginRowState extends State<_PluginRow> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'v${e.version}',
+                        e.version == '-' ? '版本未知' : 'v${e.version}',
                         style: ondraText(10, color: s.ink25, height: 18 / 10),
                       ),
                     ],
                   ),
                   const SizedBox(height: 2),
+                  if (e.runtime != PluginRuntimeState.unknown)
+                    Text(switch (e.runtime) {
+                      PluginRuntimeState.running => '内核已启动',
+                      PluginRuntimeState.stopped => '内核未启动',
+                      PluginRuntimeState.policyBlocked => '平台策略已关闭',
+                      PluginRuntimeState.unknown => '',
+                    }, style: ondraText(11, color: s.ink60)),
                   Text(
                     e.desc,
                     maxLines: 2,
@@ -298,6 +476,18 @@ class _PluginRowState extends State<_PluginRow> {
               ),
             ),
             const SizedBox(width: 10),
+            if (widget.onConfigure != null) ...[
+              Semantics(
+                label: '配置${pluginConfigCatalog[e.id]?.title ?? name}',
+                child: OndraSmallButton(
+                  label: '配置',
+                  height: 28,
+                  filled: false,
+                  onTap: widget.onConfigure,
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
             // 框架 / 内核 / 核心插件：显示状态而不是开关；扩展与自定义才给开关。
             if (e.switchable)
               OndraSwitch(value: e.enabled, onChanged: widget.onChanged)

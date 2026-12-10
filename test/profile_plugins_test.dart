@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ondra/design/primitives.dart';
@@ -420,6 +421,44 @@ void main() {
     expect(runtime.single.switchable, isFalse);
     expect(client.profileCount, 1);
   });
+
+  testWidgets('桌面插件页可以拖动滚动条并查看完整包说明', (tester) async {
+    final client = PluginsClient();
+    addTearDown(client.dispose);
+    await tester.runAsync(client.load);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: PluginsPage(client: client)),
+    ));
+    await tester.pumpAndSettle();
+
+    final scrollbar = find.byType(Scrollbar);
+    final search = tester.getRect(find.byType(TextField));
+    final position = tester.widget<Scrollbar>(scrollbar).controller!.position;
+    final bounds = tester.getRect(scrollbar);
+    final thumb = Offset(bounds.right - 4, bounds.top + 12);
+    final mouse = await tester.startGesture(thumb, kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(milliseconds: 150));
+    await mouse.moveBy(const Offset(0, 80));
+    await tester.pump();
+    expect(position.pixels, greaterThan(0));
+    expect(tester.getRect(find.byType(TextField)), search);
+    await mouse.moveBy(const Offset(0, -80));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(position.pixels, closeTo(0, 1));
+
+    await tester.enterText(find.byType(TextField), 'optional-route');
+    await tester.pumpAndSettle();
+    expect(find.text('真实包简介。'), findsOneWidget);
+    expect(find.textContaining('后续说明'), findsNothing);
+    expect(find.text('查看详情'), findsNothing);
+    await tester.tap(find.text('自定义插件（optional-route）'));
+    await tester.pumpAndSettle();
+    expect(find.text('真实包简介。后续说明。'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('后续说明'), findsNothing);
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows}));
 
   testWidgets('UI 显示写入/依赖失败，配置计数不称已加载，成功告知重启且保留会话', (tester) async {
     final client = PluginsClient();

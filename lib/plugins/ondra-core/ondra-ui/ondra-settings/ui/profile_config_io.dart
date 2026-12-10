@@ -5,10 +5,13 @@ import '../../../../../app/home_dir.dart';
 
 /// 只沿 patch.insert / group.config 遍历插件。普通 config（包括 managed
 /// model route 的嵌套 JSON）是不透明的数据，绝不把里面的 id/config 当插件。
-String? readProfileConfigField(String section, String key) {
+String? readProfileConfigField(String section, String key) =>
+    readPluginConfigField('ondra-$section', key);
+
+String? readPluginConfigField(String id, String key, {String? dshHome}) {
   try {
-    final document = _Document(_patchFile().readAsStringSync());
-    final entry = document.entry(section);
+    final document = _Document(_patchFile(dshHome).readAsStringSync());
+    final entry = document.entry(id);
     final config = entry.fields['config'];
     if (config == null) return null;
     if (_value(config.value).startsWith('{')) {
@@ -58,10 +61,18 @@ bool writeProfileConfigField(String section, String key, Object? value) =>
   String section,
   String key,
   Object? value,
-) {
+) => writePluginConfigFields('ondra-$section', {key: value});
+
+/// Commit all edits for one plugin together, retaining the rest of the patch.
+({bool ok, bool changed, String? error}) writePluginConfigFields(
+  String id,
+  Map<String, Object?> fields, {
+  bool allowInactive = false,
+}) {
   File? temporary;
   try {
-    if (!RegExp(r'^[a-z][a-z0-9-]*$').hasMatch(key)) {
+    final fieldName = RegExp(r'^[a-zA-Z][a-zA-Z0-9-]*$');
+    if (!fields.keys.every(fieldName.hasMatch)) {
       throw const FormatException('配置字段名无效');
     }
     final file = _patchFile();
@@ -75,11 +86,18 @@ bool writeProfileConfigField(String section, String key, Object? value) =>
       throw const FormatException('profile 或所在目录只读');
     }
     final before = file.readAsStringSync();
-    final document = _Document(before);
-    final entry = document.entry(section);
-    if (entry.disabled) throw FormatException('条目 ondra-$section 已禁用（或所属组已禁用）');
-    document.write(entry, key, value);
-    final after = document.render();
+    var after = before;
+    for (final field in fields.entries) {
+      final document = _Document(after);
+      final entry = document.entry(id);
+      if (entry.disabled &&
+          (!allowInactive || document.commented.contains(entry.start) ||
+              document.lines[entry.start].text.startsWith(_off))) {
+        throw FormatException('条目 $id 已禁用（或所属组已禁用）');
+      }
+      document.write(entry, field.key, field.value);
+      after = document.render();
+    }
     if (after == before) return (ok: true, changed: false, error: null);
     // 同步区间内也检查外部编辑；不覆盖另一位编辑者已经写入的版本。
     if (file.readAsStringSync() != before) {
@@ -322,9 +340,8 @@ class _Document {
     });
   }
 
-  _Entry entry(String section) =>
-      entries['ondra-$section'] ??
-      (throw FormatException('缺少条目 ondra-$section（可能被手动注释）'));
+  _Entry entry(String id) =>
+      entries[id] ?? (throw FormatException('缺少条目 $id（可能被手动注释）'));
 
   Map<String, _Field> configFields(_Entry entry, _Field config) {
     if (_value(config.value).isNotEmpty) {
@@ -526,9 +543,9 @@ String _editJson(String source, String key, Object? value) {
 
 /// 仅测试用：所有写测试必须指向临时目录。
 String? debugProfileConfigFileOverride;
-File _patchFile() => File(
+File _patchFile([String? dshHome]) => File(
   debugProfileConfigFileOverride ??
-      '${_dshHome()}/profiles/ondra/cordis.patch.yml',
+      '${dshHome ?? _dshHome()}/profiles/ondra/cordis.patch.yml',
 );
 
 /// 内核实际使用的 DSH_HOME：优先 ONDRA_DSH_HOME（与传输层同一条规则，

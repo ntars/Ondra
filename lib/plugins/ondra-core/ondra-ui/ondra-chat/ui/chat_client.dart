@@ -78,6 +78,14 @@ class ChatClient extends ChangeNotifier {
 
   DshTransport _transport;
 
+  Future<Map<String, dynamic>> dailyLife(Map<String, Object?> request) {
+    final transport = _transport;
+    if (transport is DailyLifeTransport) {
+      return (transport as DailyLifeTransport).dailyLife(request);
+    }
+    return Future.error(StateError('当前连接不支持每日生活'));
+  }
+
   final List<ChatMessage> _messages = [];
 
   // ── 朗读（W10） ────────────────────────────────────────────────────────
@@ -489,7 +497,11 @@ class ChatClient extends ChangeNotifier {
         var bubble = bubbles[chunk.segment];
         if (bubble == null) {
           // 完整回复的各段可能在同一帧到达，依次显示才能看出是连续发来的消息。
-          await Future<void>.delayed(const Duration(milliseconds: 300));
+          final timing = _transport;
+          final gap = timing is ChatBubbleTiming
+              ? (timing as ChatBubbleTiming).gapBeforeBubble
+              : const Duration(milliseconds: 300);
+          await Future<void>.delayed(gap);
           if (stale()) return SendOutcome.superseded;
           // 新段：建新气泡。位置在最后，顺序就是段序。
           bubble = ChatMessage(role: ChatRole.assistant, text: '', streaming: true);
@@ -876,6 +888,14 @@ abstract interface class SegmentedTransport {
     String text, {
     List<ChatAttachment> attachments,
   });
+}
+
+abstract interface class ChatBubbleTiming {
+  Duration get gapBeforeBubble;
+}
+
+abstract interface class DailyLifeTransport {
+  Future<Map<String, dynamic>> dailyLife(Map<String, Object?> request);
 }
 
 abstract class DshTransport {

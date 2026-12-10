@@ -5,6 +5,7 @@ import 'text_i18n.dart';
 
 import 'motion.dart';
 import 'pressable.dart';
+import 'primitives.dart' show OndraScroll;
 import 'skin.dart';
 import 'tokens.dart';
 
@@ -246,7 +247,9 @@ class OndraDialog extends StatelessWidget {
           // 正文可滚：手机上长文案（「清空全部数据」那段有六行）叠加系统
           // 字号放大后，超出屏高的部分会被直接裁掉。
           Flexible(
-            child: SingleChildScrollView(
+            child: OndraScroll(
+              thumbVisibility: true,
+              padding: const EdgeInsets.only(right: 10),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,

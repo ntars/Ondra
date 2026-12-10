@@ -623,6 +623,7 @@ class OndraField extends StatelessWidget {
     this.radius = OndraRadius.xl,
     this.obscure = false,
     this.prefixIcon,
+    this.onChanged,
     this.fontSize = 14,
     this.autofocus = false,
   });
@@ -632,7 +633,8 @@ class OndraField extends StatelessWidget {
   final double height;
   final double radius;
   final bool obscure;
-  final IconData? prefixIcon;
+  final Widget? prefixIcon;
+  final ValueChanged<String>? onChanged;
   final double fontSize;
   final bool autofocus;
 
@@ -643,6 +645,7 @@ class OndraField extends StatelessWidget {
       height: height,
       child: TextField(
         controller: controller,
+        onChanged: onChanged,
         obscureText: obscure,
         autofocus: autofocus,
         style: ondraText(fontSize, color: s.ink),
@@ -665,7 +668,7 @@ class OndraField extends StatelessWidget {
               ? null
               : Padding(
                   padding: const EdgeInsets.only(left: 12, right: 8),
-                  child: Icon(prefixIcon, size: 16, color: s.ink30),
+                  child: prefixIcon,
                 ),
           prefixIconConstraints: const BoxConstraints(
             minWidth: 0,
@@ -690,13 +693,14 @@ class OndraField extends StatelessWidget {
 }
 
 /// 无回弹、可横向滚动的滚动容器。
-class OndraScroll extends StatelessWidget {
+class OndraScroll extends StatefulWidget {
   const OndraScroll({
     super.key,
     required this.child,
     this.padding = EdgeInsets.zero,
     this.controller,
     this.showBar = true,
+    this.thumbVisibility = false,
   });
 
   final Widget child;
@@ -708,21 +712,39 @@ class OndraScroll extends StatelessWidget {
   /// 侧栏传 false：参考应用的侧栏是 `scrollbar-hide`，而且它是整块玻璃——
   /// 一条 6px 的滚动条压上去，等于在通透的面上贴了一条实色贴纸。
   final bool showBar;
+  final bool thumbVisibility;
+
+  @override
+  State<OndraScroll> createState() => _OndraScrollState();
+}
+
+class _OndraScrollState extends State<OndraScroll> {
+  late final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller ?? (widget.showBar ? _controller : null);
     final list = SingleChildScrollView(
       controller: controller,
-      padding: padding,
-      child: child,
+      primary: controller == null ? null : false,
+      padding: widget.padding,
+      child: widget.child,
     );
     return ScrollConfiguration(
       behavior: const _FlatScrollBehavior(),
-      child: showBar
+      child: widget.showBar
           ? Scrollbar(
               controller: controller,
-              thickness: 6,
-              radius: const Radius.circular(3),
+              interactive: true,
+              thumbVisibility: widget.thumbVisibility,
+              thickness: widget.thumbVisibility ? 8 : 6,
+              radius: const Radius.circular(4),
               child: list,
             )
           : list,
@@ -732,6 +754,13 @@ class OndraScroll extends StatelessWidget {
 
 class _FlatScrollBehavior extends ScrollBehavior {
   const _FlatScrollBehavior();
+
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
 
   @override
   Widget buildOverscrollIndicator(

@@ -9,6 +9,7 @@ import '../../../../../../app/model_api_connection_io.dart';
 import '../../../../../../app/runtime_seed.dart';
 import '../../../../../../app/login_shell_environment.dart';
 import '../chat_client.dart';
+import '../../../ondra-settings/ui/profile_config.dart';
 import 'rpc_frames.dart';
 
 class _KernelLaunch {
@@ -41,6 +42,9 @@ class _KernelLaunch {
 }
 
 class _Connection {
+  _Connection(this.dailyLifeEndpoint);
+
+  final File? dailyLifeEndpoint;
   final ready = Completer<void>();
   final closed = Completer<void>();
   final pending = <int, Completer<RpcFrame>>{};
@@ -104,7 +108,39 @@ bool _hasCancelCommandText(Object? value, [int depth = 0]) {
 /// 通过自有子进程收发按行分帧的 SDK JSON-RPC。
 class StdioDshTransport
     implements DshTransport, SegmentedTransport, ResumableDshTransport,
-        WarmableDshTransport {
+        WarmableDshTransport, ChatBubbleTiming, DailyLifeTransport {
+  double _bubbleSpeed = 6;
+  double _nightFactor = 1.6;
+  String? _nightStart;
+  String? _nightEnd;
+
+  @override
+  Duration get gapBeforeBubble {
+    final now = DateTime.now();
+    final clock = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final start = _nightStart;
+    final end = _nightEnd;
+    final night = start != null && end != null && start != end &&
+        (start.compareTo(end) < 0
+            ? clock.compareTo(start) >= 0 && clock.compareTo(end) < 0
+            : clock.compareTo(start) >= 0 || clock.compareTo(end) < 0);
+    return Duration(milliseconds: (300 * 6 / _bubbleSpeed * (night ? _nightFactor : 1)).round());
+  }
+
+  void _loadBubbleTiming() {
+    String? read(String key, String camel) =>
+        readPluginConfigField('ondra-rhythm', key, dshHome: _dshHome) ??
+        readPluginConfigField('ondra-rhythm', camel, dshHome: _dshHome);
+    double value(String key, String camel, double initial, int min, int max) {
+      final n = double.tryParse(read(key, camel) ?? '');
+      return n != null && n.isFinite ? n.clamp(min, max).toDouble() : initial;
+    }
+    _bubbleSpeed = value('chars-per-second', 'charsPerSecond', 6, 2, 20);
+    _nightFactor = value('night-factor', 'nightFactor', 1.6, 1, 3);
+    final night = read('night-enabled', 'nightEnabled') != 'false';
+    _nightStart = night ? read('night-start', 'nightStart') ?? '23:00' : null;
+    _nightEnd = night ? read('night-end', 'nightEnd') ?? '06:00' : null;
+  }
   /// 接口保留字段：模型错误由 profile 里的插件上报，Dart 侧不再持有，恒为空。
   @override
   String? get modelConfigError => null;
@@ -222,6 +258,40 @@ class StdioDshTransport
   @override
   String? get sessionId => _sessionId;
 
+  @override
+  Future<Map<String, dynamic>> dailyLife(Map<String, Object?> request) async {
+    await connect();
+    final connection = _connection;
+    final file = connection?.dailyLifeEndpoint;
+    if (connection == null || file == null) {
+      throw StateError('当前连接不支持每日生活');
+    }
+    final info = await file.exists() ? jsonDecode(await file.readAsString()) : null;
+    if (info is! Map || info['pid'] != connection.process?.pid ||
+        info['port'] is! int || info['token'] is! String) {
+      throw StateError('当前内核没有加载每日生活');
+    }
+
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 5)
+      ..findProxy = (_) => 'DIRECT';
+    try {
+      final call = await client.post('127.0.0.1', info['port'] as int, '/');
+      call.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${info['token']}');
+      call.headers.contentType = ContentType.json;
+      call.write(jsonEncode(request));
+      final response = await call.close().timeout(const Duration(seconds: 90));
+      final data = jsonDecode(await utf8.decoder.bind(response).join()) as Map;
+      _checkConnection(connection);
+      if (response.statusCode != HttpStatus.ok) {
+        throw StateError(data['error']?.toString() ?? '每日生活请求失败');
+      }
+      return Map<String, dynamic>.from(data['value'] as Map);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   String get _home {
     for (final key in ['HOME', 'USERPROFILE']) {
       final value = environment[key];
@@ -266,7 +336,9 @@ class StdioDshTransport
   Future<void> connect() {
     final current = _connection;
     if (current != null) return current.ready.future;
-    final connection = _Connection();
+    final connection = _Connection(
+      Platform.isAndroid ? null : File('$_dshHome/daily-life.$pid.${DateTime.now().microsecondsSinceEpoch}.endpoint'),
+    );
     _connection = connection;
     unawaited(_open(connection, _retired));
     return connection.ready.future;
@@ -379,6 +451,7 @@ class StdioDshTransport
       await previousClosed;
       _checkConnection(connection);
       final seed = seedRuntimeProfile(dshHome: _dshHome);
+      _loadBubbleTiming();
       if (seed.outcome != RuntimeSeedOutcome.alreadyPresent) {
         _log('profile seed: $seed');
       }
@@ -445,6 +518,8 @@ class StdioDshTransport
         environment: {
           ...childEnvironment,
           'DSH_HOME': _dshHome,
+          if (connection.dailyLifeEndpoint case final file?)
+            'ONDRA_DAILY_LIFE_ENDPOINT_FILE': file.absolute.path,
           // 与 cellPatch 里的 baseURL 同源：插件按这个端口监听，Dart 按这个端口写 patch。
           if (launch.magpiePort != null) 'ONDRA_MAGPIE_PORT': '${launch.magpiePort}',
           'ONDRA_WORKSPACE_ROOT': workspace,
@@ -1009,6 +1084,14 @@ class StdioDshTransport
       await connection.stderr?.cancel();
       await connection.frames.close();
     } finally {
+      final endpoint = connection.dailyLifeEndpoint;
+      if (endpoint != null) {
+        try {
+          await endpoint.delete();
+        } on FileSystemException {
+          // 插件停用或装配失败时不会写出端点。
+        }
+      }
       connection.closed.complete();
     }
   }

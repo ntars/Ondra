@@ -3,6 +3,18 @@
   "comment": "随包分发的插件清单。group 与 lib/plugins 的目录一一对应：framework=cordis/、core=ondra-core/、kernel=dsh-base/、extensions=ondra-extensions/、custom=ondra-custom/。",
   "entries": [
     {
+      "id": "ondra-daily-life",
+      "name": "每日生活",
+      "version": "0.1.0",
+      "kind": "plugin",
+      "layer": "扩展插件",
+      "builtIn": false,
+      "enabled": true,
+      "glyph": "assets/icons/nav_plugin.svg",
+      "desc": "管理角色的周课表、当天安排和日记。",
+      "group": "extensions"
+    },
+    {
       "id": "cordis",
       "name": "Cordis",
       "version": "4.1.0",
