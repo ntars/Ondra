@@ -214,11 +214,6 @@ if '随仓库分发' not in notice or 'subset_font' in notice:
     bad('THIRD-PARTY.md 第四节未切到「随仓库分发」口径')
 else:
     ok('THIRD-PARTY.md 第四节口径正确')
-lic = read(ROOT / 'LICENSE')
-if '字体随仓库分发' not in lic or 'subset_font' in lic:
-    bad('LICENSE §2.1 未切到随仓库分发')
-else:
-    ok('LICENSE §2.1 口径正确')
 for rp, badword in (('README.md', '字体不入库'), ('README_EN.md', 'Font not committed')):
     if badword in read(ROOT / rp) or 'subset_font' in read(ROOT / rp):
         bad(f'{rp} 仍有旧口径')

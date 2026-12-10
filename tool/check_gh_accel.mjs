@@ -198,4 +198,4 @@ if (fails.length > 0) {
     for (const line of fails) console.error(`  · ${line}`);
     process.exit(1);
 }
-console.log(`OK §21 GitHub 加速 ondra-gh-accel 门禁通过（${ok} 项断言：G1 只加速 GitHub · G2/G5 无二进制无符号 GPL 隔离 · G4 无 UI · 设置默认/回退 · 必需组不可关 · caps 置灰 · start fail-closed · plan 权限/证书/下载 · verify 12 行 direct · status/stop）`);
+console.log(`OK §21 GitHub 加速 ondra-gh-accel 门禁通过（${ok} 项断言：G1 只加速 GitHub · G2/G5 无二进制无符号引用 · G4 无 UI · 设置默认/回退 · 必需组不可关 · caps 置灰 · start fail-closed · plan 权限/证书/下载 · verify 12 行 direct · status/stop）`);
