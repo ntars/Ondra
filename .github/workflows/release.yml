@@ -344,10 +344,11 @@ jobs:
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
             --json isDraft,isPrerelease,url
 
-  # 只有 tag 触发才发布；workflow_dispatch 停在 Artifacts，免得误发。
+  # 只有 tag 触发、或显式指定 target_tag 时才发布；
+  # 其余 workflow_dispatch（例如只跑一遍看看）停在 Artifacts，免得误发。
   release:
     needs: [windows, android, macos]
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || inputs.target_tag != ''
     runs-on: ubuntu-latest
     steps:
       # 更新说明来自仓库里的 CHANGELOG.md —— 这个 job 原先只下产物，
