@@ -35,7 +35,7 @@
 | 状态 | 已发布正式版；安装说明以本文「直接下载」与 Release 页面为准 |
 | 平台 | macOS（`.dmg` / `.zip`）· Windows（安装包 / `.zip`，自带运行时）· Android（`.apk`）· Web（可构建，受浏览器子进程限制） |
 | 仓库 | <https://github.com/ntars/Ondra> |
-| 许可 | MIT（按目录分层） |
+| 许可 | MIT |
 
 **没有后端，也没有演示数据。** 清单里有几条插件就画几条；记忆、会话、备份、日志没有数据源时显示空态，不摆一组看起来像真的示例条目。
 
@@ -583,25 +583,25 @@ Ondra/
 
 ## 十九、版权与许可
 
-Copyright © 2024-2026 星玖工作室 Ntarstudio. Licensed under MIT.
+Copyright © 2024-2026 星玖工作室 Ntarstudio. Licensed under the MIT License.
 
-| 路径 | 许可 |
+本项目采用 **MIT 许可**，全文见 [LICENSE](LICENSE)。全部源码、插件、文档与构建脚本统一适用，不按目录区分，不存在第二套许可。
+
+| 范围 | 处置 |
 |---|---|
-
-
-| `lib/app/` `lib/design/` `lib/main.dart` `tool/` `test/` `docs/` `assets/locales/` | MIT |
+| 全部自研代码、插件、文档、构建脚本 | **MIT**，见 [LICENSE](LICENSE) |
 | `assets/brand/` `assets/personas/` `assets/icons/` 与品牌界面 | 保留所有权利 |
+| 第三方组件与字体归属 | 见 [THIRD-PARTY.md](THIRD-PARTY.md) |
 
-**默认归属**：本项目全部自研文件适用根 `LICENSE`（MIT）。
-逐路径路由、平台脚手架的归属、再分发须保留的文件清单，见 [LICENSE](LICENSE)。
+再分发只需保留版权声明与许可全文，可商用、可闭源、可修改，**无传染性**。
 
-`lib/plugins/cordis/` 是上游 Cordis 4.1.0 的发行包副本，许可为 MIT，版权归其作者，不适用本仓库分层授权。
+`lib/plugins/cordis/` 是上游 Cordis 4.1.0 的发行包副本，许可为 MIT，版权归其作者。
 
 「空谷」「Ondra」「星玖工作室」「Ntarstudio」等名称与标识归星玖工作室所有；代码许可只给代码权利，不给商标权。禁止引入 copyleft 组件（GPL / LGPL / AGPL / MPL）。
 
 ---
 
-## 二十、THIRD-PARTY.md 开源合规声明
+## 二十、第三方组件与商标声明
 
 第三方组件摘要：
 
@@ -628,5 +628,5 @@ Copyright © 2024-2026 星玖工作室 Ntarstudio. Licensed under MIT.
 - 进度：[`PROGRESS.md`](./PROGRESS.md)
 - 参与贡献：[`CONTRIBUTING.md`](./CONTRIBUTING.md) · 贡献者名单：[`CONTRIBUTORS.md`](./CONTRIBUTORS.md)
 - 行为准则：[`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) · 安全策略：[`SECURITY.md`](./SECURITY.md)
-- 许可：[`LICENSE`](./LICENSE) · 第三方组件：[`THIRD-PARTY.md`](./THIRD-PARTY.md)
+- 许可全文：[`LICENSE`](./LICENSE) · 第三方组件与商标：[`THIRD-PARTY.md`](./THIRD-PARTY.md)
 - English version: [`README_EN.md`](./README_EN.md)

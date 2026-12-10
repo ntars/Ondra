@@ -6,7 +6,7 @@
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "scripts": { "build": "tsc -b", "typecheck": "tsc -b --noEmit" },
   "peerDependencies": { "@deepseek-ai/cordis": "^4.1.0" },
   "ondra": { "bundle": { "patch": "./cordis.patch.yml" } }

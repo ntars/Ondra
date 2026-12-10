@@ -1310,8 +1310,8 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
   /// 开源许可的展开内容。
   ///
   /// 三段：代码许可、字体许可、第三方组件。前两段是**义务披露**——
-  /// MiSans 许可第 2 条第 1 款要求注明使用了
-  /// 该字体，所以这几行不是装饰，删了就是违约。
+  /// MiSans 许可第 2 条第 1 款要求注明使用了该字体，所以这几行不是装饰，
+  /// 删了就是违约。
   Widget _licensePanel(OndraSkin s) => Container(
     width: double.infinity,
     padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
@@ -1323,7 +1323,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
           s,
           '代码',
           'MIT。可商用、可闭源、可修改，无传染性。'
-              '再分发须保留仓库根 THIRD-PARTY.md 中的归属声明。',
+              '再分发须保留仓库根 LICENSE 中的版权声明与许可全文。',
         ),
         const SizedBox(height: 10),
         _licenseItem(

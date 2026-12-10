@@ -446,21 +446,25 @@ All non-commitments.
 
 ## 19. Copyright and License
 
-Copyright © 2024-2026 星玖工作室 Ntarstudio. Licensed under MIT.
+Copyright © 2024-2026 星玖工作室 Ntarstudio. Licensed under the MIT License.
 
-| Path | License |
+This project is licensed under the **MIT License**; see [LICENSE](LICENSE). It applies uniformly to all source code, plugins, documentation and build scripts — there is no per-directory split and no second licence.
+
+| Scope | Handling |
 |---|---|
-
-| `lib/app/` `lib/design/` `lib/main.dart` `tool/` `test/` | MIT |
+| All original code, plugins, docs and build scripts | **MIT**, see [LICENSE](LICENSE) |
 | `assets/brand/` `assets/personas/` `assets/icons/` and the brand UI | All rights reserved |
+| Third-party components and fonts | See [THIRD-PARTY.md](THIRD-PARTY.md) |
 
-`lib/plugins/cordis/` is a vendored copy of Cordis 4.1.0, MIT licensed, copyright its authors, not covered by this repository's layered licensing.
+Redistribution requires only retaining the copyright notice and the licence text. Commercial use, closed-source forks and modification are all permitted; the licence is **not copyleft**.
+
+`lib/plugins/cordis/` is a vendored copy of Cordis 4.1.0, MIT licensed, copyright its authors.
 
 The names 空谷, Ondra, 星玖工作室 and Ntarstudio belong to the studio; the code licence grants no trademark rights. Copyleft components (GPL / LGPL / AGPL / MPL) are not permitted.
 
 ---
 
-## 20. THIRD-PARTY.md and Open-Source Compliance
+## 20. Third-Party Components and Trademark Notice
 
 Third-party summary:
 
@@ -487,5 +491,5 @@ Full inventory, font restrictions and trademark terms are in [THIRD-PARTY.md](TH
 - Progress: [`PROGRESS.md`](./PROGRESS.md)
 - Contributing: [`CONTRIBUTING.md`](./CONTRIBUTING.md) · Contributors: [`CONTRIBUTORS.md`](./CONTRIBUTORS.md)
 - Code of conduct: [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) · Security policy: [`SECURITY.md`](./SECURITY.md)
-- Licence layering and routing: [`LICENSE`](./LICENSE) · Third-party components: [`THIRD-PARTY.md`](./THIRD-PARTY.md)
+- Licence text: [`LICENSE`](./LICENSE) · Third-party components and trademark: [`THIRD-PARTY.md`](./THIRD-PARTY.md)
 - Chinese version: [`README.md`](./README.md)

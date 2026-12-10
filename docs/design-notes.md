@@ -778,17 +778,17 @@ node tool/boot_settle_probe.mjs # 启动时序补丁的最小验证（慢存储 
 
 Copyright (c) 2024-2026 星玖工作室 Ntarstudio
 
-本项目全仓单一 **MIT** 许可，不按目录分层，全文见 [LICENSE](LICENSE)。
+本项目采用 **MIT 许可**，全文见 [LICENSE](LICENSE)。全部源码、插件、文档与构建脚本统一适用，不按目录区分，不存在第二套许可。
 
-| 路径 | 许可 |
+| 范围 | 处置 |
 |---|---|
-
-| `lib/app/` `lib/design/` `lib/main.dart` `tool/` `test/` | MIT |
+| 全部自研代码、插件、文档、构建脚本 | **MIT** |
 | `assets/brand/` `assets/personas/` `assets/icons/` 与品牌界面 | 保留所有权利 |
+| 第三方组件与字体归属 | 见 [THIRD-PARTY.md](THIRD-PARTY.md) |
 
-**插件宿主为何同样用 MIT**：全仓单一许可，无传染性，第三方插件可以闭源，不必公开自己的实现。
+MIT **无传染性**：第三方插件、二次开发、商业分发均无需开放自己的代码。
 
-`lib/plugins/cordis/` 是上游 [Cordis](https://github.com/cordiverse/cordis) 4.1.0 的发行包副本，许可证为 **MIT**，版权归其作者，不适用本仓库的分层授权。本项目原样引入，不改写。
+`lib/plugins/cordis/` 是上游 [Cordis](https://github.com/cordiverse/cordis) 4.1.0 的发行包副本，许可证为 **MIT**，版权归其作者，本项目原样引入，不改写。
 
 **商标**。「空谷」「Ondra」「星玖工作室」「Ntarstudio」等名称与标识归星玖工作室所有；代码许可只给代码权利，不给商标权。衍生作品不得暗示其由 Ntarstudio 出品或获得背书。
 
