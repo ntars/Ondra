@@ -356,7 +356,6 @@ jobs:
       # 拿不到文件，所以正文只能靠 `--generate-notes` 的提交对比链接。
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref }}
           sparse-checkout: |
             CHANGELOG.md
             tool/release_notes.mjs
