@@ -216,7 +216,7 @@ class _PluginsPageState extends State<PluginsPage> {
         ],
       const SizedBox(height: 22),
       Text(
-        '启动状态来自当前内核，开关表示下次启动采用的设置。'
+        '此处显示随包清单与本机装配配置。开关在下次启动内核时生效。'
         '身份、路径、持久化存储、人设与运行时等基础项受保护；'
         '仍被已启用插件依赖的条目会拒绝关闭。\n'
         '开关只修改本机 profile 的完整条目，下次重启内核后生效。'
