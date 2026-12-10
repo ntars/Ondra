@@ -40,6 +40,9 @@ SCAN = [
 # ctx.get('ondra-x') / scoped.get("ondra-x") / this.get('ondra-x')
 GET_RE = re.compile(r"\b(?:ctx|scoped)\.get\(\s*['\"](ondra-[a-z0-9-]+)['\"]")
 
+# 已装配插件也可以发布与自身 id 不同的服务键，区分可选服务与拼错的键。
+PROVIDE_RE = re.compile(r"\b(?:ctx|scoped)\.provide\(\s*['\"](ondra-[a-z0-9-]+)['\"]")
+
 # 允许「取了但没有提供者」的服务键：patch 里已被注释掉、源码按 §2.7 真降级（不是静默写丢）。
 # 每一条都要有日志证据，新增必须同时给出降级日志行，不许悄悄加。
 SOFT_OK = {
@@ -96,17 +99,24 @@ def main() -> int:
     for base in SCAN:
         if base.is_dir():
             files.extend(p for p in base.rglob('*') if p.suffix in {'.js', '.ts', '.mjs'})
-    failures: list[str] = []
-    audit: list[str] = []
-    checked_keys = 0
+    sources: list[tuple[pathlib.Path, str, str]] = []
+    provided = set(declared)
     for p in files:
         pid = id_of(p)
         if pid is None or pid not in injects:
             continue
         try:
-            text = p.read_text(encoding='utf-8')
+            source = p.read_text(encoding='utf-8')
         except (UnicodeDecodeError, OSError):
             continue
+        sources.append((p, pid, source))
+        for line in source.splitlines():
+            if not line.strip().startswith(('//', '*', '/*')):
+                provided.update(PROVIDE_RE.findall(line))
+    failures: list[str] = []
+    audit: list[str] = []
+    checked_keys = 0
+    for p, pid, text in sources:
         for n, line in enumerate(text.split('\n'), 1):
             # 跳过注释行：`ondra-window` 的文件头用 `ctx.get('ondra-browser-window')`
             # 举例说明「不凭空造悬空键」，那不是真实取值。
@@ -119,7 +129,7 @@ def main() -> int:
                 where = f'{p.relative_to(ROOT)}:{n}'
                 if key in SOFT_OK:
                     audit.append(f'{pid} 取 `{key}`（软依赖白名单，已真降级）({where})')
-                elif key not in declared:
+                elif key not in provided:
                     # 取了 patch 里根本没有的插件 → 真事故（静默降级无边界）
                     failures.append(f'FAIL {pid} 取了不存在的服务键 `{key}`（{where}）')
                 elif key not in injects[pid]:
