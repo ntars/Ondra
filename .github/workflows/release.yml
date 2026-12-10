@@ -309,7 +309,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref }}
-        with:
           sparse-checkout: |
             CHANGELOG.md
             tool/release_notes.mjs
@@ -356,7 +355,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref }}
-        with:
           sparse-checkout: |
             CHANGELOG.md
             tool/release_notes.mjs
