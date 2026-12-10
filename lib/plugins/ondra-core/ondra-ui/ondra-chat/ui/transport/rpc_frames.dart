@@ -58,30 +58,24 @@ class RpcFrame {
 /// 正文位置固定为 `event.data.message.content[]`，且只取 `type == 'text'`。
 /// 其余事件与字段一律跳过——宁可少显示一句，也不要把内部结构打到界面上。
 String? textOfSessionEvent(Map<String, dynamic> payload) {
-  final event = payload['event'];
-  if (event is! Map) return null;
-  if (event['type'] != 'assistant/message') return null;
-  final data = event['data'];
-  if (data is! Map) return null;
-  final message = data['message'];
-  if (message is! Map) return null;
-  final blocks = message['content'];
-  if (blocks is! List) return null;
-  return _textOfBlocks(blocks);
+  final text = replyBlocksOfSessionEvent(payload).join();
+  return text.isEmpty ? null : text;
 }
 
-/// 把 `[{type:'text', text:'…'}, {type:'reasoning', …}]` 里的正文拼起来。
-///
-/// **只取 text 块**：reasoning 是模型的思考过程，不属于回答正文；
-/// 混进来会让右栏出现用户没要的那一段。
-String? _textOfBlocks(List blocks) {
-  final buffer = StringBuffer();
-  for (final block in blocks) {
-    if (block is Map && block['type'] == 'text' && block['text'] is String) {
-      buffer.write(block['text']);
-    }
-  }
-  return buffer.isEmpty ? null : buffer.toString();
+List<String> replyBlocksOfSessionEvent(Map<String, dynamic> payload) {
+  final event = payload['event'];
+  if (event is! Map || event['type'] != 'assistant/message') return const [];
+  final data = event['data'];
+  if (data is! Map) return const [];
+  final message = data['message'];
+  if (message is! Map) return const [];
+  final blocks = message['content'];
+  if (blocks is! List) return const [];
+  return [
+    for (final block in blocks)
+      if (block case {'type': 'text', 'text': final String text} when text.isNotEmpty)
+        text,
+  ];
 }
 
 /// 这一轮结束了吗（`turn/end`）。

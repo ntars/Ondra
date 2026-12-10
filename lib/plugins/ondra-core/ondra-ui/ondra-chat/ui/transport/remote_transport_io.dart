@@ -11,7 +11,7 @@ import 'rpc_frames.dart';
 /// 这里只做协议与连接生命周期，不复制 UI 的业务语义。会话、模型选择、附件
 /// 和取消都走官方 endpoint；远程端可以用 `dsh web` 的浏览器 cookie 认证。
 class RemoteDshTransport
-    implements DshTransport, ResumableDshTransport {
+    implements DshTransport, SegmentedTransport, ResumableDshTransport {
   RemoteDshTransport({
     required this.baseUrl,
     this.launchToken = '',
@@ -376,8 +376,16 @@ class RemoteDshTransport
   Stream<String> send(
     String text, {
     List<ChatAttachment> attachments = const [],
-  }) {
-    final controller = StreamController<String>();
+  }) => _sendReplies(text, attachments).map((blocks) => blocks.join());
+
+  @override
+  Stream<ChatChunk> sendChunked(
+    String text, {
+    List<ChatAttachment> attachments = const [],
+  }) => chatChunksFromReplies(_sendReplies(text, attachments));
+
+  Stream<List<String>> _sendReplies(String text, List<ChatAttachment> attachments) {
+    final controller = StreamController<List<String>>();
     final turn = _RemoteTurn(controller);
     if (_active != null) {
       controller
@@ -422,8 +430,8 @@ class RemoteDshTransport
         if (turn.done || !identical(_active, turn)) {
           return;
         }
-        final text = textOfSessionEvent(payload);
-        if (text != null && text.isNotEmpty) turn.add(text);
+        final blocks = replyBlocksOfSessionEvent(payload);
+        if (blocks.isNotEmpty) turn.add(blocks);
         final error = errorOfSessionEvent(payload);
         if (error != null) {
           turn.finish(StateError(error));
@@ -540,15 +548,15 @@ class RemoteDshTransport
 class _RemoteTurn {
   _RemoteTurn(this.controller);
 
-  final StreamController<String> controller;
+  final StreamController<List<String>> controller;
   final _done = Completer<void>();
   bool promptSettled = false;
   bool done = false;
 
   Future<void> get doneFuture => _done.future;
 
-  void add(String text) {
-    if (!done) controller.add(text);
+  void add(List<String> blocks) {
+    if (!done) controller.add(blocks);
   }
 
   void finish([Object? error, StackTrace? stack]) {

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/app/magpie_endpoint.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_history_stub.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport_io.dart';
 
 void main() {
@@ -12,7 +13,7 @@ void main() {
   late _Fixture fixture;
 
   setUpAll(() async {
-    final result = await Process.run('node', ['-p', 'process.execPath']);
+    final result = await Process.run('node', ['-p', 'process.execPath'], stdoutEncoding: utf8);
     expect(result.exitCode, 0, reason: '协议 fixture 需要本机 Node.js');
     node = (result.stdout as String).trim();
   });
@@ -37,6 +38,29 @@ void main() {
         RegExp(r'^/private(?=/var/)'),
         '',
       );
+
+  test('桌面内核的多步回复按正文块逐条显示，重开保持同样的气泡', () async {
+    final history = MemoryChatHistoryStore();
+    final client = ChatClient(transport: fixture.transport(), history: history);
+    final counts = <int>{};
+    List<String> replies(ChatClient c) => [
+      for (final m in c.messages)
+        if (m.role == ChatRole.assistant && m.text.isNotEmpty) m.text,
+    ];
+    client.addListener(() => counts.add(replies(client).length));
+    expect(await client.send('chat-bubbles'), SendOutcome.sent,
+        reason: [client.offlineReason, ...client.messages.map((m) => m.text)].join(' '));
+    const expected = ['先看看。', '找到了。', '就在窗台上。'];
+    expect(replies(client), expected);
+    expect(counts, containsAllInOrder([1, 2, 3]));
+    await client.lastPersist;
+    final reopened = ChatClient(history: history);
+    await reopened.restoreHistory();
+    expect(replies(reopened), expected);
+    reopened.dispose();
+    await client.closeTransport();
+    client.dispose();
+  });
 
   test('initialize 拒绝后清理进程，重连重新握手且清除旧错误', () async {
     final transport = fixture.transport(scenario: 'reject-initialize-once');

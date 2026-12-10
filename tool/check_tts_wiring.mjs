@@ -30,12 +30,17 @@ const plan = readFileSync(join(root, planPath), 'utf8');
 
 // ── §1 调用点真的存在，且在正确的分支里 ─────────────────────────────────
 const notifyAt = chat.indexOf("OndraNotify.tell('空谷回你了'");
-const speakAt = chat.indexOf('unawaited(_maybeSpeak(reply))');
+// 分条后一轮回答是多条气泡，念的是整轮拼接文本；只认调用点，不绑参数名。
+const speakMatch = /unawaited\(_maybeSpeak\(/.exec(chat);
+const speakAt = speakMatch ? speakMatch.index : -1;
 const sentAt = chat.indexOf('return SendOutcome.sent;');
 check('有通知那一句（正常有回答的分支锚点）', notifyAt > 0, '没找到');
 check('真的调了 _maybeSpeak', speakAt > 0, '没调');
 check('朗读在「有回答」分支内（通知之后、返回 sent 之前）', speakAt > notifyAt && speakAt < sentAt, `notify=${notifyAt} speak=${speakAt} sent=${sentAt}`);
 check('用 unawaited 不拖住发送结果', /unawaited\(_maybeSpeak\(/.test(chat), '没包 unawaited');
+check('多气泡时念整轮，不只念第一条',
+    /bubbles\.values\.map\(\(bubble\) => bubble\.text\)\.join\(/.test(chat) &&
+        /unawaited\(_maybeSpeak\(answer\)\)/.test(chat), '只念了第 0 段');
 
 // ── §2 三道闸 ───────────────────────────────────────────────────────────
 check('开关关着直接返回', /if \(!_speakReplies\) return;/.test(chat), '没有开关判定');
