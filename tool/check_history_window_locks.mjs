@@ -18,7 +18,8 @@
  *
  * 用法：node tool/check_history_window_locks.mjs
  */
-const ONDRA = new URL('../plugin-profile/node_modules/@ondra', import.meta.url).pathname.replace(/\/$/, '');
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const ONDRA = fileURLToPath(new URL('../plugin-profile/node_modules/@ondra', import.meta.url));
 
 const fail = [];
 const ok = [];
@@ -29,7 +30,7 @@ function check(condition, passText, failText) {
         fail.push(failText);
 }
 
-const { createHistoryWindow, redactSensitive, clipText, CLOSED_REPLY, HOURLY_CAP, DAILY_CAP, ITEM_CHARS, TOTAL_CHARS, SCOPES } = await import(`${ONDRA}/cordis-plugin-ondra-memory-recall/lib/history-window.js`);
+const { createHistoryWindow, redactSensitive, clipText, CLOSED_REPLY, HOURLY_CAP, DAILY_CAP, ITEM_CHARS, TOTAL_CHARS, SCOPES } = await import(pathToFileURL(`${ONDRA}/cordis-plugin-ondra-memory-recall/lib/history-window.js`));
 
 /** 可控时钟。 */
 function makeClock(start = Date.UTC(2026, 11, 7, 8, 0, 0)) {

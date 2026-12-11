@@ -19,16 +19,16 @@
  *
  * 用法：node tool/check_explain_caller.mjs
  */
-const ONDRA = new URL('../plugin-profile/node_modules/@ondra', import.meta.url).pathname.replace(/\/$/, '');
+const ONDRA = new URL('../plugin-profile/node_modules/@ondra/', import.meta.url);
 const fs = await import('node:fs');
-const toolMod = await import(`${ONDRA}/cordis-plugin-ondra-memory-recall/lib/explain_tool.js`);
+const toolMod = await import(new URL('cordis-plugin-ondra-memory-recall/lib/explain_tool.js', ONDRA));
 const { RECALL_EXPLAIN_TOOL, describeVerdict, registerRecallExplainTool } = toolMod;
 
 const fail = [];
 const ok = [];
 
 // ── 1. `explain()` 本身存在 ─────────────────────────────────────────────
-const serviceSource = fs.readFileSync(`${ONDRA}/cordis-plugin-ondra-memory-recall/lib/service.js`, 'utf8');
+const serviceSource = fs.readFileSync(new URL('cordis-plugin-ondra-memory-recall/lib/service.js', ONDRA), 'utf8');
 if (/^\s+explain\(id, request\) \{/m.test(serviceSource))
     ok.push('RecallRepository.explain(id, request) 存在');
 else
@@ -62,7 +62,7 @@ if (covered === reasons.length)
     ok.push(`六类原因中有落点的 ${covered} 类都检查过（不在语料/沉底/主体不符/不可用）`);
 
 // ── 3. 生产入口：工具已注册 ─────────────────────────────────────────────
-const indexPath = `${ONDRA}/cordis-plugin-ondra-memory-recall/lib/index.js`;
+const indexPath = new URL('cordis-plugin-ondra-memory-recall/lib/index.js', ONDRA);
 const indexSource = fs.readFileSync(indexPath, 'utf8');
 if (/registerRecallExplainTool\(ctx, service, log\)/.test(indexSource))
     ok.push('index.js 在 apply 里调用 registerRecallExplainTool');

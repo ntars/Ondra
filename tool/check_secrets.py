@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import pathlib
 import re
 import sys
@@ -31,6 +32,12 @@ PLACEHOLDER = re.compile(
 )
 
 
+# The upstream lunar almanac encodes dates as packed hexadecimal tables.
+# Only its exact normalized release source may bypass the phone-number check.
+LUNAR_SOURCE = ROOT / "plugin-profile/node_modules/@ondra/cordis-plugin-ondra-live/lib/vendor/lunar-javascript-1.7.7/lunar.cjs"
+LUNAR_SHA256 = "9750324bfe1aa63c146f8c72b1143df924466c11c8a5277d7d9225c541a18aaa"
+
+
 def main() -> int:
     hits: list[str] = []
     files = 0
@@ -48,10 +55,13 @@ def main() -> int:
                 text = p.read_text(encoding='utf-8')
             except (UnicodeDecodeError, OSError):
                 continue
+            known_calendar = p == LUNAR_SOURCE and hashlib.sha256(text.encode()).hexdigest() == LUNAR_SHA256
             for n, line in enumerate(text.split('\n'), 1):
                 if PLACEHOLDER.search(line):
                     continue
                 for label, pattern in PATTERNS:
+                    if label == 'cn-mobile' and known_calendar:
+                        continue
                     if pattern.search(line):
                         hits.append(f'{p.relative_to(ROOT)}:{n}: {label}')
     if hits:

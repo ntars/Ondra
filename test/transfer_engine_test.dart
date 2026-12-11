@@ -57,6 +57,40 @@ void main() {
     expect(snap.note, isEmpty);
   });
 
+  test('分享只带选中的正文，复制两次也各自有独立目录', () async {
+    final output = await Directory('${tmp.path}/share').create();
+    final selected = (await engine.shareableMemories()).singleWhere(
+      (fact) => fact.text == '用户名叫小林。',
+    );
+    final other = TransferEngine(home: '${tmp.path}/recipient');
+    await _seedDb(other.dbPath, withRows: false);
+    final paths = <String>{};
+    for (final format in [TransferFormat.json, TransferFormat.markdown]) {
+      final share = await engine.exportSharedMemory(output.path, format, [selected]);
+      expect(share.ok, isTrue, reason: share.message);
+      final file = File(share.path!);
+      expect(paths.add(file.parent.path), isTrue);
+      final text = await file.readAsString();
+      expect(text, contains(selected.text));
+      expect(text, isNot(contains('我叫小林')));
+      expect(text, isNot(contains(selected.id)));
+      expect(text, isNot(contains('<!--')));
+      expect(text, isNot(contains('memory_raw')));
+      final imported = await other.importPath(file.path);
+      expect(imported.ok, isTrue, reason: imported.message);
+      final snapshot = await other.load();
+      expect(snapshot.facts, 1);
+      expect(snapshot.raws, 0);
+    }
+    final stale = await engine.exportSharedMemory(
+      output.path,
+      TransferFormat.json,
+      [(id: selected.id, text: '已更正的旧版本')],
+    );
+    expect(stale.ok, isFalse);
+    expect(await output.list().length, 2);
+  });
+
   test('导出 Markdown：文件真的写出来，正文与注释都在', () async {
     final out = await Directory('${tmp.path}/out').create();
 

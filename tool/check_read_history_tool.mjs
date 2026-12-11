@@ -13,7 +13,8 @@
  *
  * 用法：node tool/check_read_history_tool.mjs
  */
-const ONDRA = new URL('../plugin-profile/node_modules/@ondra', import.meta.url).pathname.replace(/\/$/, '');
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const ONDRA = fileURLToPath(new URL('../plugin-profile/node_modules/@ondra', import.meta.url));
 const fs = await import('node:fs');
 
 const fail = [];
@@ -24,7 +25,7 @@ const check = (label, cond, detail) => {
 };
 
 const RECALL = `${ONDRA}/cordis-plugin-ondra-memory-recall/lib`;
-const toolMod = await import(`${RECALL}/history_tool.js`);
+const toolMod = await import(pathToFileURL(`${RECALL}/history_tool.js`));
 const { READ_HISTORY_TOOL, describeHistory, registerRecallHistoryTool } = toolMod;
 const toolSource = fs.readFileSync(`${RECALL}/history_tool.js`, 'utf8');
 const serviceSource = fs.readFileSync(`${RECALL}/service.js`, 'utf8');
@@ -91,7 +92,7 @@ const closedTool = { ...captured };
     check('主锁关着 → ok=false / closed', r.ok === false && r.reason === 'closed', JSON.stringify(r));
     check('关着时 summary 逐字是「这个窗口现在是关的」', r.summary === '这个窗口现在是关的', r.summary);
     const rendered = def2.output.render({ scope: 'last' }, r);
-    check('关着时 render 不重复正文', rendered === '这个窗口现在是关的', rendered);
+    check('关着时 render 不重复正文', rendered?.length === 1 && rendered[0]?.type === 'text' && rendered[0].text === '这个窗口现在是关的', rendered);
 }
 
 // 正常翻到 2 条

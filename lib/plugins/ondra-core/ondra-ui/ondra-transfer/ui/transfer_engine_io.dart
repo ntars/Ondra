@@ -10,6 +10,7 @@ import '../../../../../app/sqlite_cli.dart';
 import '../../ondra-backup/ui/backup_actions.dart'
     show backupCreate, backupExport, backupImport, backupOverviewLoader;
 import 'transfer_model.dart';
+import 'shared_memory_file.dart';
 import '../../ondra-settings/ui/maintenance_io.dart'
     show maintenanceDataIsOffline, maintenanceOfflineHint;
 import '../../../../../app/home_dir.dart';
@@ -146,6 +147,42 @@ class TransferEngine {
   }
 
   // ── 导出 ────────────────────────────────────────────────────────────────
+
+  Future<List<ShareableMemory>> shareableMemories() async {
+    if (!await File(dbPath).exists()) return const [];
+    final rows = await _query('select id, text from v_memory_active order by created_at desc, id');
+    return [
+      for (final row in rows)
+        if (row case {'id': final String id, 'text': final String text})
+          (id: id, text: text),
+    ];
+  }
+
+  Future<TransferResult> exportSharedMemory(
+    String dir, TransferFormat format, List<ShareableMemory> selected,
+  ) async {
+    if (selected.isEmpty) return const TransferResult.fail('请先选择要分享的记忆。');
+    try {
+      final current = (await shareableMemories()).toSet();
+      if (!selected.every(current.contains)) {
+        return const TransferResult.fail('所选记忆已变更，请重新选择。');
+      }
+      final contents = SharedMemoryFile.encode(format, [for (final fact in selected) fact.text]);
+      final folder = await Directory(dir).createTemp('空谷分享记忆-');
+      final file = File('${folder.path}/记忆.${format.extension}');
+      await file.writeAsString(contents, flush: true);
+      return TransferResult(ok: true, count: selected.length, path: file.path,
+          message: '已导出所选的 ${selected.length} 条当前记忆。');
+    } catch (error) {
+      return TransferResult.fail('分享导出失败：${_clean(error)}');
+    }
+  }
+
+  Future<TransferResult> _importShared(List<String> texts, String path) =>
+      _importFacts([
+        for (final text in texts) TransferFact(id: _factId(text), category: 'misc',
+            text: text, salience: 50, createdAt: _now()),
+      ], source: path);
 
   /// 导出记忆。返回的文件名带时间戳，写完后回读一次确认不是空文件。
   Future<TransferResult> exportMemory(String dir, TransferFormat format) async {
@@ -687,6 +724,9 @@ class TransferEngine {
     }
 
     if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
+      if (text.startsWith(SharedMemoryFile.markdownTitle)) {
+        return _importShared(SharedMemoryFile.readMarkdown(text), file.path);
+      }
       return _importFacts(
         _parseMarkdown(text),
         links: _markdownLinks(text),
@@ -700,6 +740,9 @@ class TransferEngine {
         decoded = jsonDecode(text);
       } catch (e) {
         return TransferResult.fail('这不是合法的 JSON：${_clean(e)}');
+      }
+      if (decoded is Map && decoded['format'] == SharedMemoryFile.format) {
+        return _importShared(SharedMemoryFile.readJson(decoded), file.path);
       }
       if (decoded is List ||
           decoded is Map &&

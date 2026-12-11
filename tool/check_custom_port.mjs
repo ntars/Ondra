@@ -47,8 +47,10 @@ check('端口范围校验 1..65535', /port < 1 \|\| port > 65535/.test(endpoint)
 check('坏值不抛（tryParse 而非 parse）', /int\.tryParse/.test(endpoint), '用了会抛的解析');
 
 const transport = codeOnly(read('lib/plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport_io.dart'));
-check('启动时把真实环境交下去', /planMagpieLaunch\([\s\S]{0,200}env: environment/.test(transport), '没交 environment');
-check('子进程拿到同一个端口', /'ONDRA_MAGPIE_PORT': '\$\{launch\.magpiePort\}'/.test(transport), '没传端口');
+check('桌面传输选择用户端点或随包进程内模型路由',
+  transport.includes('userSource.existsSync() ? userSource : automatic'), '未选择真实模型来源');
+check('桌面端启动内核时禁用隐式端口探测',
+  /ONDRA_DESKTOP_IN_PROCESS/.test(read('lib/plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport_io.dart')), '未声明进程内路由');
 
 // 三处同源：patch 的 baseURL、子进程 env、日志都来自同一个 endpoint。
 check('patch 的 baseURL 来自 endpoint', /final url = endpoint\.baseUrl/.test(endpoint), '不是同一个来源');

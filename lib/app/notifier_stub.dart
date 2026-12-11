@@ -19,9 +19,18 @@ class Notifier {
     required String body,
     bool sound = true,
   }) async {
-    if (probe != null) {
-      await probe!.show(title: title, body: body, sound: sound);
-    }
+    await tryShow(title: title, body: body, sound: sound);
+  }
+
+  static Future<bool> tryShow({
+    required String title,
+    required String body,
+    bool sound = true,
+  }) async {
+    final current = probe;
+    if (current == null) return false;
+    await current.show(title: title, body: body, sound: sound);
+    return true;
   }
 }
 

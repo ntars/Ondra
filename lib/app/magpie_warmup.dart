@@ -20,7 +20,7 @@ const String magpieDefaultModel = 'group/ntars';
 /// 但直接发补全要先知道模型名，而模型名由用户导入的 GGUF 决定——先问一次
 /// `/v1/models` 拿真实 id，比在 Dart 侧硬编码一个名字可靠。
 ///
-/// 失败**不抛**：预热只是提前加载，真正的模型错误由会话主链如实报告。
+/// 请求失败交给预热状态机显示，用户仍可在聊天中重试。
 Future<ModelWarmupResult> warmUpMagpie(
   ModelWarmupRequest request, {
   Duration timeout = const Duration(seconds: 45),
@@ -46,10 +46,17 @@ Future<ModelWarmupResult> warmUpMagpie(
       'stream': false,
     }));
     final response = await httpRequest.close().timeout(timeout);
-    // 必须把 body 读完，否则连接不会回池（预热之后主链还要复用它）。
-    await response.drain<void>().catchError((_) {});
-    return ModelWarmupResult(DateTime.now().difference(started));
-  } on Object {
+    final body = await response.transform(utf8.decoder).join().timeout(timeout);
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      throw StateError('模型服务拒绝凭据，请在设置的模型连接中检查密钥。');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError('模型服务暂不可用（HTTP ${response.statusCode}）。');
+    }
+    final decoded = jsonDecode(body);
+    if (decoded is! Map || decoded['choices'] is! List || (decoded['choices'] as List).isEmpty) {
+      throw const FormatException('模型服务没有返回有效的回答。');
+    }
     return ModelWarmupResult(DateTime.now().difference(started));
   } finally {
     client.close(force: true);

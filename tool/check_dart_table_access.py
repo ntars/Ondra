@@ -68,7 +68,7 @@ def main() -> int:
             text = p.read_text(encoding='utf-8')
         except (UnicodeDecodeError, OSError):
             continue
-        rel = str(p.relative_to(ROOT))
+        rel = p.relative_to(ROOT).as_posix()
         for n, line in enumerate(text.split('\n'), 1):
             stripped = line.strip()
             if stripped.startswith(('//', '///', '*')):
