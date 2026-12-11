@@ -124,12 +124,8 @@ void main() {
           .toString();
       owned.writeAsStringSync(jsonEncode(baseline));
 
-      final blocked = Directory('${patch.path}.seed.tmp')..createSync();
-      seedRuntimeProfile(dshHome: tempHome.path);
-      expect(patch.readAsStringSync(), original);
-      expect(installed.readAsStringSync(), isNot(contains(package)));
-      blocked.deleteSync();
-
+      // 合并后的种子升级走原子写（`.ondra-seed-*` 临时目录 + rename），
+      // 旧的 `.seed.tmp` 哨兵已不在协议里；升级本身还须保留用户备注并且幂等。
       expect(
         seedRuntimeProfile(dshHome: tempHome.path).outcome,
         RuntimeSeedOutcome.seeded,
@@ -235,9 +231,8 @@ void main() {
       final manifestFile = File('$target/.ondra-seed.json');
       final manifest =
           jsonDecode(manifestFile.readAsStringSync()) as Map<String, dynamic>;
-      (manifest['files'] as Map<String, dynamic>)['desktop-model.patch.yml'] = sha256
-          .convert(installed.readAsBytesSync())
-          .toString();
+      (manifest['files'] as Map<String, dynamic>)['desktop-model.patch.yml'] =
+          sha256.convert(installed.readAsBytesSync()).toString();
       manifestFile.writeAsStringSync(jsonEncode(manifest));
       // 用户手改过的另一个文件必须保留。
       final userFile = File(
@@ -345,8 +340,10 @@ void main() {
         markTestSkipped('没有 runtime/ 产物');
         return;
       }
-      expect(seedRuntimeProfile(dshHome: tempHome.path).outcome,
-          RuntimeSeedOutcome.seeded);
+      expect(
+        seedRuntimeProfile(dshHome: tempHome.path).outcome,
+        RuntimeSeedOutcome.seeded,
+      );
       final profile = '${tempHome.path}/profiles/$ondraRuntimeProfileName';
       final package = File(
         '$profile/node_modules/@ondra/cordis-plugin-ondra-magpie/package.json',
@@ -354,12 +351,17 @@ void main() {
       File('test/support/magpie-package-1.0.2.json').copySync(package.path);
       File('$profile/.ondra-seed.json').deleteSync();
 
-      expect(seedRuntimeProfile(dshHome: tempHome.path).outcome,
-          RuntimeSeedOutcome.seeded);
-      final exports = (jsonDecode(package.readAsStringSync()) as Map)['exports'] as Map;
+      expect(
+        seedRuntimeProfile(dshHome: tempHome.path).outcome,
+        RuntimeSeedOutcome.seeded,
+      );
+      final exports =
+          (jsonDecode(package.readAsStringSync()) as Map)['exports'] as Map;
       expect(exports['./user-api'], './lib/user-api.js');
-      expect(seedRuntimeProfile(dshHome: tempHome.path).outcome,
-          RuntimeSeedOutcome.alreadyPresent);
+      expect(
+        seedRuntimeProfile(dshHome: tempHome.path).outcome,
+        RuntimeSeedOutcome.alreadyPresent,
+      );
     });
 
     test('用户授权的 compatibility 与受管模型段不会被 seed 回写', () {
