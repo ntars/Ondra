@@ -179,6 +179,7 @@ class _PluginsPageState extends State<PluginsPage> {
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                   child: _pluginList(s, entries, plugins),
                 ),
+              ),
             ],
           ),
         );
