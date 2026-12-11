@@ -48,16 +48,16 @@ jobs:
           app="build/macos/Build/Products/Release/空谷 Ondra.app"
           name=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
           scratch=$(cd "$(mktemp -d)" && pwd -P)
-          home="$scratch/独立聊天"
-          data="$home/.ondra"
-          env -i PATH=/usr/bin:/bin TMPDIR="${TMPDIR:-/tmp}" HOME="$home" USERPROFILE="$home" \
+          isolated_home="$scratch/独立聊天"
+          data="$isolated_home/.ondra"
+          env -i PATH=/usr/bin:/bin TMPDIR="${TMPDIR:-/tmp}" HOME="$isolated_home" USERPROFILE="$isolated_home" \
             ONDRA_INDEPENDENT_CHAT=1 ONDRA_HOME="$data" ONDRA_DSH_HOME="$data/dsh" \
             DSH_HOME="$data/dsh" ONDRA_WORKSPACE_ROOT="$data/workspace" \
             "$app/Contents/MacOS/$name" >"$scratch/app.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for ((i=0; i<60; i++)); do
-            if [[ -f "$home/.ondra-independent.lock" && -d "$data/workspace" ]]; then exit 0; fi
+            if [[ -f "$isolated_home/.ondra-independent.lock" && -d "$data/workspace" ]]; then exit 0; fi
             kill -0 "$pid" 2>/dev/null || break
             sleep 1
           done
