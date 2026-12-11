@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/app/bundled_runtime.dart';
+import 'package:ondra/app/independent_chat_io.dart';
 import 'package:ondra/app/keychain.dart';
 import 'package:ondra/app/model_api_connection_io.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
@@ -118,6 +119,55 @@ void main() {
           ),
           hasLength(1),
         );
+
+        final legacy = await Process.run(installed!.nodePath, [
+          '-e',
+          "const db = new (require('node:sqlite').DatabaseSync)(process.argv[1]);"
+              'db.exec("insert into memory_tombstone(id,fact_id,digest,deleted_at) '
+              "values('legacy', 'missing-fact', 'old-digest', 0)\");",
+          '${home.path}/.ondra/user/ondra.db',
+        ]);
+        expect(legacy.exitCode, 0, reason: '${legacy.stderr}');
+        await client.lastPersist;
+        await client.newConversation();
+        final previousRequests = received.length;
+        expect(await client.send('旧资料中新建对话'), SendOutcome.failed);
+        expect(client.withdrawalSourceUnavailable, isTrue);
+        expect(received, hasLength(previousRequests));
+
+        final independent = await Directory('${home.path}/独立资料').create();
+        final environment = IndependentChat.environmentFor(independent.path, {
+          ...Platform.environment,
+          'HOME': home.path,
+          'USERPROFILE': home.path,
+          'ONDRA_HOME': '${home.path}/.ondra',
+          'ONDRA_DSH_HOME': dshHome,
+          'ONDRA_DSH_BIN': 'old-kernel',
+          'ONDRA_WORKSPACE_ROOT': '${home.path}/old-workspace',
+          'MAGPIE_API_KEY': 'old-key',
+        });
+        final independentDsh = environment['ONDRA_DSH_HOME']!;
+        expect(File('$independentDsh/.credentials.yaml').existsSync(), isFalse);
+        Keychain.debugDshHomeOverride = independentDsh;
+        await ModelApiConnection(
+          'http://127.0.0.1:${server.port}/v1',
+          'local-fixture',
+        ).save('independent-test-key', dshHome: independentDsh);
+        final cleanTransport = StdioDshTransport(
+          inheritLoginShellEnvironment: false,
+          environment: environment,
+        );
+        try {
+          const newPrompt = '独立资料中的第一句';
+          expect(await cleanTransport.send(newPrompt).join(), reply);
+          expect(received, hasLength(previousRequests + 1));
+          final body = jsonEncode(received.last);
+          expect(body, contains(newPrompt));
+          expect(body, isNot(contains(prompt)));
+          expect(body, isNot(contains('旧资料中新建对话')));
+        } finally {
+          await cleanTransport.close();
+        }
       } finally {
         await client.closeTransport();
         client.dispose();

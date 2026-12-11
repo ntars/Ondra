@@ -9,6 +9,7 @@ import '../../ondra-settings/ui/notify.dart';
 import 'speech_plan.dart';
 import 'chat_history.dart';
 import 'chat_history_store.dart';
+import 'withdrawal_source_error.dart';
 
 /// 对话客户端：右栏与 DSH 内核之间的唯一通道。
 ///
@@ -179,6 +180,7 @@ class ChatClient extends ChangeNotifier {
   int _connectionGeneration = 0;
 
   String? _offlineReason;
+  bool _withdrawalSourceUnavailable = false;
   bool _connected = false;
   bool get connected => _connected;
   bool get maintenance => dataMaintenance.locked;
@@ -276,6 +278,7 @@ class ChatClient extends ChangeNotifier {
 
   /// 内核不可用的原因。非空时右栏显示一条系统提示，而不是空转。
   String? get offlineReason => _offlineReason;
+  bool get withdrawalSourceUnavailable => _withdrawalSourceUnavailable;
 
   bool get hasConversation => _messages.isNotEmpty;
 
@@ -285,6 +288,7 @@ class ChatClient extends ChangeNotifier {
     stop();
     _usageSub?.cancel();
     _transport = transport;
+    _withdrawalSourceUnavailable = false;
     // 换传输层意味着不再持有刚才那条连接。否则卸载后状态页仍读到
     // 「内核在线」，而界面上已经没有任何通道能真的说话。
     _connected = false;
@@ -538,6 +542,7 @@ class ChatClient extends ChangeNotifier {
         return SendOutcome.failed;
       }
       if (!stale()) {
+        _withdrawalSourceUnavailable = false;
         // 回答完成时说一句。只在「回到了别的事上」才有意义——
         // 用户正盯着这一屏时，通知是多余的；但这里拿不到窗口焦点，
         // 所以交给通知中心去合并（同一应用连发会被折叠成一条）。
@@ -569,7 +574,9 @@ class ChatClient extends ChangeNotifier {
         _connected = false;
         _offlineReason = '$e';
       }
-      if (disconnected || (_offlineReason ?? '') != '$e') {
+      if (e is WithdrawalSourceUnavailable) {
+        _withdrawalSourceUnavailable = true;
+      } else if (disconnected || (_offlineReason ?? '') != '$e') {
         _messages.add(ChatMessage(role: ChatRole.system, text: '$e'));
       }
       // 出错也要说：用户可能已经切走了，回来只看到一条红色的系统消息

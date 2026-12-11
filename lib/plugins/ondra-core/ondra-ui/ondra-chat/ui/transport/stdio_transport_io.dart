@@ -4,12 +4,14 @@ import 'dart:io';
 
 import '../../../../../../app/bundled_runtime.dart';
 import '../../../../../../app/home_dir.dart';
+import '../../../../../../app/independent_chat.dart';
 import '../../../../../../app/model_api_connection_io.dart';
 import '../../../../../../app/profile_patch_merge.dart';
 import '../../../../../../app/runtime_seed.dart';
 import '../../../../../../app/scheduled_notifications_io.dart';
 import '../../../../../../app/login_shell_environment.dart';
 import '../chat_client.dart';
+import '../withdrawal_source_error.dart';
 import 'rpc_frames.dart';
 
 class _KernelLaunch {
@@ -276,7 +278,9 @@ class StdioDshTransport
       // PATH/代理/模型变量内核子进程看不到。探测失败（超时/无 shell）
       // 不拦启动，退回继承环境。
       var childEnvironment = environment;
-      if (!Platform.isWindows && inheritLoginShellEnvironment) {
+      if (!Platform.isWindows &&
+          inheritLoginShellEnvironment &&
+          !IndependentChat.active) {
         try {
           final shellEnv = await LoginShellEnvironment.read().timeout(
             const Duration(seconds: 12),
@@ -608,6 +612,9 @@ class StdioDshTransport
         }
         if (!belongsToPrompt) continue;
         final error = errorOfSessionEvent(payload);
+        if (error != null && WithdrawalSourceUnavailable.matches(error)) {
+          throw const WithdrawalSourceUnavailable();
+        }
         if (error != null) throw StateError(error);
         final blocks = replyBlocksOfSessionEvent(payload);
         if (blocks.isNotEmpty) turn.output.add(blocks);

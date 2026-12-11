@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'home_dir.dart';
+import 'independent_chat.dart';
 import 'keychain_secret.dart';
 
 export 'keychain_secret.dart';
@@ -219,7 +220,7 @@ class Keychain {
 
   /// 旧存储（macOS 钥匙串）的一次性迁移：有值就搬进文件。旧记录保留。
   static String? _migrateLegacy(String key) {
-    if (!Platform.isMacOS) return null;
+    if (!Platform.isMacOS || IndependentChat.active) return null;
     try {
       final r = Process.runSync('security', [
         'find-generic-password',

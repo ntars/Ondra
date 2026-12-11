@@ -9,6 +9,7 @@ import 'app/background_startup.dart';
 import 'app/data_maintenance.dart';
 import 'app/bundled_runtime.dart';
 import 'app/home_dir.dart';
+import 'app/independent_chat.dart';
 import 'app/model_warmup.dart';
 import 'app/ondra_app.dart';
 import 'app/runtime_seed.dart';
@@ -22,6 +23,25 @@ import 'plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_client.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    IndependentChat.claim();
+  } on Object catch (error) {
+    final message = error is StateError ? error.message : '无法访问独立聊天目录。';
+    runApp(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(message),
+            ),
+          ),
+        ),
+      ),
+    );
+    return;
+  }
 
   // 全局错误捕获。没有这两个钩子，「崩溃上报」这个开关无论怎么设都不会
   // 有任何东西被上报——它连触发点都没有。

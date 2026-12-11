@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import '../../../../../app/demo_flag.dart';
 import '../../../../../app/desktop_picker.dart';
 import '../../../../../app/debug_chat_probe.dart';
+import '../../../../../app/independent_chat.dart';
 import '../../../../../app/model_warmup.dart';
 import '../../../../../app/platform_capabilities.dart';
 import '../../ui/shell_state.dart';
@@ -19,6 +20,7 @@ import '../../../../../design/tokens.dart';
 import './chat_client.dart';
 import './relationship_reading.dart';
 import './neuron_backdrop.dart';
+import './withdrawal_source_error.dart';
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
 import '../../ondra-settings/ui/settings_client.dart';
 
@@ -177,6 +179,7 @@ class _RailBody extends StatelessWidget {
                       padding: EdgeInsets.symmetric(horizontal: inset),
                       child: const _OfflineBanner(),
                     ),
+                    const _WithdrawalRecovery(),
                     Padding(
                       padding: EdgeInsets.symmetric(horizontal: inset),
                       child: _RailComposer(
@@ -1062,6 +1065,96 @@ class _OfflineBanner extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _WithdrawalRecovery extends StatefulWidget {
+  const _WithdrawalRecovery();
+
+  @override
+  State<_WithdrawalRecovery> createState() => _WithdrawalRecoveryState();
+}
+
+class _WithdrawalRecoveryState extends State<_WithdrawalRecovery> {
+  late Future<bool> _exists = IndependentChat.exists();
+  bool _opening = false;
+
+  Future<void> _open(bool exists) async {
+    setState(() => _opening = true);
+    try {
+      if (!exists) {
+        final confirmed = await OndraDialog.show<bool>(
+          context,
+          const OndraDialog(
+            title: '打开独立聊天？',
+            body:
+                '空谷会打开一个使用空白资料的新窗口。旧记录仍可在当前窗口查看。'
+                '请在新窗口设置模型后开始聊天。',
+            actions: [
+              OndraDialogButton(label: '取消', value: false),
+              OndraDialogButton(label: '打开', value: true, filled: true),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
+      }
+      await IndependentChat.open();
+    } catch (error) {
+      if (mounted) {
+        OndraToast.show(
+          context,
+          error is StateError
+              ? '${error.message}'
+              : '独立聊天启动失败，请检查空谷的安装和资料目录。',
+          ok: false,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _opening = false;
+          _exists = IndependentChat.exists();
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: chatClient,
+      builder: (context, _) => FutureBuilder<bool>(
+        future: _exists,
+        builder: (context, snapshot) {
+          final blocked = chatClient.withdrawalSourceUnavailable;
+          final exists = snapshot.data == true;
+          final active = IndependentChat.active;
+          if (!blocked && !exists && !active) return const SizedBox.shrink();
+          final skin = OndraSkin.of(context);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (active)
+                  Text('当前窗口：独立聊天资料', style: ondraText(12, color: skin.ink60)),
+                if (blocked)
+                  Text(
+                    WithdrawalSourceUnavailable.message,
+                    style: ondraText(12, color: skin.ink85),
+                  ),
+                if (!active && IndependentChat.supported)
+                  TextButton(
+                    onPressed: _opening ? null : () => _open(exists),
+                    child: const Text('打开独立聊天'),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

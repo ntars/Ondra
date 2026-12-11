@@ -244,10 +244,20 @@ try {
     host = await start();
     const previousPage = await readWindow('last',1);
     assert.ok(!previousPage.includes('青苗441') && !previousPage.includes('紫树887'), previousPage);
+    const known = '旧版记忆还留有出处，校验词是雾蓝星桥。';
+    const current = host.ctx.get('ondra-memory-core');
+    const knownSource = current.appendTurn({ role:'user', turnId:'legacy-known', text:known });
+    const knownFact = current.addFact({ rawId:knownSource.id, category:'event', text:known });
+    current.forget(knownFact.id, '合成旧记录', { confirm:'forget' });
+    host.db.prepare('UPDATE memory_tombstone SET dispatch_fingerprints=NULL WHERE fact_id=?').run(knownFact.id);
+    const beforeKnown = wire.length;
+    await host.send('verified-legacy-source', known + allowed);
+    assert.ok(wire.slice(beforeKnown).some(call => call.route === 'chat' && has(call.body, allowed)));
+    assert.ok(!wire.slice(beforeKnown).some(call => has(call.body, known)));
     host.db.prepare("insert into memory_tombstone(id,fact_id,digest,deleted_at) values('legacy','missing-fact','old-hash',0)").run();
     assert.equal(await readWindow('current',100), '取记录失败，稍后再试');
     const beforeUncertain = wire.length;
-    await assert.rejects(host.send('completely-new-chat-in-old-profile', '继续。'));
+    await assert.rejects(host.send('completely-new-chat-in-old-profile', '继续。'), /ONDRA_WITHDRAWAL_SOURCE_MISSING/);
     assert.ok(!wire.slice(beforeUncertain).some(call => call.route === 'chat'));
     await host.close();
     host = undefined;
@@ -257,7 +267,7 @@ try {
     sessionRoot = path.join(clean,'history');
     host = await start();
     const cleanCalls = wire.length;
-    await host.send('fresh-history','独立用户的全新聊天。');
+    await host.send('fresh-history','同一用户在独立资料中的全新聊天。');
     assert.ok(wire.slice(cleanCalls).some(call=>call.route==='chat' && !has(call.body,original)));
     console.log('Verified native read_history role ownership and withdrawals, owner-visible restoration, fallback projection, restart, old-profile block and fresh-profile chat.');
 } finally {
