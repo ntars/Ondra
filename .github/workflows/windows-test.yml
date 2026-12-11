@@ -3,14 +3,28 @@
 name: windows-test
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/**']
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'windows/**'
+      - 'plugin-profile/**'
+      - 'tool/assemble_runtime.mjs'
+      - '.github/workflows/windows-test.yml'
   workflow_dispatch:
 jobs:
   test:
+    if: github.event_name != 'push' || github.ref_name == 'main' || github.event.repository.fork
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -39,3 +53,16 @@ jobs:
       - run: flutter test
         env:
           ONDRA_TEST_HEADLESS: '1'
+      - name: 验证随包内核的模型路由与撤回保护
+        shell: pwsh
+        run: |
+          npm install -g "@deepseek-ai/dsh@0.2.2-rc.1"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tool/assemble_runtime.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $rt = "runtime/windows-x64"
+          & "./$rt/node.exe" test/desktop_model_route_test.mjs $rt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "./$rt/node.exe" test/memory_withdrawal_dispatch_test.mjs "$rt/dsh" "$rt/profile"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter test --no-pub test/bundled_kernel_test.dart test/bundled_runtime_test.dart

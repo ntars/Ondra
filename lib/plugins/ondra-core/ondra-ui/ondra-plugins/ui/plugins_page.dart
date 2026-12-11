@@ -83,6 +83,13 @@ class _PluginsPageState extends State<PluginsPage> {
     }
   }
 
+  @override
+  void initState() {
+    super.initState();
+    final plugins = widget.client ?? pluginsClient;
+    if (plugins.readRuntime != null) unawaited(plugins.load());
+  }
+
   static const List<_Group> _groups = [
     _Group('framework', '应用核心', 'cordis/'),
     _Group('core', '核心插件', 'ondra-core/'),
@@ -172,7 +179,6 @@ class _PluginsPageState extends State<PluginsPage> {
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                   child: _pluginList(s, entries, plugins),
                 ),
-              ),
             ],
           ),
         );
@@ -216,7 +222,7 @@ class _PluginsPageState extends State<PluginsPage> {
         ],
       const SizedBox(height: 22),
       Text(
-        '此处显示随包清单与本机装配配置。开关在下次启动内核时生效。'
+        '启动状态来自当前内核，开关表示下次启动采用的设置。'
         '身份、路径、持久化存储、人设与运行时等基础项受保护；'
         '仍被已启用插件依赖的条目会拒绝关闭。\n'
         '开关只修改本机 profile 的完整条目，下次重启内核后生效。'

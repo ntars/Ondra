@@ -68,15 +68,12 @@ TABLE_OWNERS: dict[str, tuple[str, ...]] = {
 #
 # 同时锁死条数（EXPECTED_EXEMPTIONS）：清单只许缩短不许变长。有人再添一条会被
 # 下面那条断言抓住——否则豁免清单会变成第二个后门。
-KNOWN_EXEMPTIONS: dict[tuple[str, int], str] = {
-    ('lib/plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_engine_io.dart', 1203):
-        'transfer 导入时直写 memory_fact：需先建 Dart↔Node 通用调用通道，才能改走 memory.importFacts()',
-    ('lib/plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_engine_io.dart', 1248):
-        '同上：update memory_fact 补已有记忆',
-    ('lib/plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_engine_io.dart', 1267):
-        '同上：insert or ignore into memory_raw',
-    ('lib/plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_engine_io.dart', 1290):
-        '同上：insert into memory_link',
+IMPORT_FILE = 'lib/plugins/ondra-core/ondra-ui/ondra-transfer/ui/transfer_engine_io.dart'
+KNOWN_EXEMPTIONS = {
+    "..write('insert into memory_fact (')": 'transfer 导入时写入新事实',
+    "..write('update memory_fact set ')": 'transfer 导入时补已有记忆',
+    "'insert or ignore into memory_raw '": 'transfer 导入时带回原文',
+    "'insert into memory_link '": 'transfer 导入时带回关联',
 }
 
 # 豁免条数上限。只许缩短。
@@ -135,7 +132,13 @@ def scan_sql(path: Path) -> None:
     except UnicodeDecodeError:
         return
     rel = path.relative_to(ROOT)
+    in_import_sql = False
+    used = set()
     for lineno, line in enumerate(text.splitlines(), start=1):
+        if rel.as_posix() == IMPORT_FILE and line == '  String _insertSql(':
+            in_import_sql = True
+        elif line == '  }':
+            in_import_sql = False
         # 注释行不算：`// insert into ...` 是文档，不是写操作
         stripped = line.strip()
         if stripped.startswith('///') or stripped.startswith('//') or stripped.startswith('*'):
@@ -153,9 +156,9 @@ def scan_sql(path: Path) -> None:
             who = plugin_id(path)
             if who in allowed:
                 continue
-            key = (str(rel), lineno)
-            if key in KNOWN_EXEMPTIONS:
-                exempted.append(f'{rel}:{lineno} 越权写 {table}（{KNOWN_EXEMPTIONS[key]}）')
+            if in_import_sql and stripped in KNOWN_EXEMPTIONS and stripped not in used:
+                used.add(stripped)
+                exempted.append(f'{rel}:{lineno} 越权写 {table}（{KNOWN_EXEMPTIONS[stripped]}）')
                 continue
             fails.append(f'FAIL {rel}:{lineno} 越权写 {table}（owner 是 {"/".join(allowed)}，实际 {who}）')
 

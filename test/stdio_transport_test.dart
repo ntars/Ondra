@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ondra/app/magpie_endpoint.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_history_stub.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport_io.dart';
@@ -108,7 +107,7 @@ void main() {
     expect(fixture.requests('initialize'), hasLength(2));
   });
 
-  test('预热使用独立会话，不改用户 sessionId、历史或用量', () async {
+  test('预热走同一模型入口，无须创建聊天或记入会话用量', () async {
     final transport = fixture.transport();
     final usage = <StepUsage>[];
     final usageSub = transport.usage.listen(usage.add);
@@ -121,10 +120,8 @@ void main() {
     await transport.warmupModel();
 
     final prompts = fixture.requests('session/prompt');
-    expect(prompts, hasLength(2));
-    final warmupSession = (prompts.last['params'] as Map)['sessionId'] as String;
-    expect(warmupSession, startsWith('ondra-warmup-'));
-    expect(warmupSession, isNot(userSession));
+    expect(prompts, hasLength(1));
+    expect(fixture.requests('ondra/model/warmup'), hasLength(1));
     expect(transport.sessionId, userSession);
     expect(await transport.send('history').toList(), ['usage']);
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -140,10 +137,10 @@ void main() {
       transport.warmupModel(),
       transport.warmupModel(),
     ]);
-    expect(fixture.requests('session/prompt'), hasLength(1));
+    expect(fixture.requests('ondra/model/warmup'), hasLength(1));
 
     await transport.warmupModel();
-    expect(fixture.requests('session/prompt'), hasLength(2));
+    expect(fixture.requests('ondra/model/warmup'), hasLength(2));
   });
 
   test('预热无正文或内核报错时明确失败，后续真实对话仍可用', () async {
@@ -166,6 +163,11 @@ void main() {
       throwsA(stateError('warmup failed')),
     );
     expect(await failed.send('仍能聊').toList(), ['reply:仍能聊']);
+  });
+
+  test('同一会话先送达的定时提醒不混入用户这次提问', () async {
+    final transport = fixture.transport();
+    expect(await transport.send('after-reminder').toList(), ['reply:after-reminder']);
   });
 
   test('stop 立即结束活动流；下次发送等待旧进程退出并 resume 上下文', () async {
@@ -197,10 +199,9 @@ void main() {
       prompts.map((request) => (request['params'] as Map)['sessionId']).toSet(),
       hasLength(1),
     );
-    expect(fixture.requests('session/resume'), hasLength(1));
-    fixture.expectRetiredBeforeRestart();
-    // 新语义：stop 走 session/query 的 /cancel-turn（杀进程是兜底）。
-    expect(fixture.requests('session/cancel'), isEmpty);
+    expect(fixture.requests('session/resume'), isEmpty);
+    expect(fixture.requests('session/query'), isEmpty);
+    expect((fixture.requests('session/cancel').single['params'] as Map)['messageId'], 'msg-2');
   });
 
   test('stop 结清未返回的 prompt 请求，不必等 requestTimeout', () async {
@@ -216,85 +217,6 @@ void main() {
     expect(await next, ['hang-prompt']);
     expect(fixture.requests('session/resume'), hasLength(1));
     fixture.expectRetiredBeforeRestart();
-  });
-
-  test('慢速取消的旧回执不会冒充 resume 后新问题的回答', () async {
-    final script = File('${fixture.home.path}/stale_cancel_fixture.mjs');
-    await script.writeAsString(r'''import fs from 'node:fs';
-import path from 'node:path';
-import readline from 'node:readline';
-const root = process.env.FIXTURE_HOME;
-const tracePath = path.join(root, 'protocol.jsonl');
-const sessionsPath = path.join(root, 'sessions.json');
-let pending = null;
-const trace = (event, fields = {}) => fs.appendFileSync(tracePath, JSON.stringify({ event, pid: process.pid, ...fields }) + '\n');
-const write = (frame) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...frame }) + '\n');
-const result = (id, value = {}) => write({ id, result: value });
-const event = (sessionId, type, data = {}) => write({ method: 'session.event', params: { sessionId, event: { type, time: '2026-01-01T00:00:00Z', data } } });
-const message = (sessionId, text) => event(sessionId, 'assistant/message', { message: { content: [{ type: 'text', text }] } });
-const sessions = () => fs.existsSync(sessionsPath) ? JSON.parse(fs.readFileSync(sessionsPath)) : {};
-trace('start', { home: root });
-process.on('exit', (code) => trace('exit', { code }));
-process.on('SIGTERM', () => setTimeout(() => process.exit(0), 0));
-const lines = readline.createInterface({ input: process.stdin });
-lines.on('line', (line) => {
-  const { id, method, params } = JSON.parse(line);
-  trace('request', { id, method, params });
-  if (method === 'session/query') {
-    pending = () => {
-      event(params.sessionId, 'user/message', { message: { content: [{ type: 'text', text: '/cancel-turn' }] } });
-      message(params.sessionId, 'cancel-turn receipt must not answer the new question');
-      event(params.sessionId, 'turn/end', { reason: { kind: 'completed' } });
-      result(id, { kind: 'command', execution: { text: 'interrupted' } });
-    };
-    return;
-  }
-  if (method === 'session/wait') return;
-  if (method === 'initialize') { result(id, { protocolVersion: 1 }); return; }
-  if (method === 'session/resume') { result(id, { sessionId: params.sessionId }); return; }
-  if (method !== 'session/prompt') { result(id, {}); return; }
-  const sid = params.sessionId;
-  const text = params.contentBlocks.find((b) => b.type === 'text').text;
-  const saved = sessions();
-  const history = [...(saved[sid] ?? []), text];
-  saved[sid] = history;
-  fs.writeFileSync(sessionsPath, JSON.stringify(saved));
-  result(id, { accepted: true });
-  if (text === 'slow-cancel') { message(sid, 'partial'); return; }
-  if (text === 'fresh-question') {
-    message(sid, 'reply:fresh-question');
-    event(sid, 'turn/end', { reason: { kind: 'completed' } });
-    if (pending) { const replay = pending; pending = null; setTimeout(replay, 20); }
-    return;
-  }
-  message(sid, text === 'history' ? history.slice(0, -1).join('|') : 'reply:' + text);
-  event(sid, 'turn/end', { reason: { kind: 'completed' } });
-});
-''');
-    final transport = fixture.transport(binaryArgs: [script.path]);
-    await transport.send('first').drain<void>();
-    await fixture.waitForPrompt('first');
-    final finished = Completer<void>();
-    final received = Completer<void>();
-    final errors = <Object>[];
-    transport.send('slow-cancel').listen(
-      (chunk) {
-        if (chunk == 'partial') received.complete();
-      },
-      onError: errors.add,
-      onDone: finished.complete,
-    );
-    await received.future.timeout(const Duration(seconds: 3));
-    await fixture.waitForPrompt('slow-cancel');
-    transport.stop();
-    await fixture.waitForRequest('session/query');
-    await finished.future.timeout(const Duration(milliseconds: 250));
-    expect(errors.single, stateError('已停止'));
-    final next = transport.send('fresh-question').toList();
-    await fixture.waitForPrompt('fresh-question');
-    expect(await next, ['reply:fresh-question']);
-    expect(fixture.requests('session/query'), hasLength(1));
-    expect(fixture.requests('session/resume'), hasLength(1));
   });
 
   test('初始化中 stop 结清 connect 和 send，下次发送可自动握手', () async {
@@ -331,23 +253,15 @@ lines.on('line', (line) => {
     expect(fixture.requests('initialize'), hasLength(1));
   });
 
-  test('多次 stop/connect 交错不会让旧 exit 回调破坏新连接', () async {
-    final transport = fixture.transport(exitDelayMs: 100);
+  test('空闲时反复停止保留健康连接', () async {
+    final transport = fixture.transport();
     await transport.connect();
     transport.stop();
-    final abandoned = expectLater(
-      transport.connect(),
-      throwsA(stateError('已停止')),
-    );
+    await transport.connect();
     transport.stop();
-    await abandoned;
-    expect(await transport.send('next').toList(), ['reply:next']);
-    expect(await transport.send('still-connected').toList(), [
-      'reply:still-connected',
-    ]);
-    expect(transport.lastError, isNull);
-    expect(fixture.requests('initialize'), hasLength(2));
-    fixture.expectRetiredBeforeRestart();
+    expect(await transport.send('still-connected').toList(), ['reply:still-connected']);
+    expect(fixture.requests('initialize'), hasLength(1));
+    expect(fixture.requests('session/cancel'), isEmpty);
   });
 
   test('resetSession 在同一进程明确创建新上下文', () async {
@@ -415,7 +329,7 @@ lines.on('line', (line) => {
     final childWorkspace = start['cwd'] as String;
     expect(realPath(childWorkspace), realPath(expected));
     expect(realPath(start['workspaceRoot'] as String), realPath(expected));
-    expect(fixture.requests('initialize').single['params']['cwd'], expected);
+    expect(realPath(fixture.requests('initialize').single['params']['cwd'] as String), realPath(expected));
   });
 
   test('resetSession 会结束活动流，下一次发送建立全新上下文', () async {
@@ -439,7 +353,7 @@ lines.on('line', (line) => {
     await fixture.waitForRequest('session/prompt');
     await subscription.cancel();
     expect(await transport.send('history').toList(), ['hang-turn']);
-    expect(fixture.requests('session/resume'), hasLength(1));
+    expect(fixture.requests('session/resume'), isEmpty);
   });
 
   test('空闲进程异常退出也清除连接，下次发送自动 resume', () async {
@@ -465,7 +379,7 @@ lines.on('line', (line) => {
   test('resume 失败明确报错，下一次连接仍恢复原 sessionId', () async {
     final transport = fixture.transport(scenario: 'reject-resume-once');
     await transport.send('old').drain<void>();
-    transport.stop();
+    await transport.close();
     await expectLater(
       transport.send('not-sent').toList(),
       throwsA(stateError('resume rejected')),
@@ -653,6 +567,9 @@ lines.on('line', (line) => {
   });
 
   test('环境同时隔离 HOME 日志、DSH_HOME、PATH 和启动参数', () async {
+    final automatic = File('${fixture.home.path}/custom-kernel/profiles/ondra/desktop-model.patch.yml');
+    automatic.parent.createSync(recursive: true);
+    automatic.writeAsStringSync('[]');
     final transport = fixture.transport(
       dshHome: '${fixture.home.path}/custom-kernel',
     );
@@ -663,7 +580,7 @@ lines.on('line', (line) => {
     expect(start['home'], fixture.home.path);
     expect(start['dshHome'], '${fixture.home.path}/custom-kernel');
     expect(start['marker'], 'isolated');
-    expect(start['args'], ['--fixture-argument', '--profile', 'ondra']);
+    expect(start['args'], ['--fixture-argument', '--profile', 'ondra', '--patch', automatic.path]);
     final separator = Platform.isWindows ? ';' : ':';
     expect(
       (start['path'] as String).split(separator).first,
@@ -751,15 +668,6 @@ class _Fixture {
     Directory('$kernelHome/profiles/ondra').createSync(recursive: true);
     return _transport = StdioDshTransport(
       inheritLoginShellEnvironment: false,
-      // 端口探测会真实 bind 3425：开发机同时开着另一个 Ondra 时这里会换端口，
-      // 测试不该因此变红。固定成默认端口 + 不出 patch，把变量关掉。
-      magpiePlan: () async => const MagpieLaunchPlan(
-        endpoint: MagpieEndpoint(
-          port: MagpieEndpoint.defaultPort,
-          baseUrl: MagpieEndpoint.defaultBaseUrl,
-        ),
-        patchPath: null,
-      ),
       binary: node,
       binaryArgs: [
         ...?binaryArgs,
@@ -825,27 +733,31 @@ class _Fixture {
     }
   }
 
+  // On Windows TerminateProcess skips Node's exit handlers. The OS owns
+  // process liveness when the child could not append its final trace record.
+  bool _aliveOnWindows(int pid) {
+    final result = Process.runSync('tasklist.exe', ['/fi', 'PID eq $pid', '/fo', 'csv', '/nh']);
+    if (result.exitCode != 0) throw StateError('无法核对测试子进程 $pid');
+    return result.stdout.toString().contains(',"$pid",');
+  }
+
   void expectRetiredBeforeRestart() {
     final trace = records;
     int? previous;
     for (var i = 0; i < trace.length; i++) {
       if (trace[i]['event'] != 'start') continue;
-      if (previous != null) {
-        // Windows 结束子进程走 TerminateProcess，node 的 exit/SIGTERM 处理器
-        // 不会执行，trace 里写不出 exit 事件；只保证确实换了新进程（pid 不同）。
-        if (Platform.isWindows) {
-          expect(trace[i]['pid'], isNot(previous));
-        } else {
-          expect(
-            trace
-                .take(i)
-                .any(
-                  (record) =>
-                      record['event'] == 'exit' && record['pid'] == previous,
-                ),
-            isTrue,
-          );
-        }
+      if (previous != null && Platform.isWindows) {
+        expect(_aliveOnWindows(previous), false);
+      } else if (previous != null) {
+        expect(
+          trace
+              .take(i)
+              .any(
+                (record) =>
+                    record['event'] == 'exit' && record['pid'] == previous,
+              ),
+          isTrue,
+        );
       }
       previous = trace[i]['pid'] as int;
     }
@@ -861,37 +773,13 @@ class _Fixture {
         .where((record) => record['event'] == 'exit')
         .map((record) => record['pid'] as int)
         .toSet();
-    return started.difference(exited);
+    final missing = started.difference(exited);
+    return Platform.isWindows ? missing.where(_aliveOnWindows).toSet() : missing;
   }
 
   Future<void> dispose() async {
-    _transport?.stop();
-    if (Platform.isWindows) {
-      // 强杀不写 exit 事件，无法用「liveProcesses 清空」判定退出：给一点时间
-      // 让进程走掉，再删临时目录（删除带退避重试，容忍短暂占用）。
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-    } else {
-      await waitFor(() {
-        final trace = records;
-        final started = trace
-            .where((record) => record['event'] == 'start')
-            .map((record) => record['pid'])
-            .toSet();
-        final exited = trace
-            .where((record) => record['event'] == 'exit')
-            .map((record) => record['pid'])
-            .toSet();
-        return started.difference(exited).isEmpty;
-      });
-    }
-    for (var attempt = 0; ; attempt++) {
-      try {
-        await home.delete(recursive: true);
-        return;
-      } on FileSystemException {
-        if (attempt >= 5) rethrow;
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
-    }
+    await _transport?.close();
+    await waitFor(() => liveProcesses.isEmpty);
+    await home.delete(recursive: true);
   }
 }

@@ -11,7 +11,7 @@
 这份价值对留守儿童、空巢老人等孤独人群尤为直接：一个随相处越来越懂自己的陪伴者，数据却始终留在家里。这正是空谷对孤独经济、陪伴经济与银发经济给出的答案。
 
 ![Status](https://img.shields.io/badge/status-stable-2ea44f?style=flat-square)
-[![Version](https://img.shields.io/badge/version-1.0.0-8957e5.svg?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-1.0.3-8957e5.svg?style=flat-square)](#)
 [![GitHub license](https://img.shields.io/github/license/ntars/Ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
@@ -31,7 +31,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 版本 | 1.0.0（tag `v1.0.0`） |
+| 版本 | 1.0.3（tag `1.0.3`） |
 | 状态 | 已发布正式版；安装说明以本文「直接下载」与 Release 页面为准 |
 | 平台 | macOS（`.dmg` / `.zip`）· Windows（安装包 / `.zip`，自带运行时）· Android（`.apk`）· Web（可构建，受浏览器子进程限制） |
 | 仓库 | <https://github.com/ntars/Ondra> |
@@ -271,7 +271,7 @@ flutter run -d macos
 
 ### 8.2.1 安卓端的现状（如实）
 
-安卓版随 `v1.0.0` 正式版提供 APK。运行时走 jniLibs 路线：node 二进制
+安卓版随 `1.0.3` 正式版提供 APK。运行时走 jniLibs 路线：node 二进制
 （Termux 编译的 bionic ELF）以 `libnode.so` 放进 jniLibs；安卓 10+ 只禁
 数据目录的 exec，nativeLibraryDir 允许执行。node 的动态依赖同源同包，
 dsh 依赖闭包打进 assets，首次启动解压到应用私有目录，MANIFEST 按构建号幂等。
@@ -302,7 +302,7 @@ llama 本地模型、开机自启（安卓没有系统级 API）。
 
 ### 8.3 直接下载
 
-三端安装包在 [Releases](https://github.com/ntars/Ondra/releases/tag/v1.0.0) 的 `v1.0.0` 资产中，附 `SHA256SUMS.txt`：
+三端安装包在 [Releases](https://github.com/ntars/Ondra/releases/tag/1.0.3) 的 `1.0.3` 资产中，附 `SHA256SUMS.txt`：
 
 | 平台 | 资产 | 说明 |
 |---|---|---|
@@ -517,7 +517,7 @@ Ondra/
 | macOS | 正式版提供 `.dmg` / `.zip` | 关闭沙箱；无标题栏；960×600 |
 | Windows | 正式版提供安装包 / `.zip` | 自带运行时；原生窗口入口仍为生成的 Flutter 壳 |
 | Android | 正式版提供 `.apk` | 三栏在窄屏退化为抽屉，非主力形态 |
-| Linux / iOS / 鸿蒙 | 工程已生成 | 未随 `v1.0.0` 发布安装包；窄屏端非目标形态 |
+| Linux / iOS / 鸿蒙 | 工程已生成 | 未随 `1.0.3` 发布安装包；窄屏端非目标形态 |
 | Web | 可构建 | 界面完整，受浏览器限制无法起子进程 |
 
 运行环境：Flutter 3.50.0 stable / Dart 3.14.0；内核需要 Node.js 18+。字体缺失时自动降级到苹方 / 冬青黑 / 微软雅黑 / 思源黑。
@@ -559,7 +559,7 @@ Ondra/
 | 计划项 | 目标 | 状态 |
 |---|---|---|
 | 钥匙串写入与密钥管理 | 后续正式版 | 计划中 |
-| Windows 发布包自带运行时与 exe 安装程序 | `v1.0.0` | 已交付 |
+| Windows 发布包自带运行时与 exe 安装程序 | `1.0.0` | 已交付 |
 | Windows / Linux 原生窗口尺寸下沉 | 后续正式版 | 计划中 |
 | 五处 `schema.register()` 改为 effect 包裹 | 后续正式版 | 计划中 |
 | 记忆链路端到端可视化 | 后续正式版 | 计划中 |

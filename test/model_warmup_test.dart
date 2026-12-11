@@ -1,9 +1,22 @@
 import 'dart:async';
+import 'dart:io';
+import 'package:ondra/app/magpie_warmup.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/app/model_warmup.dart';
 
 void main() {
+  test('模型拒绝凭据时不把预热显示为就绪', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) {
+      request.response.statusCode = HttpStatus.unauthorized;
+      request.response.close();
+    });
+    final request = ModelWarmupRequest(baseUrl: 'http://127.0.0.1:${server.port}', model: 'test');
+    await expectLater(warmUpMagpie(request), throwsA(isA<StateError>()));
+  });
+
   test('预热启动立即返回，后台完成后状态才变为 ready', () async {
     final gate = Completer<ModelWarmupResult>();
     final requests = <ModelWarmupRequest>[];

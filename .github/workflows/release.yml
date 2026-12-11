@@ -5,7 +5,8 @@
 # 免得本机与 CI 的 Flutter 版本漂移出不一致的包。
 #
 # 用法：
-#   1. 推一个 `v*` 的 tag：三个 job 构建完，自动挂到该 tag 的发行版上；
+#   1. 推一个 tag（形如 `1.0.0`、`1.1.0-beta.1`，纯数字、无 `v` 前缀）：
+#      三个 job 构建完，自动挂到该 tag 的发行版上；
 #      发行版已存在（比如先手工写了说明）就只补资产，不覆盖说明。
 #   2. 或者 Actions → Release build → Run workflow：只出 Artifacts，不动发行版。
 #
@@ -21,11 +22,15 @@ on:
   workflow_dispatch:
     inputs:
       notes_tag:
-        description: '只重写这个已发布 tag 的正文（如 v1.0.2；留空则照常构建三端）'
+        description: '只重写这个已发布 tag 的正文（如 1.0.2；留空则照常构建三端）'
+        required: false
+        default: ''
+      target_tag:
+        description: '为某个已存在的 tag 重建三端资产（用 main 上的 workflow、检出该 tag 的代码；留空则用触发 ref）'
         required: false
         default: ''
   push:
-    tags: ["v*"]
+    tags: ["[0-9]*"]
 
 permissions:
   contents: write
@@ -47,13 +52,15 @@ jobs:
       DSH_VERSION: "0.2.2-rc.1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref }}
 
       # tag 主版本与 pubspec 主版本一致，构建号取 pubspec 的 +N；出包前校验，防止误发。
       - name: 校验 tag 与 pubspec 构建号一致
         shell: pwsh
         run: |
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
-            $tag = $env:GITHUB_REF_NAME
+            $tag = "${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}"
             $versionLine = Get-Content pubspec.yaml |
               Where-Object { $_ -match '^\s*version:\s*[^#]+' } |
               Select-Object -First 1
@@ -64,8 +71,9 @@ jobs:
             $pubVer = ($versionLine -replace '^\s*version:\s*', '' -replace '\+.*$', '').Trim()
 
             # 两种 tag 形状都合法，但校验方式不同：
-            #   vX.Y.Z（正式发行，如 v1.0.0）—— 尾部没有构建号，tag 与 pubspec 主版本相同。
-            if ($tag -eq "v$pubVer") {
+            #   X.Y.Z（正式发行，如 1.0.0）—— 纯数字、无 v 前缀，tag 与 pubspec 主版本相同。
+            #   X.Y.Z-beta.N（预发布）—— 剥掉后缀后与 pubspec 主版本相同。
+            if ($tag -eq $pubVer -or $tag.StartsWith("$pubVer-")) {
               Write-Host "tag $tag 与 pubspec $pubVer+$pubBuild 对应，构建号取 pubspec"
             }
             elseif ($tag -match '\.(\d+)$' -and $Matches[1] -eq $pubBuild) {
@@ -130,7 +138,7 @@ jobs:
         run: |
           # Release 目录是裸 exe + 一堆 dll + data/，必须整目录一起带，
           # 少一个 dll 双击就起不来。
-          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $tag = "${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}"
           # 附带 VC++ 运行库 DLL：缺库机器解压后连应用都起不来，runner 的 System32 里有，压进包里兜底。
           Copy-Item C:/Windows/System32/MSVCP140.dll `
             -Destination build/windows/x64/runner/Release/ -ErrorAction SilentlyContinue
@@ -148,7 +156,7 @@ jobs:
       - name: 打 Windows 安装程序（exe）
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $tag = "${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}"
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             choco install innosetup --no-progress -y
@@ -178,6 +186,8 @@ jobs:
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -223,12 +233,12 @@ jobs:
         run: |
           flutter build apk --release --target-platform android-arm64
           cp build/app/outputs/flutter-apk/app-release.apk \
-            "Ondra-${GITHUB_REF_NAME#v}-android-arm64.apk"
+            "Ondra-${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}-android-arm64.apk"
       - name: Build universal
         run: |
           flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk \
-            "Ondra-${GITHUB_REF_NAME#v}-android-universal.apk"
+            "Ondra-${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}-android-universal.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -242,6 +252,8 @@ jobs:
       DSH_VERSION: "0.2.2-rc.1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -266,7 +278,7 @@ jobs:
 
       - name: Package
         run: |
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}"
           app="build/macos/Build/Products/Release/空谷 Ondra.app"
           # --norsrc --noextattr：不带资源叉。用 --sequesterRsrc 的话解压端会
           # 多出几百个 ._* 与 __MACOSX/，WinRAR 还会误判压缩包损坏。
@@ -294,6 +306,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.notes_tag != ''
     runs-on: ubuntu-latest
     steps:
+      # 这个 job 只取 CHANGELOG 与发版脚本，产物从 artifact 拿，所以**不**检出 tag：
+      # tag 1.0.0 打点时还没有 tool/release_notes.mjs，检出 tag 会让脚本 404。
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
@@ -305,7 +319,7 @@ jobs:
           TAG: ${{ inputs.notes_tag }}
           NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
         run: |
-          node tool/release_notes.mjs "${TAG#v}" --out "$NOTES"
+          node tool/release_notes.mjs "$TAG" --out "$NOTES"
           echo "----- $NOTES -----"
           cat "$NOTES"
       - name: 写回发行版
@@ -319,7 +333,7 @@ jobs:
           # 下载页头条就退回 v1.0.1 了——改文字不该改变谁是新的。
           NEWEST=$( { gh release list --repo "$GITHUB_REPOSITORY" --limit 200 \
               --json tagName --jq '.[].tagName'; echo "$TAG"; } \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 )
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 )
           if [ "$TAG" = "$NEWEST" ]; then
             FLAG="--latest"
           else
@@ -331,10 +345,11 @@ jobs:
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
             --json isDraft,isPrerelease,url
 
-  # 只有 tag 触发才发布；workflow_dispatch 停在 Artifacts，免得误发。
+  # 只有 tag 触发、或显式指定 target_tag 时才发布；
+  # 其余 workflow_dispatch（例如只跑一遍看看）停在 Artifacts，免得误发。
   release:
     needs: [windows, android, macos]
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || inputs.target_tag != ''
     runs-on: ubuntu-latest
     steps:
       # 更新说明来自仓库里的 CHANGELOG.md —— 这个 job 原先只下产物，
@@ -373,10 +388,10 @@ jobs:
       - name: 取更新说明（CHANGELOG 明文）
         working-directory: dist
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}
           NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
         run: |
-          node ../tool/release_notes.mjs "${TAG#v}" --out "$NOTES"
+          node ../tool/release_notes.mjs "$TAG" --out "$NOTES"
           echo "----- $NOTES -----"
           cat "$NOTES"
 
@@ -384,7 +399,7 @@ jobs:
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.target_tag != '' && inputs.target_tag || github.ref_name }}
           NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
         run: |
           # 只有「当前最新的那个版本」才配 Latest。
@@ -392,7 +407,7 @@ jobs:
           # 下载页头条就退回 v1.0.1 了——改文字不该改变谁是新的。
           NEWEST=$( { gh release list --repo "$GITHUB_REPOSITORY" --limit 200 \
               --json tagName --jq '.[].tagName'; echo "$TAG"; } \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 )
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 )
           if [ "$TAG" = "$NEWEST" ]; then
             FLAG="--latest"
           else

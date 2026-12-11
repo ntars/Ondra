@@ -4,6 +4,7 @@ import 'dart:io';
 import 'plugin_layers.dart';
 import 'profile_plugins.dart';
 import '../../../../../app/home_dir.dart';
+import '../../../../../app/bundled_runtime.dart';
 
 const String _profile = 'ondra';
 
@@ -73,6 +74,7 @@ class _Entry {
     this.dependencies,
     this.parents,
     this.blockedReason,
+    this.disabledLine,
   );
   final String id;
   final String package;
@@ -82,6 +84,7 @@ class _Entry {
   final Set<String> dependencies;
   final List<_Entry> parents;
   final String? blockedReason;
+  final int? disabledLine;
 
   Set<String> get serviceNames => {
     id,
@@ -301,11 +304,16 @@ class _Document {
                 !_empty(line) &&
                 RegExp(r'(^|[\s\[{:,&])[&*][\w-]+').hasMatch(line),
           );
+      final optional = package == '@ondra/cordis-plugin-ondra-$id' &&
+          id.startsWith('bot-');
+      final disabledField = fields['disabled'];
+      final editableDisabled = optional && !commented && disabledField != null &&
+          RegExp(r'^\s*(true|false)(?:\s*#.*)?$').hasMatch(disabledField.value);
       final reason =
           profilePluginProtection(id, package) ??
           (hasReferences ? '含 YAML 锚点或别名，请在装配层管理' : null) ??
           (group ? '插件组不在此整体启停' : null) ??
-          (fields.containsKey('disabled') ? '含 disabled 字段，请在装配层管理' : null) ??
+          (disabledField != null && !editableDisabled ? '含 disabled 字段，请在装配层管理' : null) ??
           (parents.any((p) => !p.enabled) ? '父插件组未启用' : null);
       final entry = _Entry(
         id,
@@ -313,9 +321,13 @@ class _Document {
         start,
         end,
         !commented && !disabled && parents.every((p) => p.enabled),
-        _dependencies(fields['inject']),
+        {
+          ..._dependencies(fields['inject']),
+          if (optional && id.startsWith('bot-') && id != 'bot-core') 'bot-core',
+        },
         parents,
         reason,
+        editableDisabled ? disabledField.line : null,
       );
       entries.add(entry);
       if (group && fields['config'] != null) {
@@ -336,7 +348,9 @@ class _Document {
 
   String toggle(_Entry entry, bool enabled) => [
     for (var i = 0; i < lines.length; i++)
-      if (i >= entry.start && i < entry.end)
+      if (entry.disabledLine != null)
+        '${i == entry.disabledLine ? lines[i].text.replaceFirst(RegExp(r'(true|false)'), enabled ? 'false' : 'true') : lines[i].text}${lines[i].eol}'
+      else if (i >= entry.start && i < entry.end)
         '${enabled ? logical[i] : '$_off${lines[i].text}'}${lines[i].eol}'
       else
         '${lines[i].text}${lines[i].eol}',
@@ -387,6 +401,7 @@ Future<List<ProfilePluginEntry>> readProfilePlugins() async {
   final document = _Document(await file.readAsString());
   // 后续层可以关掉这一层启用的条目；不折叠就会把「被关掉」报成「启用」。
   final finalEnabled = _finalEnabledByLayer(file.parent);
+  final policy = _securityOverrides();
   final out = <ProfilePluginEntry>[];
   for (final entry in document.entries) {
     final meta = await _packageMeta(file.parent.path, entry.package);
@@ -396,8 +411,9 @@ Future<List<ProfilePluginEntry>> readProfilePlugins() async {
         package: entry.package,
         version: meta.$1,
         desc: meta.$2,
-        enabled: finalEnabled[entry.id] ?? entry.enabled,
-        blockedReason: entry.blockedReason,
+        enabled: policy[entry.id] ?? finalEnabled[entry.id] ?? entry.enabled,
+        runtime: policy[entry.id] == false ? PluginRuntimeState.policyBlocked : PluginRuntimeState.unknown,
+        blockedReason: policy.containsKey(entry.id) ? '由随包安全策略管理' : entry.blockedReason,
       ),
     );
   }
@@ -468,6 +484,22 @@ Map<String, bool> _finalEnabledByLayer(Directory profile) {
   return foldLayerOverrides(layers);
 }
 
+Map<String, bool> _securityOverrides() {
+  final path = ondraBundledRuntime?.securityPatchPath;
+  if (path == null || !File(path).existsSync()) return const {};
+  return foldLayerOverrides([parseLayerOverrides(File(path).readAsStringSync(), layer: path)]);
+}
+
+Future<String?> readBundledKernelVersion() async {
+  final entry = ondraBundledRuntime?.dshEntry;
+  if (entry == null) return null;
+  try {
+    final path = File(entry).parent.parent.path;
+    final manifest = jsonDecode(await File('$path/package.json').readAsString());
+    return manifest['version'] as String?;
+  } on Object { return null; }
+}
+
 Future<(String, String)> _packageMeta(String root, String package) async {
   // 不允许装配内容通过包名跳出 node_modules。
   if (!RegExp(r'^(?:@[\w.-]+/)?[\w.-]+$').hasMatch(package) ||
@@ -511,6 +543,9 @@ Future<ProfilePluginWriteResult> _update(
     final matches = doc.entries.where((e) => e.id == id);
     if (matches.isEmpty) return ProfilePluginWriteResult.failure('未找到插件：$id');
     final entry = matches.single;
+    if (_securityOverrides().containsKey(id)) {
+      return ProfilePluginWriteResult.failure('$id：由随包安全策略管理');
+    }
     if (entry.blockedReason != null) {
       return ProfilePluginWriteResult.failure('$id：${entry.blockedReason}');
     }

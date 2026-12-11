@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
+import 'independent_chat.dart';
+
 /// 桌面端的平台行为。
 ///
 /// ## 开机自启动：写 LaunchAgent，不写登录项
@@ -63,13 +65,15 @@ class PlatformActions {
   static bool get _isWindows =>
       (debugOperatingSystemOverride ?? Platform.operatingSystem) == 'windows';
 
-  static bool get canAutoLaunch =>
-      probe?.canAutoLaunch ??
-      (_isWindows && _executable.isNotEmpty) ||
-          (_isMacOS &&
-              (Platform.environment['HOME'] ?? '').startsWith('/') &&
-              (debugProcessRunner != null ||
-                  File('/bin/launchctl').existsSync()));
+  static bool get canAutoLaunch {
+    if (IndependentChat.active) return false;
+    return probe?.canAutoLaunch ??
+        ((_isWindows && _executable.isNotEmpty) ||
+            (_isMacOS &&
+                (Platform.environment['HOME'] ?? '').startsWith('/') &&
+                (debugProcessRunner != null ||
+                    File('/bin/launchctl').existsSync())));
+  }
 
   static bool get canPreventSleep =>
       probe?.canPreventSleep ??

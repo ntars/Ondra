@@ -73,7 +73,7 @@ lines.on('line', line => {
       initialized = true;
       process.stdout.write('not-json\n{"method":42}\n');
       process.stderr.write('(node:1) ExperimentalWarning: fixture warning\n');
-      result(id, { protocolVersion: 1 });
+      result(id, { protocolVersion: 1, capabilities: {identifiedTurns: true} });
     };
     if (scenario === 'delay-initialize') setTimeout(initialize, 120);
     else initialize();
@@ -111,12 +111,17 @@ lines.on('line', line => {
     result(id, { sessionId: params.sessionId });
     return;
   }
-  if (method === 'session/query') {
-    // 模拟 ondra-turn-control 插件的 /cancel-turn：agent.abort 后内核
-    // 以 aborted turn/end 收尾（不经过 prompt 事件流）。
-    const sid = params.sessionId;
-    event(sid, 'turn/end', { reason: { kind: 'aborted' } });
-    result(id, { kind: 'command', execution: { kind: 'success', text: '已中断当前轮次' } });
+  if (method === 'session/cancel') {
+    const expected = 'msg-' + loaded.get(params.sessionId)?.length;
+    if (params.messageId !== expected) return result(id, {status: 'not-current'});
+    event(params.sessionId, 'turn/end', {messageId: expected, reason: {kind: 'aborted'}});
+    return result(id, {status: 'cancelled'});
+  }
+  if (method === 'ondra/model/warmup') {
+    if (scenario === 'warmup-hang') return;
+    if (scenario === 'warmup-empty') return fail(id, '模型预热没有返回正文');
+    if (scenario === 'warmup-error') return fail(id, 'warmup failed');
+    result(id, {ready: true});
     return;
   }
   if (method !== 'session/prompt') {
@@ -130,21 +135,6 @@ lines.on('line', line => {
     return;
   }
   const text = params.contentBlocks.find(block => block.type === 'text')?.text ?? '';
-  if (sessionId.startsWith('ondra-warmup-')) {
-    result(id, { accepted: true });
-    if (scenario === 'warmup-hang') return;
-    if (scenario === 'warmup-empty') {
-      event(sessionId, 'turn/end', { reason: { kind: 'completed' } });
-      return;
-    }
-    if (scenario === 'warmup-error') {
-      event(sessionId, 'turn/end', { reason: { kind: 'error', error: { message: 'warmup failed', code: 'WARMUP_FAILED' } } });
-      return;
-    }
-    message(sessionId, 'warm', { inputTokens: 700, outputTokens: 70 });
-    event(sessionId, 'turn/end', { reason: { kind: 'completed' } });
-    return;
-  }
   const previous = loaded.get(sessionId) ?? [];
   const history = [...previous, text];
   loaded.set(sessionId, history);
@@ -159,8 +149,16 @@ lines.on('line', line => {
     process.stderr.write('fixture prompt crash\n');
     process.exit(17);
   }
-  result(id, { accepted: true });
+  result(id, { messageId: 'msg-' + history.length });
+  if (text !== 'after-reminder') event(sessionId, 'turn/start', {messageId: 'msg-' + history.length});
   if (text === 'hang-turn') return;
+  if (text === 'after-reminder') {
+    message(sessionId, 'unmatched tail of an already running reminder');
+    event(sessionId, 'turn/start', {messageId: 'scheduled'});
+    message(sessionId, 'scheduled answer belongs to the reminder');
+    event(sessionId, 'turn/end', {messageId: 'scheduled', reason: {kind: 'completed'}});
+    event(sessionId, 'turn/start', {messageId: 'msg-' + history.length});
+  }
   if (text === 'chat-bubbles') {
     message(sessionId, '先看看。');
     event(sessionId, 'assistant/message', { message: { content: [
@@ -168,7 +166,7 @@ lines.on('line', line => {
       { type: 'text', text: '找到了。' },
       { type: 'text', text: '\n就在窗台上。' },
     ] } });
-    event(sessionId, 'turn/end', { reason: { kind: 'completed' } });
+    event(sessionId, 'turn/end', { messageId: 'msg-' + history.length, reason: { kind: 'completed' } });
     return;
   }
   if (text === 'partial-hang') {

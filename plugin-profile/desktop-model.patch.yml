@@ -1,0 +1,10 @@
+# The desktop SDK calls the Magpie router in-process. Its user API overlay
+# supplies a separate pi-ai wire adapter only when a user configures one.
+- id: llm-magpie
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  disabled: true
+- insert:
+    - id: magpie-desktop
+      name: '@ondra/cordis-plugin-ondra-magpie/user-api'
+      inject: [llm, magpie]
+      config: {automatic: true}

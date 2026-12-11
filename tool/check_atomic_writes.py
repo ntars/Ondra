@@ -18,13 +18,14 @@ from pathlib import Path
 
 PLUGINS = Path(__file__).resolve().parent.parent / 'plugin-profile' / 'node_modules' / '@ondra'
 
-# 第一个实参不是临时变量名的写入点，按「文件相对路径 → 允许的原因」登记。
-# 空集合是目标状态；有内容时必须写清为什么，否则门禁失去意义。
-KNOWN_DIRECT: dict[str, str] = {
-    # 创建**空**占位文件（内容 `''`、`flag: 'wx'` 排他创建）。
-    # 空串没有「写一半」的中间态，`wx` 又保证不会覆盖已存在文件，原子性无意义。
-    'cordis-plugin-ondra-path-layout/lib/index.js': 'writeFileSync(target, "", {flag:"wx"}) 建空占位文件，无半截风险',
-}
+# The path-layout placeholder has no partial state. Match only its exclusive
+# empty creation, not every write in the module.
+EMPTY_PLACEHOLDER_FILE = 'cordis-plugin-ondra-path-layout/lib/index.js'
+EMPTY_PLACEHOLDER = re.compile(
+    r"writeFileSync\(\s*target,\s*'',\s*\{\s*"
+    r"mode:\s*config\.tightenPermissions\s*\?\s*FILE_MODE\s*:\s*undefined,\s*"
+    r"flag:\s*'wx',?\s*\}\s*\)"
+)
 
 WRITE_RE = re.compile(r'\bwriteFileSync\(\s*([A-Za-z_$][\w$]*)\s*,')
 RENAME_RE = re.compile(r'\brenameSync\(\s*([A-Za-z_$][\w$]*)\s*,')
@@ -43,13 +44,13 @@ def scan() -> tuple[int, int, list[str]]:
         if 'writeFileSync' not in text:
             continue
         files += 1
-        rel = str(path.relative_to(PLUGINS))
+        rel = path.relative_to(PLUGINS).as_posix()
         renamed = set(RENAME_RE.findall(text))
         for match in WRITE_RE.finditer(text):
             writes += 1
             var = match.group(1)
             line = text.count('\n', 0, match.start()) + 1
-            if rel in KNOWN_DIRECT:
+            if rel == EMPTY_PLACEHOLDER_FILE and EMPTY_PLACEHOLDER.match(text, match.start()):
                 continue
             if var not in renamed:
                 problems.append(

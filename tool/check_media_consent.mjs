@@ -134,10 +134,40 @@ eq('strictHosts 关着 → 退成 confirm', wrongHostLoose.tier, 'confirm');
 // ── §6 调用方真的传了这些字段 ───────────────────────────────────────────
 const { readFileSync } = await import('node:fs');
 const { join } = await import('node:path');
-const asrSrc = readFileSync(join(import.meta.dirname, '..', ONDRA, 'cordis-plugin-ondra-asr/lib/service.js'), 'utf8');
-check('ASR 标了不可逆', /irreversible: true/.test(asrSrc), '还是 false');
-check('ASR 带了真实 mime', /mime: audio\.mime/.test(asrSrc), '没带');
-check('ASR 不再写 irreversible: false', !/irreversible: false/.test(asrSrc), '还留着 false');
+const { Asr, DEFAULT_CONFIG } = await import(`./../${ONDRA}/cordis-plugin-ondra-asr/lib/index.js`);
+const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+const { tmpdir } = await import('node:os');
+const dir = mkdtempSync(join(tmpdir(), 'ondra-asr-consent-'));
+try {
+  const wav = Buffer.alloc(256, 42);
+  wav.write('RIFF'); wav.write('WAVE', 8);
+  const path = join(dir, 'sample.wav');
+  writeFileSync(path, wav);
+  const settings = { ...DEFAULT_CONFIG, enable: true, provider: 'cloud',
+    credentialRef: 'ASR_TEST', cloudBaseUrl: 'https://example.test:8443/v1', cloudModel: 'test' };
+  let approved;
+  const uploads = [];
+  const privacy = { evaluate(request) {
+    eq('云端看到实际录音类型', request.mime, 'audio/wav');
+    return evaluateWith({ spec: spec({ hosts: ['example.test:8443'] }), request,
+      strictHosts: true, enabled: true, mode: 'auto', scanSecrets: true,
+      consent: approved, now: 1000 });
+  } };
+  const asr = new Asr({ settings: () => settings, now: () => 1000, pathLayout: () => undefined,
+    log: { warn(){}, debug(){}, info(){} }, privacy: () => privacy, credential: async () => 'synthetic',
+    fetch: () => async (_url, options) => {
+      uploads.push(Buffer.from(await options.body.get('file').arrayBuffer()));
+      return new Response(JSON.stringify({ text: 'ok' }));
+    } });
+  const section = { path, offset: 0, length: 64 };
+  eq('未同意不上传', (await asr.transcribe(section)).reason, 'egress-consent');
+  eq('询问前未发送字节', uploads.length, 0);
+  approved = { key: 'asr@example.test:8443', id: 'asr', host: 'example.test:8443', at: 500, expiresAt: 0 };
+  eq('授权后转写成功', (await asr.transcribe(section)).ok, true);
+  eq('仅发送一次', uploads.length, 1);
+  eq('仅上传所选区间', uploads[0]?.equals(wav.subarray(0, 64)), true);
+  eq('另一个端口需要单独授权', verdictOf({ host:'example.test:9443', mime:'audio/wav', irreversible:true }).decision, 'deny');
+} finally { rmSync(dir, { recursive: true, force: true }); }
 
 const visionSrc = readFileSync(join(import.meta.dirname, '..', ONDRA, 'cordis-plugin-ondra-vision/lib/service.js'), 'utf8');
 check('Vision 标了不可逆', /irreversible: true/.test(visionSrc), '还是 false');

@@ -11,7 +11,7 @@ Technically, companionship is split into **separately engineered mechanisms**: e
 That value is immediate for left-behind children, empty-nest elders and others who are lonely: a companion that understands you better over time, while the data stays at home. This is Ondra's answer to the loneliness economy, the companionship economy and the silver economy.
 
 ![Status](https://img.shields.io/badge/status-stable-2ea44f?style=flat-square)
-[![Version](https://img.shields.io/badge/version-1.0.0-8957e5.svg?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-1.0.3-8957e5.svg?style=flat-square)](#)
 [![GitHub license](https://img.shields.io/github/license/ntars/Ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
@@ -31,7 +31,7 @@ That value is immediate for left-behind children, empty-nest elders and others w
 
 | Item | Value |
 |---|---|
-| Version | 1.0.0 (tag `v1.0.0`) |
+| Version | 1.0.3 (tag `1.0.3`) |
 | Status | Stable release; see "Direct download" and the Release page for installers |
 | Platforms | macOS (`.dmg` / `.zip`) · Windows (installer / `.zip`, runtime bundled) · Android (`.apk`) · Web (builds, browser subprocess limits apply) |
 | Repository | <https://github.com/ntars/Ondra> |
@@ -232,7 +232,7 @@ flutter run -d macos
 
 ### 7.3 Direct download
 
-Installers for all three platforms live under `v1.0.0` in [Releases](https://github.com/ntars/Ondra/releases/tag/v1.0.0), with `SHA256SUMS.txt`:
+Installers for all three platforms live under `1.0.3` in [Releases](https://github.com/ntars/Ondra/releases/tag/1.0.3), with `SHA256SUMS.txt`:
 
 | Platform | Asset | Notes |
 |---|---|---|
@@ -382,7 +382,7 @@ Not measured: frame rate, memory footprint, cold start. No numbers are published
 | macOS | Stable `.dmg` / `.zip` | Sandbox off; no title bar; 960×600 |
 | Windows | Stable installer / `.zip` | Runtime bundled; native window entry is still the generated Flutter shell |
 | Android | Stable `.apk` | Three columns degrade to drawers; not a primary form factor |
-| Linux / iOS / HarmonyOS | Projects generated | No `v1.0.0` installer; narrow-screen targets are non-goals |
+| Linux / iOS / HarmonyOS | Projects generated | No `1.0.3` installer; narrow-screen targets are non-goals |
 | Web | builds | Full UI, no subprocess (browser limitation) |
 
 Runtime: Flutter 3.50.0 stable / Dart 3.14.0; the kernel needs Node.js 18+. Missing fonts fall back to PingFang / Hiragino Sans GB / Microsoft YaHei / Source Han Sans.
@@ -422,7 +422,7 @@ Follows Keep a Changelog and semantic versioning.
 | Item | Target | Status |
 |---|---|---|
 | Keychain storage and key management | Later stable release | Planned |
-| Windows package bundling the runtime and exe installer | `v1.0.0` | Delivered |
+| Windows package bundling the runtime and exe installer | `1.0.0` | Delivered |
 | Native window sizing on Windows / Linux | Later stable release | Planned |
 | Wrap five `schema.register()` calls in `ctx.effect` | Later stable release | Planned |
 | End-to-end memory pipeline visualisation | Later stable release | Planned |

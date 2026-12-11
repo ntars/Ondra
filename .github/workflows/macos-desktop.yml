@@ -1,0 +1,66 @@
+name: macOS desktop checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/**']
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'plugin-profile/**'
+      - 'macos/**'
+      - 'test/**'
+      - 'tool/**'
+      - '.github/workflows/macos-desktop.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    if: github.event_name != 'push' || github.event.repository.fork
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - name: Assemble the release kernel
+        run: |
+          npm install -g '@deepseek-ai/dsh@0.2.2-rc.1'
+          node tool/assemble_runtime.mjs
+      - name: Exercise the desktop session and upgrades
+        run: |
+          flutter test --no-pub --reporter expanded test/bundled_kernel_test.dart test/bundled_runtime_test.dart test/profile_patch_merge_test.dart test/desktop_font_draft_test.dart test/stdio_transport_test.dart test/chat_segments_test.dart test/chat_ui_test.dart test/scheduled_notifications_test.dart test/transfer_engine_test.dart
+      - name: Build the app and check the packaged SDK
+        run: |
+          ./tool/bundle_macos.sh
+          rt="build/macos/Build/Products/Release/空谷 Ondra.app/Contents/Resources/runtime/macos-arm64"
+          "$rt/node" test/desktop_model_route_test.mjs "$rt"
+          "$rt/node" test/memory_withdrawal_dispatch_test.mjs "$rt/dsh" "$rt/profile"
+      - name: Start the packaged app in an independent library
+        run: |
+          app="build/macos/Build/Products/Release/空谷 Ondra.app"
+          name=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+          scratch=$(cd "$(mktemp -d)" && pwd -P)
+          isolated_home="$scratch/独立聊天"
+          data="$isolated_home/.ondra"
+          env -i PATH=/usr/bin:/bin TMPDIR="${TMPDIR:-/tmp}" HOME="$isolated_home" USERPROFILE="$isolated_home" \
+            ONDRA_INDEPENDENT_CHAT=1 ONDRA_HOME="$data" ONDRA_DSH_HOME="$data/dsh" \
+            DSH_HOME="$data/dsh" ONDRA_WORKSPACE_ROOT="$data/workspace" \
+            "$app/Contents/MacOS/$name" >"$scratch/app.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for ((i=0; i<60; i++)); do
+            if [[ -f "$isolated_home/.ondra-independent.lock" && -d "$data/workspace" ]]; then exit 0; fi
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+          done
+          cat "$scratch/app.log"
+          cat "$data/logs/transport.log" 2>/dev/null || true
+          exit 1
