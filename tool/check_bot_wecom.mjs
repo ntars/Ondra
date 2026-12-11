@@ -29,7 +29,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 
-const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ONDRA = join(ROOT, 'plugin-profile', 'node_modules', '@ondra');
 const PKG_DIR = join(ONDRA, 'cordis-plugin-ondra-bot-wecom');
 const CORE_DIR = join(ONDRA, 'cordis-plugin-ondra-bot-core');
@@ -49,12 +51,12 @@ const contains = (name, text, needle) => check(name, typeof text === 'string' &&
 const nonEmpty = (name, value) => check(name, typeof value === 'string' && value.trim().length > 0,
     '实测为空或非字符串');
 
-const mod = await import(`${PKG_DIR}/lib/index.js`);
-const cryptoMod = await import(`${PKG_DIR}/lib/crypto.js`);
-const xmlMod = await import(`${PKG_DIR}/lib/xml.js`);
-const settingsMod = await import(`${PKG_DIR}/lib/settings.js`);
-const adapterMod = await import(`${PKG_DIR}/lib/adapter.js`);
-const coreMod = await import(`${CORE_DIR}/lib/index.js`);
+const mod = await import(pathToFileURL(join(PKG_DIR, 'lib/index.js')));
+const cryptoMod = await import(pathToFileURL(join(PKG_DIR, 'lib/crypto.js')));
+const xmlMod = await import(pathToFileURL(join(PKG_DIR, 'lib/xml.js')));
+const settingsMod = await import(pathToFileURL(join(PKG_DIR, 'lib/settings.js')));
+const adapterMod = await import(pathToFileURL(join(PKG_DIR, 'lib/adapter.js')));
+const coreMod = await import(pathToFileURL(join(CORE_DIR, 'lib/index.js')));
 
 // ── 测试夹具：真 AES-256-CBC 密文 ───────────────────────────────────────
 const SECRET = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG'; // 43 字符 → 32 字节密钥

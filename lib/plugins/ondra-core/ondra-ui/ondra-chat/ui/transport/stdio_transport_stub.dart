@@ -16,6 +16,7 @@ class StdioDshTransport
     this.modelId = 'group/ntars',
     this.provider = 'magpie',
     String? binary,
+    void Function(StdioDshTransport, int)? onReady,
     Map<String, String>? environment,
     List<String> binaryArgs = const [],
     String? workingDirectory,
@@ -34,6 +35,8 @@ class StdioDshTransport
 
   final String modelId;
   final String provider;
+
+  Future<void> warmupModel() async => throw StateError(reason);
 
   static const reason = '浏览器预览无法启动本机进程：请在桌面构建里连 dsh 运行时';
 
@@ -59,4 +62,6 @@ class StdioDshTransport
 
   @override
   bool get isConnected => false;
+
+  Future<Map<String, dynamic>?> readPluginStatus() async => null;
 }

@@ -51,12 +51,11 @@ jobs:
       - name: cross-window regression
         run: node tool/check_cross_window.mjs
 
-      # §6.6.5 注入九项固定顺序 + §6.6.2 第 8 块 boundary。
-      # 门禁如实报「承载 7/9」而不是假装全对：第 8、9 项归宿主，
-      # 而 boundary 块在本实现的八块里不存在（第 8 块是 resurface），
-      # 这条差异由 prompt-inject 的 log.error 按手册要求升成 error。
-      - name: prompt order
-        run: node tool/check_prompt_order.mjs
+      # 人格边界由冻结的系统段保护；动态记忆块独立装箱。
+      - name: Prompt order and scoped desktop turns
+        run: |
+          node tool/check_prompt_order.mjs
+          node --test test/desktop_role_turns_test.mjs
 
       # §6.6.6 输出过滤九步链：九步齐 + `filter.disabled` 单步开关
       # + 唯 ③ 硬红线终止整轮 + 单步异常不冒泡。

@@ -10,6 +10,7 @@ import 'package:ondra/app/prefs.dart';
 import 'package:ondra/design/theme.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/ambient_rail.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/withdrawal_source_error.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ui/shell_state.dart';
 
@@ -70,6 +71,28 @@ void main() {
     expect(field().textInputAction, TextInputAction.send);
     expect(field().onSubmitted, isNotNull);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('旧资料暂停时显示独立聊天入口，取消后保留当前草稿', (tester) async {
+    await pumpRail(tester);
+    expect(find.text('打开独立聊天'), findsNothing);
+    await tester.enterText(find.byType(TextField), '保留这一句');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+    transport.response!.addError(const WithdrawalSourceUnavailable());
+    await transport.response!.close();
+    await tester.pump();
+
+    expect(find.text(WithdrawalSourceUnavailable.message), findsOneWidget);
+    await tester.tap(find.text('打开独立聊天'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('打开独立聊天？'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pump();
+    expect(find.text('打开独立聊天？'), findsNothing);
+    final composer = tester.widget<TextField>(find.byType(TextField));
+    expect(composer.controller!.text, '保留这一句');
   });
 
   testWidgets('生成显示停止按钮，点击后能再次发送', (tester) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart' hide Text;
 import '../../../../../design/text_i18n.dart';
 
@@ -23,10 +25,22 @@ import '../../../../../design/tokens.dart';
 ///
 /// 空的分类也照样列出来：它回答「装进来的插件会落在哪」，藏起来反而让人以为
 /// 只有这些。开关只对可关闭的分类出现——关掉框架或内核等于关掉应用本身。
-class PluginsPage extends StatelessWidget {
+class PluginsPage extends StatefulWidget {
   const PluginsPage({super.key, this.client});
 
   final PluginsClient? client;
+
+  @override
+  State<PluginsPage> createState() => _PluginsPageState();
+}
+
+class _PluginsPageState extends State<PluginsPage> {
+  @override
+  void initState() {
+    super.initState();
+    final plugins = widget.client ?? pluginsClient;
+    if (plugins.readRuntime != null) unawaited(plugins.load());
+  }
 
   static const List<_Group> _groups = [
     _Group('framework', '应用核心', 'cordis/'),
@@ -40,7 +54,7 @@ class PluginsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
 
-    final plugins = client ?? pluginsClient;
+    final plugins = widget.client ?? pluginsClient;
     return AnimatedBuilder(
       animation: plugins,
       builder: (context, _) {
@@ -86,7 +100,7 @@ class PluginsPage extends StatelessWidget {
               ],
               const SizedBox(height: 22),
               Text(
-                '这里显示随包清单与本机装配配置，不代表运行时已加载。'
+                '启动状态来自当前内核，开关表示下次启动采用的设置。'
                 '身份、路径、持久化存储、人设与运行时等基础项受保护；'
                 '仍被已启用插件依赖的条目会拒绝关闭。\n'
                 '开关只修改本机 profile 的完整条目，下次重启内核后生效。'
@@ -282,12 +296,19 @@ class _PluginRowState extends State<_PluginRow> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'v${e.version}',
+                        e.version == '-' ? '版本未知' : 'v${e.version}',
                         style: ondraText(10, color: s.ink25, height: 18 / 10),
                       ),
                     ],
                   ),
                   const SizedBox(height: 2),
+                  if (e.runtime != PluginRuntimeState.unknown)
+                    Text(switch (e.runtime) {
+                      PluginRuntimeState.running => '内核已启动',
+                      PluginRuntimeState.stopped => '内核未启动',
+                      PluginRuntimeState.policyBlocked => '平台策略已关闭',
+                      PluginRuntimeState.unknown => '',
+                    }, style: ondraText(11, color: s.ink60)),
                   Text(
                     e.desc,
                     maxLines: 2,

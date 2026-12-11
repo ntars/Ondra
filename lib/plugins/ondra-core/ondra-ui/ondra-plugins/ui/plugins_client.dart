@@ -47,6 +47,7 @@ class PluginsClient extends ChangeNotifier {
   PluginsClient({this.manifestPath = 'assets/plugins/manifest.json'});
 
   final String manifestPath;
+  Future<Map<String, dynamic>?> Function()? readRuntime;
   List<OndraPluginInfo> _entries = const [];
   String? _error;
   String? _notice;
@@ -63,6 +64,13 @@ class PluginsClient extends ChangeNotifier {
 
   Future<void> load() async {
     final out = <OndraPluginInfo>[];
+    final live = await readRuntime?.call();
+    final rows = live?['plugins'];
+    final states = <String, Map>{
+      if (rows is List)
+        for (final entry in rows.whereType<Map>())
+          if (entry['id'] is String) (entry['id'] as String).split(':').last: entry,
+    };
     _error = null;
     try {
       final raw = await rootBundle.loadString(manifestPath);
@@ -75,7 +83,7 @@ class PluginsClient extends ChangeNotifier {
           OndraPluginInfo(
             id: id,
             name: (e['name'] as String?)?.trim() ?? id,
-            version: (e['version'] as String?)?.trim() ?? '-',
+            version: id == 'dsh-base' ? (live?['version'] as String?) ?? await readBundledKernelVersion() ?? '-' : (e['version'] as String?)?.trim() ?? '-',
             kind: (e['kind'] as String?)?.trim() ?? 'plugin',
             group: (e['group'] as String?)?.trim() ?? 'core',
             layer: (e['layer'] as String?)?.trim() ?? '插件',
@@ -106,7 +114,7 @@ class PluginsClient extends ChangeNotifier {
         final entry = OndraPluginInfo(
           id: p.id,
           name: bundled?.name ?? p.id,
-          version: p.version,
+          version: (states[p.id]?['version'] as String?) ?? p.version,
           kind: bundled?.kind ?? (protected ? 'core' : 'plugin'),
           group: bundled?.group ?? (protected ? 'core' : 'extensions'),
           layer: bundled?.layer ?? (protected ? '基础插件' : '扩展插件'),
@@ -114,9 +122,17 @@ class PluginsClient extends ChangeNotifier {
           // 同名时保留清单的展示名，但状态必须取自真实装配层。
           enabled: p.enabled,
           glyph: bundled?.glyph ?? '',
-          desc: bundled?.desc ?? _brief(p.desc),
+          desc: switch (p.id) {
+            'magpie-llamacpp' => '本地 GGUF 推理需要 llama-server、经校验的运行时清单及已选择的 GGUF 模型。',
+            _ => bundled?.desc ?? _brief(p.desc),
+          },
           profileBacked: true,
           blockedReason: reason,
+          runtime: p.runtime == PluginRuntimeState.policyBlocked ? p.runtime : switch (states[p.id]?['state']) {
+            'active' => PluginRuntimeState.running,
+            'failed' || 'disabled' || 'disposed' || 'pending' => PluginRuntimeState.stopped,
+            _ => PluginRuntimeState.unknown,
+          },
         );
         if (index < 0) {
           out.add(entry);

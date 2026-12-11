@@ -87,6 +87,9 @@
 // `runtime/windows-x64` 只能在 Windows 上生成，`runtime/macos-arm64` 只能在
 // macOS 上生成。CI 里对应两个 job，不是一个 job 交叉产出。
 
+import { applyMemoryWithdrawalRuntime } from './memory_withdrawal_runtime.mjs';
+import { installPluginStatus } from './kernel_plugin_status.mjs';
+import { installTurnCancellation } from './kernel_turn_cancel.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -1256,6 +1259,9 @@ async function copyPayload(dest, { verifyNode = true } = {}) {
 
   // 4.5) 恢复被 distribution purge 绕过安全实现的文件，并做审计。必须发生在
   //      profile 种子复制之前，且只针对实际产物；源安装不被修改。
+  installTurnCancellation(nmDest);
+  applyMemoryWithdrawalRuntime(nmDest);
+  installPluginStatus(nmDest);
   const restored = restoreSecurityFiles(nmDest);
   if (restored.length) {
     say(`  安全恢复：${restored.length} 个文件（${restored.join(', ')}）`);

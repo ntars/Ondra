@@ -103,8 +103,9 @@ try {
   eq('返回值里 found 透传', explained.found, true);
   check('返回值里有可直接念的 summary', typeof explained.summary === 'string' && explained.summary.length > 0);
   const renderedExplain = explainTool.output.render({ memoryId: 'm-1' }, explained);
-  eq('render 返回字符串（不是对象，否则下游 blocks 迭代会炸）', typeof renderedExplain, 'string');
-  check('render 文本里带上结论', renderedExplain.includes('候选'), renderedExplain);
+  eq('工具输出可直接保存到 v4 会话', renderedExplain, [{type: 'text', text: explained.summary}]);
+  eq('排名是内核能注册的可选整数', explainTool.output.schema.properties.rank.type, 'integer');
+  check('缺失排名不序列化成 null', !('rank' in await explainTool.execute({})));
 
   // 省略 query 时不能传 `{ query: undefined }` 之外的怪形状。
   calls.length = 0;
@@ -122,7 +123,7 @@ try {
   const failedOut = await registered[0].execute({ memoryId: 'm-3' });
   eq('解释失败时 found 为 false', failedOut.found, false);
   check('解释失败时原因里带原始错误', String(failedOut.reason).includes('text 必须是字符串'), failedOut.reason);
-  eq('解释失败时 rank 是 null', failedOut.rank, null);
+  check('解释失败时省略排名', !('rank' in failedOut));
 
   // §3 桌面 v4 会话把人设工具的渲染结果直接作为消息 content。
   const { registerPersonaTextTools, PERSONA_TEXT_TOOLS } =

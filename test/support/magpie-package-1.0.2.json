@@ -1,0 +1,24 @@
+{
+  "name": "@ondra/cordis-plugin-ondra-magpie",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ondra 的模型总入口：服务键 magpie，三分支选路（llamacpp / ofm / external）、冷却、统计，并兼容旧网关 stream/complete 接口。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib"
+  ],
+  "license": "AGPL-3.0",
+  "scripts": {
+    "check": "node ../../../../tool/check_model_hub.mjs"
+  },
+  "peerDependencies": {
+    "@ntars/cordis": "*"
+  }
+}

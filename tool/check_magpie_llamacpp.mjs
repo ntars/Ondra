@@ -110,9 +110,10 @@ const response = (status, body) => ({
 });
 
 /** 假 fetch：按脚本给 models 响应；同时记下每一次请求。 */
-function fetchStub(script) {
+function fetchStub(script, health = () => response(200, { status: 'ok' })) {
     const calls = [];
     const fn = async (url, init) => {
+        if (String(url).endsWith('/health')) return health();
         calls.push({ url: String(url), init });
         return script(String(url), init, calls.length);
     };
@@ -323,8 +324,9 @@ const defaultFetch = fetchStub(() => response(200, { data: [{ id: 'fixture-tiny'
     const events = [];
     const picker = fakePicker({ events, defaultPort: 8181 });
     const host = fakeHost({ phases: ['running'], events });
-    const fetchImpl = fetchStub((url, init, index) => (index <= 2 ? response(503, { error: 'loading' })
-        : response(200, { data: [{ id: 'fixture-tiny' }] })));
+    let healthChecks = 0;
+    const fetchImpl = fetchStub(() => response(200, { data: [{ id: 'fixture-tiny' }] }),
+        () => ++healthChecks <= 2 ? response(503, { error: 'loading' }) : response(200, { status: 'ok' }));
     const { branch } = makeBranch({ picker, host, fetchImpl, events });
     const started = await branch.start();
     eq('前两次 503 之后仍然就绪', started.ok, true);

@@ -205,17 +205,9 @@ class _OndraAppState extends State<OndraApp> {
               // 这一层是全 `const` 的，语言切换照样能穿透——因为译文的变化不走
               // 「父传子」那条会被 `const` 短路的路径，而是由外层 `OndraI18nScope`
               // 直接投递给每个读过译文的 element。见 `i18n.dart` 的说明。
-              // 字体是全局排版，不像语言可以逐条在 build 里读取。换字体时
-              // 用 key 让整棵树重新排版一次；壳层状态与聊天数据都在全局
-              // client 里，不会因重挂丢失。
-              home: KeyedSubtree(
-                key: ValueKey(
-                  'font-${settingsClient.choice('general.fontFamily')}',
-                ),
-                child: const Material(
-                  type: MaterialType.transparency,
-                  child: _BootGate(),
-                ),
+              home: const Material(
+                type: MaterialType.transparency,
+                child: _BootGate(),
               ),
             );
           },

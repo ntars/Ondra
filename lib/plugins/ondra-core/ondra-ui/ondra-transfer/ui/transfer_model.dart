@@ -239,3 +239,5 @@ class TransferLink {
     'surreal': surreal,
   };
 }
+
+typedef ShareableMemory = ({String id, String text});

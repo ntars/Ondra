@@ -37,6 +37,11 @@ class TransferEngine {
     return TransferSnapshot.empty;
   }
 
+  Future<List<ShareableMemory>> shareableMemories() async => const [];
+  Future<TransferResult> exportSharedMemory(
+    String dir, TransferFormat format, List<ShareableMemory> selected,
+  ) async => const TransferResult.fail('请在桌面版分享记忆。');
+
   Future<TransferResult> exportMemory(
     String dir,
     TransferFormat format,
